@@ -48,6 +48,16 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 - **Language packs for these screens are separate files** (`env.<lang>.json`) merged into the shared pack, so site reviewers get one file per language to check.
 - **STP/ETP entry is online-only for now.** Putting it on the offline command queue is the next usability step for operators.
 
+## Decisions for audits, management review and standards transition (2 Dec 2026)
+
+- **An audit copies its editions and clauses when it is planned.** History then needs no special handling: retiring an edition or adopting a new one cannot touch an earlier audit, its findings or its report.
+- **Independence is checked against the controls in scope:** the lead auditor may not own or review any of them, and may not own a finding of their own audit.
+- **The lead auditor is any site user,** not a new role, and works from the field app. Auditor-role accounts stay read-only.
+- **A finding is closed by the lead auditor or a site head, never its owner,** and only after every corrective action has been independently verified in the shared action register.
+- **Management review inputs are computed, not typed,** and frozen when the chair approves. What SafeWorks does not hold (objectives, committee minutes, training coverage) is named on the page instead of being left blank.
+- **A gap review is opened by the adoption itself,** so a site cannot record a revised standard without owners and a date for every existing control.
+- **The evidence pack is server-rendered HTML that prints to PDF,** like the inspection report. It lists records by number and date and never copies report text, reporter identity, witness or health content.
+
 ## Decisions for consent renewals (2 Dec 2026)
 
 - **"Granted" is not a status someone picks.** It is a link to a later, confirmed revision of the approval. That reuses the second-person confirmation already required before any result is judged, so a grant cannot exist without the authority's document.

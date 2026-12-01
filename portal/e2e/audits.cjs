@@ -80,7 +80,9 @@ const now = () => new Date().toISOString();
       [description, "Refit the guard", "Guard refitted and interlock tested"].every((x) => seen.includes(x)) && /Verified|Closed/.test(seen));
     await auditor.page.screenshot({ path: path.join(out, "iso-control-to-report.png"), fullPage: true });
     const record = await call(aud.token, "GET", "/observations/" + obs.id);
-    check("the record keeps the interim control and the closure feedback for the worker", JSON.stringify(record).includes("locked off and tagged") && record.status === "closed");
+    const fixed = await call(aud.token, "GET", "/actions/" + fix.id);
+    check("the auditor retrieves the interim control, the completion evidence and the verification on the action",
+      JSON.stringify(fixed).includes("locked off and tagged") && fixed.status === "verified" && record.status === "closed");
 
     // ---------------------------------------------------------------- the audit: programme, independence, sampling, finding, report
     await officer.go("/audits");

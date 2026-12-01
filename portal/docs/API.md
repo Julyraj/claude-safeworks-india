@@ -263,3 +263,29 @@ How to use: `docs/ENVIRONMENT.md` → "Renewing an approval". Readers are office
 | POST `/regulatory/instruments/{id}/conditions/{conditionNo}/submissions` · GET `/regulatory/submissions/{id}/document` | officer+ · officer+, auditor | `{clientId, period, submittedOn, reference, document}` | The approval must be confirmed and carry that condition |
 
 `GET /regulatory/instruments` now also returns `days_to_expiry` and `renewal` (state of the open renewal); `GET /regulatory/instruments/{id}` returns `daysToExpiry`, `renewals` and `canRenew`.
+
+## Audits, management reviews, gap reviews and the evidence pack (Stage D, migration 013)
+
+How to use: `docs/IMS.md`. Readers are officers and above and auditors of the site, plus an audit's lead auditor, a finding's owner and a gap-review line's owner for their own records.
+
+| Method, path | Who | Body → response | Notes |
+|---|---|---|---|
+| GET `/audits?siteId=&export=` | reader | → `{audits, officerSites}` or CSV | |
+| POST `/audits` | officer+ | `{clientId, siteId, title, scope, criteria, plannedOn, leadAuditorId, team, controlIds}` → `{id, case_no}` | 409 when the lead auditor owns or reviews a control in scope. Stores `editions` and each control's reference and clause |
+| GET `/audits/{id}` · GET `/audits/{id}/report/{revision}` | reader | → audit with controls, findings, reports, `can*` flags · the frozen report | |
+| POST `/audits/{id}/start` · `/samples` · `/findings` · `/meeting` | lead auditor | `{revision}` · `{revision, controlId, sampled}` · `{revision, clientId, kind, controlId, requirement, objectiveEvidence, ownerUserId}` · `{revision, meetingOn, attendees, summary}` | Findings only while in progress; the meeting needs every control sampled |
+| POST `/audits/{id}/report` | site head / HSE manager, not the lead auditor | `{revision}` | Needs the meeting; freezes a report revision; status `reported` |
+| GET `/audits/findings?siteId=&status=open\|all&export=` · GET `/audits/findings/{id}` | reader (owners see their own) | → findings or CSV · one finding with actions and `can*` flags | |
+| POST `/audits/findings/{id}/answer` | the owner or officer+ | `{revision, correction, cause}` | A nonconformity needs its cause |
+| POST `…/actions` | officer+ | `{revision, action: ActionDraft}` | `sourceType: audit_finding` in the shared register |
+| POST `…/close` · `…/reopen` | lead auditor or site head; close never by the owner | `{revision, note}` | Close needs every action verified, and at least one for a nonconformity |
+| GET `/management-reviews?siteId=` · POST `/management-reviews` | officer+, auditor · officer+ | `{clientId, siteId, periodFrom, periodTo, heldOn, chairId, attendees, resourceNeeds}` | The chair is a site head or the HSE manager; the period has ended |
+| GET `/management-reviews/{id}` | officer+, auditor | → review with `inputs` (live while draft, frozen once approved), decisions, `can*` flags | |
+| POST `…/decisions` · `…/needs` · `…/approve` | officer+ · officer+ · the chair | `{revision, decision, ownerUserId, dueOn}` · `{revision, resourceNeeds}` · `{revision}` | Approve needs at least one decision and freezes the inputs |
+| POST `/management-reviews/decisions/{id}/done` | the decision's owner or officer+ | `{followUp}` | Only for approved minutes |
+| POST `/ims/sites/{siteId}/adoptions` | site head | adds `gapDueOn` | Required when the site has controls under another edition of the same standard; the response then carries `gapReview` |
+| GET `/ims/sites/{siteId}/gap-reviews` · GET `/ims/gap-reviews/{id}` | officer+, auditor; a line's owner for the review | → gap reviews · one with its lines and `can*` flags | |
+| POST `/ims/gap-reviews/{id}/items` · POST `/ims/gap-reviews/items/{id}/resolve` · POST `/ims/gap-reviews/{id}/close` | officer+ · the line's owner or officer+ · site head | `{clauseRef, summary, ownerUserId, dueOn}` · `{outcome: carried_over\|revised\|not_applicable, note, clauseRef?, control?}` · — | Carried over and revised create a control under the new edition; close needs no pending line |
+| GET `/ims/sites/{siteId}/evidence-pack` | officer+, auditor of the site | → one HTML page (attachment) | Numbers and dates only; audited as an export |
+
+Evidence links also accept `audit` and (once approved) `management_review` by case number.

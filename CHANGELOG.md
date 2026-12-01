@@ -1,5 +1,12 @@
 # Changelog
 
+## Portal — audits, management review and standards transition (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
+- **Internal audits**: programme, independent lead auditor, what was sampled per control, findings with objective evidence, close-out meeting and an approved, frozen report. The audit keeps the standard editions it was carried out against.
+- **Findings**: the owner's correction and cause, corrective actions in the shared action register, closure by the lead auditor or a site head and never the owner, reopening.
+- **Management review**: inputs read from the records for the period, decisions with owner and date, approval by the chair, follow-up, and open decisions carried into the next review.
+- **Revised standard**: adopting a new edition opens a gap review with one line per existing control, each with its owner and a date.
+- **Evidence pack**: one page per site with references, approvals, controls and their evidence index, audits, findings, actions, decisions and gap reviews, by number and date only.
+
 ## Portal — consent renewals (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
 - **Renewal file** for each approval: preparation steps with a named responsible person, submission and acknowledgement each with its document, then grant, refusal or withdrawal.
 - **A grant needs the authority's document**: it points at a new revision of the approval that an officer recorded and a different site head confirmed. Until then the renewal stays pending. The earlier revision, its conditions and its document stay retrievable.

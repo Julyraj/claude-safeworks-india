@@ -1,6 +1,6 @@
 # SafeWorks — complete handover (updated 2 November 2026)
 
-**Latest work (2 December 2026): branch `feature/ehs-environment-ims`** adds the STP/ETP monitoring chain, the consent register, the standards and evidence register, and fire equipment with impairments that block permits, on top of the pilot branch below. Start with [the pilot handover](portal/docs/PILOT.md) (baseline, how to try it, test results, where to resume) and [the environment guide](portal/docs/ENVIRONMENT.md). This repository is the copy `Julyraj/claude-safeworks-india`; GitHub Actions is disabled here.
+**Latest work (2 December 2026): branch `feature/ehs-environment-ims`** adds the STP/ETP monitoring chain, the consent register, the standards and evidence register, fire equipment with impairments that block permits, consent renewals, and internal audits with findings, management reviews, gap reviews and a site evidence pack, on top of the pilot branch below. Start with [the pilot handover](portal/docs/PILOT.md) (baseline, how to try it, test results, where to resume) and [the environment guide](portal/docs/ENVIRONMENT.md). This repository is the copy `Julyraj/claude-safeworks-india`; GitHub Actions is disabled here.
 
 The December 2026 EHS pilot is on the separate branch `feature/ehs-pilot-workflows`. Its handover records the verified browser and restore results, reviewer decisions, and the procedure for evaluating the pilot. [Pilot handover](portal/docs/PILOT.md) · [Paper register coverage](portal/docs/PILOT-COVERAGE.md) · [Browser evidence](portal/docs/pilot-evidence/README.md)
 

@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import type { Api } from "./api";
 import { useI18n } from "./i18n";
 import { saveBlob } from "./Investigations";
-import { SaveForm, day, str, useLoad, type Person } from "./envKit";
+import { SaveForm, day, localToday, str, useLoad, type Person } from "./envKit";
 import type { Me } from "./types";
 import "./registers.css";
 
@@ -26,7 +26,7 @@ type ControlDetail = ControlRow & {
   canWrite: boolean; canLink: boolean; canReview: boolean;
 };
 const label = (s: Standard, e: Edition) => s.code + ":" + e.edition + (e.amendment ? " + " + e.amendment : "");
-const today = () => new Date().toISOString().slice(0, 10);
+const today = localToday;
 const BY_CASE = ["observation", "action", "incident", "inspection_run", "permit", "site_form", "env_exception", "audit", "management_review"];
 type GapRow = { id: string; case_no: string; status: string; due_on: string; from_reference: string; to_reference: string; lines: number; pending: number };
 

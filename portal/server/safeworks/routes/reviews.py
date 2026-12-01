@@ -473,7 +473,9 @@ async def close_gap_review(gid: str, user: AuthUser = Depends(require_user())):
 def _table(head: list[str], rows: list[list]) -> str:
     if not rows:
         return "<p>None recorded.</p>"
-    cells = lambda tag, vals: "".join(f"<{tag}>{html.escape('' if v is None else str(v))}</{tag}>" for v in vals)
+    # stored codes such as minor_nonconformity read as words
+    words = lambda v: v.replace("_", " ") if isinstance(v, str) and v.islower() and "_" in v and " " not in v else v
+    cells = lambda tag, vals: "".join(f"<{tag}>{html.escape('' if v is None else str(words(v)))}</{tag}>" for v in vals)
     return "<table><thead><tr>" + cells("th", head) + "</tr></thead><tbody>" + "".join("<tr>" + cells("td", r) + "</tr>" for r in rows) + "</tbody></table>"
 
 

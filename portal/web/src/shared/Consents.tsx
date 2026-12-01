@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import type { Api } from "./api";
 import { useI18n } from "./i18n";
 import { readFile, saveBlob } from "./Investigations";
-import { SaveForm, str, useLoad, uuid, when, type Person } from "./envKit";
+import { SaveForm, localToday, str, useLoad, uuid, when, type Person } from "./envKit";
 import type { RenewalRow } from "./Renewals";
 import type { Me } from "./types";
 import "./registers.css";
@@ -40,7 +40,7 @@ export default function Consents({ api }: { api: Api }) {
   const sent = useLoad(() => (id ? api.get<Sent[]>("/regulatory/instruments/" + id + "/submissions") : Promise.resolve(null)), [api, id]);
   const people = useLoad(() => (d?.canRenew ? api.get<{ people: Person[] }>("/environment/setup/" + d.site_id) : Promise.resolve(null)), [api, d?.site_id, d?.canRenew]);
   const [steps, setSteps] = useState<Step[]>([{ title: "", dueOn: "" }]);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   return (
     <main className="page sw-register">
       <Link to={id ? "/environment/consents" : "/environment"}>{id ? t("nav.consents") : t("nav.environment")}</Link>

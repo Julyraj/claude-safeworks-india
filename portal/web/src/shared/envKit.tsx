@@ -78,6 +78,11 @@ export function day(iso: string | null | undefined) {
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
 export const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : "—");
+/** Today's calendar date on the reader's clock (not the UTC date, which is still yesterday before 05:30 in India). */
+export function localToday() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
 const month = (d: Date) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 export const thisMonth = () => month(new Date());
 export function lastMonth() {
