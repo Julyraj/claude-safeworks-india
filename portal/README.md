@@ -49,6 +49,30 @@ Posters and inspection reports open in a new tab through a **5-minute signed lin
 
 One container serves the API, the three front ends and the library.
 
+## Run it locally with Docker (Windows, macOS or Linux; nothing else to install)
+
+```bash
+docker compose up -d --build --wait          # from the repository root: PostgreSQL + the Portal with synthetic demo data
+curl http://localhost:8080/api/v1/health     # {"ok":true,...} means the server reached its database
+docker compose exec -T app cat /run/pilot-app/demo-password    # the password of every demo login (SO-TN1, WORKER-TN3-1 ...)
+docker compose exec -T app cat /run/pilot-app/admin-password   # the password of ADMIN01
+```
+
+Field app: http://localhost:8080/ · console: http://localhost:8080/admin/ · library: http://localhost:8080/library/. Stop with `docker compose down`; add `-v` to delete the demo database too.
+
+Backend tests without Python or PostgreSQL on the machine (each run rebuilds a throw-away test database):
+
+```bash
+docker compose -f portal/compose.test.yaml run --rm tests                       # photos on disk
+docker compose -f portal/compose.test.yaml run --rm -e STORAGE_DRIVER=db tests  # photos in PostgreSQL
+```
+
+Browser test of the STP/ETP chain against that preview (needs Node 22 and an installed Chrome or Edge):
+
+```bash
+DEMO_PASSWORD=$(docker compose exec -T app cat /run/pilot-app/demo-password) node portal/e2e/environment.cjs
+```
+
 ## Run it locally
 
 Requires Python 3.12, PostgreSQL 16 and Node 22 (Node only builds the screens).

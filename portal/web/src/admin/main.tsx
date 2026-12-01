@@ -25,6 +25,12 @@ const Emergency = lazy(() => import("../shared/Emergency"));
 const SiteForms = lazy(() => import("../shared/SiteForms"));
 const ShiftReports = lazy(() => import("../shared/ShiftReports"));
 const Examinations = lazy(() => import("../shared/Examinations"));
+const Environment = lazy(() => import("../shared/Environment"));
+const Consents = lazy(() => import("../shared/Consents"));
+const Standards = lazy(() => import("../shared/Standards"));
+const EnvResult = lazy(() => import("../shared/EnvRecords").then((m) => ({ default: m.EnvResult })));
+const EnvException = lazy(() => import("../shared/EnvRecords").then((m) => ({ default: m.EnvException })));
+const EnvReport = lazy(() => import("../shared/EnvRecords").then((m) => ({ default: m.EnvReport })));
 const Investigations = lazy(() => import("../shared/Investigations"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Attention = lazy(() => import("./pages/Attention"));
@@ -67,6 +73,14 @@ function Gate() {
             <Route path="site-forms/:id?" element={<SiteForms api={adminApi}/>} />
             <Route path="shift-reports" element={<ShiftReports api={adminApi} admin/>} />
             <Route path="examinations/:id?" element={<Examinations api={adminApi}/>} />
+            <Route path="environment" element={<Environment api={adminApi}/>} />
+            <Route path="environment/plants/:id" element={<Environment api={adminApi}/>} />
+            <Route path="environment/results/:id" element={<EnvResult api={adminApi}/>} />
+            <Route path="environment/exceptions/:id" element={<EnvException api={adminApi}/>} />
+            <Route path="environment/reports/:id" element={<EnvReport api={adminApi}/>} />
+            <Route path="environment/consents/:id?" element={<Consents api={adminApi}/>} />
+            <Route path="standards" element={<Standards api={adminApi} admin/>} />
+            <Route path="standards/controls/:id" element={<Standards api={adminApi} admin/>} />
             <Route path="investigations/:id?" element={<Investigations api={adminApi} admin/>} />
             <Route path="observations" element={<Observations />} />
             <Route path="observations/:id" element={<Observations />} />

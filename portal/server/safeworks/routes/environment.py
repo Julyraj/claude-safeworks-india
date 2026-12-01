@@ -777,7 +777,7 @@ async def exception_detail(conn, user: AuthUser, eid: str) -> dict:
     )
     for key in ("result_id", "resample_id"):
         row[key.replace("_id", "")] = await db.one(
-            """select id,point_code,parameter,unit,value,qualifier,detection_limit,sampled_at,source,status,evaluation,limit_snapshot,
+            """select id,item_key,point_code,parameter,unit,value,qualifier,detection_limit,sampled_at,source,status,evaluation,limit_snapshot,
                       sample_id,laboratory,report->>'name' as report_name from env_results where id=$1""",
             [row[key]],
             conn,
@@ -1047,7 +1047,7 @@ async def monthly(conn, plant_row: dict, period: str) -> dict:
         s["limit"] = limit_text(r["limit_snapshot"]) or s["limit"]
     for s in summary.values():
         v = s.pop("values")
-        s["min"], s["max"], s["mean"] = (min(v), max(v), round(sum(v) / len(v), 4)) if v else (None, None, None)
+        s["min"], s["max"], s["mean"] = (min(v), max(v), round(sum(v) / len(v), 2)) if v else (None, None, None)
     logs = await db.one(
         """select count(*)::int as logs,coalesce(sum(operating_hours),0) as operating_hours,coalesce(sum(downtime_minutes),0)::int as downtime_minutes,
                   coalesce(sum(sludge_generated_kg),0) as sludge_generated_kg,coalesce(sum(sludge_disposed_kg),0) as sludge_disposed_kg,

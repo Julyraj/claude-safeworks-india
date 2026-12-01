@@ -95,7 +95,8 @@ class Control(In):
 
 class Evidence(In):
     record_type: RECORD
-    record_id: UuidStr
+    record_id: UuidStr | None = None
+    case_no: Str200 = ""  # people link by the number printed on the record; the id is for records without one
     note: Str2000 = ""
 
 
@@ -104,6 +105,11 @@ class Review(In):
     note: Str2000 = Field(min_length=1)
     reviewed_on: date
     next_review: date
+
+
+# record types that carry a case number -> their table
+BY_CASE_NO = {"observation": "observations", "action": "actions", "incident": "incidents", "inspection_run": "inspection_runs",
+              "permit": "work_permits", "site_form": "site_forms", "env_exception": "env_exceptions"}
 
 
 def require_view(user: AuthUser, site_id: str) -> None:
@@ -170,6 +176,42 @@ async def add_edition(sid: str, body: Edition, user: AuthUser = Depends(require_
         await audit(c, org_id=user.org_id, actor=user, action="config_change", record_type="standard_edition", record_id=row["id"],
                     changes={"edition": body.edition, "amendment": body.amendment, "status": body.publication_status, "verification": body.verification})
         return JSON(row, headers=PRIVATE)
+
+
+class Verification(In):
+    publication_status: Literal["published", "draft", "withdrawn"]
+    published_on: date | None = None
+    official_ref: Str2000 = Field(min_length=1)
+    verification: Literal["verified_secondary", "verified_official"]
+    verification_note: Str2000 = ""
+    reviewer_name: Str200 = Field(min_length=1)
+    reviewed_on: date
+
+
+@router.put("/editions/{eid}/verification")
+async def verify_edition(eid: str, body: Verification, user: AuthUser = Depends(require_user())):
+    """A named reviewer confirms an edition against the publisher's catalogue. Until then a site cannot adopt it."""
+    if not user.can_safety_config:
+        raise forbidden()
+    if body.reviewed_on > db.to_date(db.local_date()):
+        raise bad_request("The review date cannot be in the future.")
+    async with db.tx() as c:
+        e = await db.one(
+            "select e.id,e.verification from standard_editions e join standards s on s.id=e.standard_id where e.id=$1 and s.org_id=$2 for update of e",
+            [uuid_param(eid), user.org_id],
+            c,
+        )
+        if not e:
+            raise not_found()
+        await c.execute(
+            """update standard_editions set publication_status=$2,published_on=$3,official_ref=$4,verification=$5,verification_note=$6,
+                      reviewer_name=$7,reviewed_on=$8 where id=$1""",
+            e["id"], body.publication_status, body.published_on, body.official_ref, body.verification, body.verification_note,
+            body.reviewer_name, body.reviewed_on,
+        )
+        await audit(c, org_id=user.org_id, actor=user, action="config_change", record_type="standard_edition", record_id=e["id"],
+                    changes={"verification": body.verification, "from": e["verification"], "status": body.publication_status, "reviewer": body.reviewer_name})
+        return JSON({"id": e["id"]}, headers=PRIVATE)
 
 
 # ---------------------------------------------------------------- one site's system
@@ -372,18 +414,23 @@ async def link(kid: str, body: Evidence, user: AuthUser = Depends(require_user()
         k = await control_at(c, user, kid)
         if not (user.is_officer_plus(k["site_id"]) or k["owner_user_id"] == user.id):
             raise forbidden()
-        found = await db.one(LOOKUP[body.record_type], [body.record_id], c)
+        record_id = body.record_id
+        if not record_id and body.case_no and body.record_type in BY_CASE_NO:
+            record_id = await c.fetchval(
+                f"select id::text from {BY_CASE_NO[body.record_type]} where site_id=$1 and upper(case_no)=upper($2)", k["site_id"], body.case_no
+            )
+        found = await db.one(LOOKUP[body.record_type], [record_id], c) if record_id else None
         if not found or found["site_id"] != k["site_id"]:
-            raise bad_request("Choose a record of this site. Results count as evidence once validated.")
+            raise bad_request("No such record at this site. Check the type and the case number. Results count as evidence once validated.")
         row = await db.one(
             """insert into evidence_links(control_id,site_id,record_type,record_id,label,record_date,origin,note,linked_by)
                values($1,$2,$3,$4,$5,$6,'manual',$7,$8) on conflict (control_id,record_type,record_id) do nothing returning id""",
-            [k["id"], k["site_id"], body.record_type, body.record_id, found["label"], found["on_date"], body.note, user.id],
+            [k["id"], k["site_id"], body.record_type, record_id, found["label"], found["on_date"], body.note, user.id],
             c,
         )
         if row:
             await audit(c, org_id=user.org_id, actor=user, action="create", site_id=k["site_id"], record_type="evidence_link", record_id=row["id"],
-                        changes={"controlId": k["id"], "recordType": body.record_type, "recordId": body.record_id, "label": found["label"]})
+                        changes={"controlId": k["id"], "recordType": body.record_type, "recordId": record_id, "label": found["label"]})
         return JSON({"linked": bool(row), "label": found["label"]}, headers=PRIVATE)
 
 

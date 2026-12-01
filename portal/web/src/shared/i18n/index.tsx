@@ -11,6 +11,10 @@ import sharedEn from "./shared.en.json";
 import sharedHi from "./shared.hi.json";
 import sharedTa from "./shared.ta.json";
 import sharedKn from "./shared.kn.json";
+import envEn from "./env.en.json";
+import envHi from "./env.hi.json";
+import envTa from "./env.ta.json";
+import envKn from "./env.kn.json";
 
 export type Pack = Record<string, string>;
 export type Packs = Record<Lang, Pack>;
@@ -21,7 +25,8 @@ export const LANG_NAMES: Record<Lang, string> = { en: "English", hi: "हिन�
 export const LANG_LABELS: Record<Lang, string> = { en: "English", hi: "हिन्दी · Hindi", ta: "தமிழ் · Tamil", kn: "ಕನ್ನಡ · Kannada" };
 export const LANG_KEY = "sw.lang";
 
-const SHARED: Packs = { en: sharedEn, hi: sharedHi, ta: sharedTa, kn: sharedKn };
+// env.<lang>.json: STP/ETP, consents and the standards register (kept apart so each pack stays reviewable)
+const SHARED: Packs = { en: { ...sharedEn, ...envEn }, hi: { ...sharedHi, ...envHi }, ta: { ...sharedTa, ...envTa }, kn: { ...sharedKn, ...envKn } };
 
 const missing = new Set<string>();
 let onMissing: ((key: string, lang: Lang) => void) | null = null;

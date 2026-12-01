@@ -186,3 +186,43 @@ Every create/update/transition/delete, login (success/fail), permission or confi
 | push_sender | 30 s | sends queued `push` notifications through Web Push (VAPID keys in env); failures recorded |
 | email_sender | 30 s | existing outbox sender |
 | retention_report | Sunday 03:00 | dry-run counts into `job_marks`/log only |
+
+## Environment, regulatory conditions and the standards register (Stage B, migration 010)
+
+How to use these screens: `docs/ENVIRONMENT.md`. "Operator" = a site user assigned to the plant. "Reader" = verifier, officer and above, auditor of the site, or an assigned operator. Every write is refused for auditor-only accounts; a record of another site answers 404.
+
+| Method, path | Who | Body → response | Notes |
+|---|---|---|---|
+| GET `/regulatory/instruments?siteId=&export=` | officer+, auditor | → instruments (latest and earlier revisions) or CSV | |
+| POST `/regulatory/instruments` | officer+ | `{siteId, seriesId?, previousRevision, kind, authority, jurisdiction, referenceNo, scope, effectiveFrom, expiresOn?, responsibleUserId?, document:{name,content}, conditions:[{conditionNo, summary, parameter, unit, limitMin?, limitMax?, monitoringFrequency, evidenceRequired, ownerUserId?}]}` → `{id, series_id, revision}` | `seriesId` + `previousRevision` records a new revision; a stale revision → 409 |
+| GET `/regulatory/instruments/{id}` · GET `…/document` | officer+, auditor | → instrument with conditions and its revision list · the authority's document | Download is audited |
+| POST `/regulatory/instruments/{id}/confirm` | site head / HSE manager, not the recorder | → `{confirmed}` | Only confirmed revisions are used to judge results |
+| GET `/environment/plants?siteId=` | reader | → `{plants, officerSites}` | Counts of open exceptions and results awaiting review |
+| GET `/environment/setup/{siteId}` | officer+ | → `{people, conditions, controls}` | For the plant and plan editors |
+| POST `/environment/plants` | officer+ | `{siteId, kind: stp\|etp, code, name, designCapacityKld, ownerUserId, points:[{code,name,stage}]}` | |
+| GET `/environment/plants/{id}` | reader | → plant, points, operators, approved plan, proposed plan, `can*` flags | |
+| POST `…/operators` | officer+ | `{userIds}` | Replaces the list |
+| POST `…/plan` · POST `…/plan/{revision}/approve` | officer+ · site head / HSE, not the author | `{previousRevision, procedureRef, items:[{key, pointCode, parameter, unit, source, frequency, conditionSeriesId?, conditionNo, controlId?}]}` | A line may name a confirmed condition (its limit) and a control (why it is monitored) |
+| GET/POST `…/logs` · POST `/environment/logs/{id}/accept` | reader / operator · operator other than the writer | shift log with `clientId` | One log per plant, date and shift |
+| POST `…/flows` | operator | `{flowDate, stream: inlet\|outlet\|reuse\|discharge, qualifier: measured\|estimated\|missing, volumeKl?, note}` → `{id, revision}` | Missing has no volume; zero is a volume. A change needs a note, supersedes (never overwrites) the earlier row, is marked `late` when dated before today, and is audited with before and after |
+| POST `…/results` | operator | `{clientId, itemKey, sampledAt, qualifier: measured\|estimated\|below_detection\|missing, value?, detectionLimit?, source?, sampleId, collector, custody, method, laboratory, report?, instrumentRef, calibrationRef, note, resampleOf?}` | Laboratory results need sample ID, method, laboratory and report. `resampleOf` must be a validated exceedance of the same plan line |
+| GET `/environment/results?plantId=&status=&period=` · GET `/environment/results/{id}` · GET `…/report` | reader | → results · one result with `limit` (condition and control) · the laboratory report | Before validation `limit` is the one that will apply; afterwards the stored snapshot |
+| POST `/environment/results/{id}/validate` | officer+, not the recorder | `{decision: validated\|rejected, note}` → `{status, evaluation: within\|exceeded\|not_evaluated, exceptionId?}` | Opens an exception for an exceedance or a result recorded as missing; attaches a resample to the original exception |
+| GET `/environment/exceptions?siteId=&status=&export=` · GET `/environment/exceptions/{id}` | reader, or the exception's owner | → register or CSV · detail with result, resample, limit text, controls, actions, timeline, `can*` flags | |
+| POST `/environment/plants/{id}/exceptions` | operator | `{kind: bypass\|abnormal_discharge\|equipment_failure, summary, detectedAt}` | Routed to the plant's owner |
+| POST `/environment/exceptions/{id}/investigation` | owner or officer+ | `{revision, cause, containment}` | Stale revision → 409 |
+| POST `…/actions` | officer+ | `{revision, action: ActionDraft}` | Creates an action with `sourceType: environmental_exception` in the shared register |
+| POST `…/close` · POST `…/reopen` | verifier or site head who neither owns nor investigated it · officer+ | `{revision, note}` | Close needs every action verified and, for an exceedance, a validated resample within the limit |
+| POST `/environment/plants/{id}/missed-check` | officer+ | → `{opened: [caseNo]}` | Same check as the nightly job |
+| GET `/environment/plants/{id}/monthly?period=YYYY-MM&export=` | reader | → live report with submitted revisions, or CSV | Exceptions detected in the month stay listed whatever their status |
+| POST `…/monthly` · GET `/environment/reports/{id}` | officer+ · reader | `{period, previousRevision}` → `{id, revision}` · the frozen copy | Only after the month has ended |
+| GET `/ims/standards` | officer+, auditor | → `{standards:[{…, editions}], canEdit, sites}` | References only |
+| POST `/ims/standards` · POST `/ims/standards/{id}/editions` · PUT `/ims/editions/{id}/verification` | HSE manager | reference · edition · `{publicationStatus, publishedOn?, officialRef, verification: verified_secondary\|verified_official, verificationNote, reviewerName, reviewedOn}` | New editions are `unverified` |
+| GET `/ims/sites/{siteId}?export=` | officer+, auditor | → `{adoptions, controls, metric:{applicable, current}}` or the evidence-index CSV | `current` = reviewed as current, review not overdue, at least one linked record |
+| POST `/ims/sites/{siteId}/adoptions` · POST `/ims/adoptions/{id}/retire` | site head / HSE manager | `{editionId, state: adopted\|transition_review, basis, reason, adoptedOn}` · `{retiredOn, reason}` | `adopted` needs a published, verified edition. Retiring keeps the decision row, controls and evidence |
+| POST `/ims/controls` · PUT `/ims/controls/{id}` · GET `/ims/controls/{id}` | officer+ · officer+ · officer+, auditor, the control's owner or reviewer | `{siteId, editionId, clauseRef, summary, process, control, expectedEvidence, ownerUserId, reviewerUserId?, version}` | Summary is the site's own wording |
+| POST `/ims/controls/{id}/evidence` | officer+ or the control's owner | `{recordType, caseNo \| recordId, note}` | The record must belong to the control's site. Plan lines that name a control link validated results and their exceptions automatically |
+| POST `/ims/controls/{id}/reviews` | the control's reviewer or a site head, never the owner | `{conclusion: current\|gap, note, reviewedOn, nextReview}` | `current` needs at least one linked record |
+| GET `/ims/evidence?recordType=&recordId=` | officer+, auditor | → controls a record evidences | From record back to control |
+
+Job: `missed_samples` (daily 01:00 IST) opens one `missed_sample` exception per plan line and whole day, ISO week or calendar month that passed without a usable result.

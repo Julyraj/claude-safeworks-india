@@ -264,6 +264,7 @@ def comment(r: dict, viewer_id: str | None, hide_name: bool = False) -> dict:
 ACTION_SELECT = """select a.*, s.code as site_code, s.name_i18n as site_name, coalesce(po.full_name, uo.employee_code, uo.email) as owner_name,
                           coalesce(pc.full_name, uc.employee_code) as completed_by_name, coalesce(pv.full_name, uv.employee_code) as verifier_name,
                           (select case_no from observations o where a.source_type = 'observation' and o.id = a.source_id) as obs_case_no,
+                          (select case_no from env_exceptions x where a.source_type = 'environmental_exception' and x.id = a.source_id) as env_case_no,
                           (select r.case_no from inspection_answers ia join inspection_runs r on r.id = ia.run_id where a.source_type = 'inspection_answer' and ia.id = a.source_id limit 1) as run_case_no,
                           (select type from action_requests q where q.action_id = a.id and q.status = 'pending' order by created_at desc limit 1) as pending_request
                      from actions a join sites s on s.id = a.site_id join users uo on uo.id = a.owner_user_id left join people po on po.id = uo.person_id
@@ -277,7 +278,7 @@ def action_summary(r: dict, thumb: str | None = None) -> dict:
     overdue = r["status"] in OPEN_ACTION_STATUSES and r["due_at"] < now_utc()
     return {
         "id": r["id"], "clientUuid": r["client_uuid"], "caseNo": r["case_no"], "siteId": r["site_id"], "areaId": r["area_id"], "sourceType": r["source_type"],
-        "sourceId": r["source_id"], "sourceCaseNo": r.get("obs_case_no") or r.get("run_case_no"), "title": r["title"], "band": r["band"], "status": r["status"],
+        "sourceId": r["source_id"], "sourceCaseNo": r.get("obs_case_no") or r.get("run_case_no") or r.get("env_case_no"), "title": r["title"], "band": r["band"], "status": r["status"],
         "ownerUserId": r["owner_user_id"], "ownerName": r.get("owner_name") or "", "departmentId": r.get("department_id"), "responsibleEmployerId": r["responsible_employer_id"], "dueAt": r["due_at"],
         "originalDueAt": r["original_due_at"], "overdue": overdue, "completedAt": r["completed_at"], "verifiedAt": r["verified_at"], "reopenCount": r["reopen_count"],
         "pendingRequest": r.get("pending_request"), "thumbUrl": thumb, "version": r["version"], "updatedAt": r["updated_at"],

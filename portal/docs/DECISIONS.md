@@ -35,6 +35,19 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 - **Signed links, never tokens in URLs.** Pages that open in a new browser tab (QR posters, inspection reports) cannot send the bearer header, and a token in a URL leaks through history, logs and `Referer`. The client asks for a 5-minute link (`POST …/poster-link`, `POST …/report-link`); the ticket is HMAC-signed with `FILE_SIGNING_SECRET`, bound to the record and the user, scope-checked and audited when issued and re-checked when opened (`GET /api/v1/links/…`). There is no `access_token` parameter.
 - **The console may send back what it loaded.** Admin edit bodies ignore the record's own read-only fields (`id`, `version`, timestamps and the few listed in API.md) but still refuse any other unknown key, so a typo fails loudly while "load → edit → save" stays simple. CSV imports travel as JSON `{csv}`.
 
+## Decisions for the environmental pilot and the standards register (2 Dec 2026)
+
+- **No new roles yet.** A plant operator is any site user an officer assigns to the plant; "environmental officer" is the existing officer-and-above group. A separate environmental-officer role is an owner decision (it changes who may triage safety reports).
+- **Every plant has a named owner.** Automatic exceptions (exceedance, missed sample) need someone to go to without a person choosing at the time.
+- **A limit is never a number in code.** It is a condition row of a recorded approval, confirmed by a second person, selected by the sampling date. A result with no effective condition is "not judged", never a pass.
+- **A plan line points at the approval series and condition number,** not at one revision, so a revised consent applies from its own effective date without rewriting the plan.
+- **Volumes and results are append-only.** A correction supersedes the earlier row; a resample is a second result linked to the first. Reports read the current rows; submitted reports are frozen copies.
+- **Closure is a review, not a status change by the owner:** verifier or site head, not the owner or investigator, after verified actions and (for an exceedance) a passing resample.
+- **Standards are references.** Code, edition, amendment, status and a catalogue link; never the text. Seeded editions are Unverified and cannot be adopted until a named reviewer verifies them. Controls are written in the site's own words against a clause number.
+- **Evidence links carry no copy of the record.** They hold type, id, label and date; opening a linked record goes through that record's own permission check, so confidential records stay protected.
+- **Language packs for these screens are separate files** (`env.<lang>.json`) merged into the shared pack, so site reviewers get one file per language to check.
+- **STP/ETP entry is online-only for now.** Putting it on the offline command queue is the next usability step for operators.
+
 ## Decisions for 2.1 (observation reporting and report generation)
 
 Asked for by the owner after comparing with a commercial safety-observation app: report and assign from the phone, open and department reports, close with remarks and a photo, user / department / site charts, one-click Excel.

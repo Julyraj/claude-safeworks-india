@@ -1,5 +1,7 @@
 # SafeWorks — complete handover (updated 2 November 2026)
 
+**Latest work (2 December 2026): branch `feature/ehs-environment-ims`** adds the STP/ETP monitoring chain, the consent register and the standards and evidence register on top of the pilot branch below. Start with [the pilot handover](portal/docs/PILOT.md) (baseline, how to try it, test results, where to resume) and [the environment guide](portal/docs/ENVIRONMENT.md). This repository is the copy `Julyraj/claude-safeworks-india`; GitHub Actions is disabled here.
+
 The December 2026 EHS pilot is on the separate branch `feature/ehs-pilot-workflows`. Its handover records the verified browser and restore results, reviewer decisions, and the procedure for evaluating the pilot. [Pilot handover](portal/docs/PILOT.md) · [Paper register coverage](portal/docs/PILOT-COVERAGE.md) · [Browser evidence](portal/docs/pilot-evidence/README.md)
 
 > **Status: Library 4.0 and Portal 2.0 are merged into `main` and live.** CI is green (server tests, Docker, one-command Arm install, Android APK); Render serves 2.0 at https://safeworks-portal.onrender.com; releases `portal-v2.0.10` (Portal APK) and the library APK (`v4.0.N` from the next build). The feature branch `feature/safeworks-2.0` is merged and can be deleted.

@@ -59,22 +59,31 @@ def test_etp_exceedance_to_verified_closure_and_monthly_report(ctx):
     assert ctx.get("SOB", f"{REG}/instruments/{rev1['id']}").status_code == 404
 
     # --- standards register: an unverified edition cannot be adopted; a verified one can
-    std = ok(ctx.post("HSE", IMS + "/standards", {"code": "ISO 14001", "title": "Environmental management systems", "category": "standard", "publisher": "ISO"}))
+    catalogue = ok(ctx.get("SO1", IMS + "/standards"))["standards"]
+    assert {e["verification"] for s in catalogue for e in s["editions"]} == {"unverified"}  # the seed asserts nothing on its own
+    iso14001 = next(s for s in catalogue if s["code"] == "ISO 14001")
+    ed = next(e for e in iso14001["editions"] if e["edition"] == "2026")
+    withdrawn = next(e for e in iso14001["editions"] if e["edition"] == "2015")
+    assert ctx.post("HSE", IMS + "/standards", {"code": "iso 14001", "title": "Duplicate", "category": "standard"}).status_code == 409
     assert ctx.post("SO1", IMS + "/standards", {"code": "X 1", "title": "Not allowed", "category": "standard"}).status_code == 403
-    draft = ok(ctx.post("HSE", f"{IMS}/standards/{std['id']}/editions", {"edition": "2015", "publicationStatus": "withdrawn"}))
-    assert ctx.post("HSE", f"{IMS}/standards/{std['id']}/editions",
-                    {"edition": "2026", "publicationStatus": "published", "verification": "verified_official"}).status_code == 400
-    ed = ok(ctx.post("HSE", f"{IMS}/standards/{std['id']}/editions", {
-        "edition": "2026", "publicationStatus": "published", "verification": "verified_secondary", "officialRef": "https://example.invalid/catalogue",
-        "reviewerName": "Synthetic reviewer", "reviewedOn": date.today().isoformat()}))
-    adopt = {"editionId": draft["id"], "state": "adopted", "basis": "organisational", "reason": "Synthetic certification scope", "adoptedOn": date.today().isoformat()}
-    assert ctx.post("SH1", f"{IMS}/sites/{a}/adoptions", adopt).status_code == 409
-    assert ctx.post("SO1", f"{IMS}/sites/{a}/adoptions", {**adopt, "editionId": ed["id"]}).status_code == 403
+    own_std = ok(ctx.post("HSE", IMS + "/standards", {"code": "SYN-EHS-01", "title": "Synthetic corporate EHS standard", "category": "organisational"}))
+    assert ctx.post("HSE", f"{IMS}/standards/{own_std['id']}/editions",
+                    {"edition": "1", "publicationStatus": "published", "verification": "verified_official"}).status_code == 400
+    ok(ctx.post("HSE", f"{IMS}/standards/{own_std['id']}/editions", {"edition": "1", "publicationStatus": "draft"}))
+    adopt = {"editionId": ed["id"], "state": "adopted", "basis": "organisational", "reason": "Synthetic certification scope", "adoptedOn": date.today().isoformat()}
+    assert ctx.post("SH1", f"{IMS}/sites/{a}/adoptions", adopt).status_code == 409  # nobody has verified the edition yet
+    verified = {"publicationStatus": "published", "officialRef": "https://example.invalid/catalogue", "verification": "verified_secondary",
+                "reviewerName": "Synthetic reviewer", "reviewedOn": date.today().isoformat()}
+    assert ctx.put("SO1", f"{IMS}/editions/{ed['id']}/verification", verified).status_code == 403
+    ok(ctx.put("HSE", f"{IMS}/editions/{ed['id']}/verification", verified))
+    ok(ctx.put("HSE", f"{IMS}/editions/{withdrawn['id']}/verification", {**verified, "publicationStatus": "withdrawn"}))
+    assert ctx.post("SH1", f"{IMS}/sites/{a}/adoptions", {**adopt, "editionId": withdrawn["id"]}).status_code == 409  # withdrawn
+    assert ctx.post("SO1", f"{IMS}/sites/{a}/adoptions", adopt).status_code == 403
     control_body = {"siteId": a, "editionId": ed["id"], "clauseRef": "9.1.1", "summary": "Monitor treated effluent against the consent",
                     "process": "ETP monitoring", "control": "Sample the outlet under the approved plan", "expectedEvidence": "Validated results and exceptions",
                     "ownerUserId": ctx.ids["own1"], "reviewerUserId": ctx.ids["ver1"]}
     assert ctx.post("SO1", IMS + "/controls", control_body).status_code == 409  # not adopted yet
-    adoption = ok(ctx.post("SH1", f"{IMS}/sites/{a}/adoptions", {**adopt, "editionId": ed["id"]}))
+    adoption = ok(ctx.post("SH1", f"{IMS}/sites/{a}/adoptions", adopt))
     control = ok(ctx.post("SO1", IMS + "/controls", control_body))["id"]
 
     # --- the plant, its operators and the plan
@@ -133,7 +142,8 @@ def test_etp_exceedance_to_verified_closure_and_monthly_report(ctx):
     assert ctx.post("SO1", "/api/v1/actions", {**draft_action, "siteId": a, "sourceType": "environmental_exception", "sourceId": eid}).status_code == 400
     case = ok(ctx.post("SO1", eurl + "/actions", {"revision": case["revision"], "action": draft_action}))
     action = case["actions"][0]["id"]
-    assert ctx.get("OWN2", f"/api/v1/actions/{action}").json()["sourceType"] == "environmental_exception"
+    assigned = ctx.get("OWN2", f"/api/v1/actions/{action}").json()
+    assert assigned["sourceType"] == "environmental_exception" and assigned["sourceCaseNo"] == case["case_no"]
     closing = {"revision": case["revision"], "note": "Blower interlock tested; resample within the limit"}
     assert ctx.post("VER1", eurl + "/close", closing).status_code == 409  # the action is not verified
     assert ctx.complete(action, who="OWN2").status_code == 200
@@ -227,8 +237,12 @@ def test_etp_exceedance_to_verified_closure_and_monthly_report(ctx):
     assert ("env_result", "automatic") in kinds and ("env_exception", "automatic") in kinds
     assert ok(ctx.get("SO1", f"{IMS}/evidence?recordType=env_result&recordId={first}"))[0]["id"] == control
     assert ctx.get("SOB", f"{IMS}/evidence?recordType=env_result&recordId={first}").json() == []
-    assert ok(ctx.post("SO1", f"{IMS}/controls/{control}/evidence", {"recordType": "action", "recordId": action, "note": "Interlock repair"}))["linked"] is True
+    by_case = {"recordType": "action", "caseNo": assigned["caseNo"].lower(), "note": "Interlock repair"}  # people link by the printed number
+    assert ok(ctx.post("SO1", f"{IMS}/controls/{control}/evidence", by_case))["linked"] is True
+    assert ok(ctx.post("SO1", f"{IMS}/controls/{control}/evidence", {"recordType": "action", "recordId": action}))["linked"] is False  # already linked
     assert ctx.post("SO1", f"{IMS}/controls/{control}/evidence", {"recordType": "action", "recordId": str(uuid.uuid4())}).status_code == 400
+    assert ctx.post("SO1", f"{IMS}/controls/{control}/evidence", {"recordType": "action", "caseNo": "TN2-ACT-2026-00001"}).status_code == 400
+    assert ctx.post("AUD-admin", f"{IMS}/controls/{control}/evidence", by_case).status_code == 403
     system = ok(ctx.get("AUD-admin", f"{IMS}/sites/{a}"))
     assert system["metric"] == {"applicable": 1, "current": 0}
     review = {"conclusion": "current", "note": "Sampled three results and the exception file", "reviewedOn": date.today().isoformat(),

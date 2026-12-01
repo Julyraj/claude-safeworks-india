@@ -1,5 +1,93 @@
 # SafeWorks pilot handover
 
+## Baseline on 2 December 2026 (branch `feature/ehs-environment-ims`)
+
+Checked from a Windows 11 PC with Docker Desktop, against `Julyraj/claude-safeworks-india` (the copy; GitHub Actions is disabled there). This branch starts from `feature/ehs-pilot-workflows` at `b7a6175`, which already holds Stage A, the Phase 2 investigations, statutory notices and equipment examinations, and the Stage C permits, isolations, toolbox attendance, site forms and shift reports.
+
+| Workflow | Current evidence | Gap | Next action |
+|---|---|---|---|
+| Branches | `main` = Library 4.0 + Portal 2.0 + docs (`65a4c2b`). `feature/ehs-pilot-workflows` is 27 commits ahead of the comparison commit `6caf9a3` and contains `v2-ui-redesign`; `main-d2jizp` adds only historical test results. | The pilot work is not on `main`. | Owner decides when to merge. Nothing was merged or deleted in this session. |
+| Local launch | `docker compose up -d --wait` built the image, but the app container exited: `scripts/start.sh: set: Illegal option -` (CRLF line endings from a Windows checkout). | The documented one-command launch failed on Windows. | **Fixed** (`.gitattributes`, commit `d291077`). Health, `/library/` and `/admin/` answered 200 afterwards. |
+| Backend tests | 83 passed with photos on disk and 83 with `STORAGE_DRIVER=db` before any change, run in Docker (`portal/compose.test.yaml`). The missing-VAPID test passes on its own; core workflows do not depend on push. | This PC has no Python or PostgreSQL; the documented test commands could not run. | **Fixed**: tests run in Docker. Now 85 passed in both modes. |
+| Frontend | `npm ci`, TypeScript check and production build passed. | None. | Keep green. |
+| Standalone Library | `julyraj.github.io/safeworks-india/` and `…/claude-safeworks-india/` both return 404. The Portal's own `/library/` returns 200 locally. | GitHub Pages is off for both repositories. | Owner decides whether to publish the standalone site. |
+| Render test Portal | `/api/v1/health` and `/library/` timed out after 75 s and 30 s. Its free database expired on 24 November and is deleted about 8 December. | No hosted test server. | Owner chose to leave it. The local preview is the working test build. Lightsail Mumbai stays a proposal (`HOSTING.md`). |
+| Privacy-request deadline | `API.md` says 30 days; `routes/admin/system.py` writes `now() + 90 days` into `privacy_requests.due_at`. The list, overdue marker and detail drawer read the stored date. No job or export consumes it. | Policy not decided. | Owner names the policy and whether existing rows are backfilled. No deadline was changed. |
+| Observation → action → verification (scenario A) | 84/85 inherited browser checks recorded as passed on 1 December; backend tests cover it and pass today. | Inherited browser suites need Python on the host and were not rerun on this PC. | Rerun them in a Linux session or a container before a release. |
+| Investigations, statutory notices, restricted records (B) | Backend tests pass today (linked case, restricted reads, unverified Karnataka clock stays disabled). | As above for the browser journeys. | Named legal reviewer for the Karnataka factory accident clock. |
+| Inspections and equipment examinations (C) | Backend tests pass today (template revision kept, certificate history kept). | As above. | Site approves intervals and examiners. |
+| Permits to work, isolations, toolbox, shift reports (F in part) | Backend tests pass today (stale revision refused, shared isolation, expiry, concurrent activation). | No fire-impairment register yet, so "impairment blocks hot work" is not demonstrable. | Stage D item 1 below. |
+| STP / ETP, water, exceptions (D) | Only free-form Site forms ("Environmental monitoring", "Waste register"). No plants, limits, exceptions or monthly report. | Whole chain missing. | **Built in this session**: see "Environmental pilot" below. |
+| Regulatory consents and conditions (G in part) | None. | Register, conditions, confirmation, revisions missing; renewals missing. | **Register built in this session**; renewal workflow is Stage D. |
+| Standards and clause-to-evidence register (I, J in part) | None. | Missing. | **Foundation built in this session** (register, verification, adoption, controls, evidence links, reviews, export). Audits, nonconformities, management review, transition gap review are Stage D. |
+| Chemicals, fire assets and impairments, trees, waste manifests, ESG, occupational health (E, H) | Site forms only. | Not built. | Stage D, in the order listed under "Resume here". |
+
+## Environmental pilot delivered on 2 December 2026
+
+Full guide with pages, roles and rules: [ENVIRONMENT.md](ENVIRONMENT.md). Coverage rows: [PILOT-COVERAGE.md](PILOT-COVERAGE.md). Screenshots: [pilot-evidence](pilot-evidence/README.md).
+
+### Try it yourself (about 15 minutes)
+
+```bash
+docker compose up -d --build --wait                              # repository root
+docker compose exec -T app cat /run/pilot-app/demo-password      # one password for every demo login
+```
+
+In Git Bash on Windows put `MSYS_NO_PATHCONV=1` before the second command; PowerShell needs nothing extra. Open http://localhost:8080/ for the field app and http://localhost:8080/admin/ for the console. `HSE01` and `SH-TN3` set up an authenticator app at first sign-in.
+
+| Step | Sign in as | Open | Do | What the next person sees |
+|---|---|---|---|---|
+| 1 | `WORKER-TN3-1` (operator) | More → **STP / ETP and environment** → TN3 · ETP-1 | **Record a result**: OUT · COD, a date last month, value 310, sample ID, method, laboratory, attach any PDF or photo. Then **Daily volumes**: inlet 100; treated outlet **Missing** with a reason | The result shows "Awaiting review" in Records |
+| 2 | `SO-TN3` (officer) | Same plant → Records → the result → **Review this result** | Read the limit, its source (`EXAMPLE/CTO/TN3/001`, revision, condition) and why it is monitored. Choose **Validated** | "Limit exceeded" and a case `TN3-ENV-2026-…`. `OWN-TN3-1` gets a notification |
+| 3 | `OWN-TN3-1` (plant owner) | STP / ETP → **Needs attention** → the case | **Investigation**: cause and containment | Status "Investigated, action in progress" |
+| 4 | `SO-TN3` | The case → Corrective actions | **Assign action** to `OWN-TN3-2` | `OWN-TN3-2` sees it in Actions, completes it with an after-photo; `VER-TN3` verifies it there |
+| 5 | `WORKER-TN3-1` | The case → **Record the resample** | Value 180 with a new sample ID and report | `SO-TN3` validates it: "Within limit". The first result still says 310, exceeded |
+| 6 | `VER-TN3` (verifier) | The case → **Independent closure** | Write what you checked → **Close exception** | Status "Closed". `OWN-TN3-1` has no close button and the server refuses them |
+| 7 | `WORKER-TN3-1` | Plant → Daily volumes | Enter the treated outlet for the same day as Measured, 90, with a reason | A new revision marked late; the "missing" entry is kept |
+| 8 | `SO-TN3` | Plant → **Monthly plant report** → last month → **Show report** | Check volumes, balance, COD line and the closed case, then **Submit this month's report** | A frozen revision under "Submitted copies" |
+| 9 | `AUD01` (auditor, console) | **Standards and evidence** → site TN3 → ISO 14001:2026 · 9.1.1 | Open the control, then the case from its evidence list | The limit source, original 310, resample 180 and the closure, with no write buttons |
+
+Before step 9 works on a fresh database, the standards chain has to exist once: `HSE01` → Standards and evidence → ISO 14001 2026 → **Record verification**; `SH-TN3` → **Record the site's decision**; `SO-TN3` → **Add control** (clause 9.1.1), then Plant set-up → pick that control on the COD line → **Send plan for approval**; `SH-TN3` → **Approve plan**. The browser test below does all of this.
+
+To check a result yourself in the database: `docker compose exec -T db psql -U safeworks -d safeworks -c "select case_no,kind,status from env_exceptions order by created_at desc limit 5"`.
+
+## Verification on 2 December 2026
+
+| Check | Result | Evidence |
+|---|---|---|
+| Local launch from a Windows checkout | Passed after the fix | `docker compose up -d --build --wait`; `/api/v1/health` returned `{"ok":true}`; `/library/` and `/admin/` returned 200. Before `d291077` the app container exited on CRLF line endings |
+| Backend tests, photos on disk | Passed | 85 passed (`docker compose -f portal/compose.test.yaml run --rm tests`). 83 inherited + 2 new |
+| Backend tests, photos in PostgreSQL | Passed | 85 passed with `-e STORAGE_DRIVER=db` |
+| pyflakes | Passed | No findings in `safeworks`, `tests`, `scripts` |
+| Frontend type check and production build | Passed | `npm run typecheck`, `npm run build` in `portal` |
+| Scenario D in a real browser | Passed | `portal/e2e/environment.cjs`, Chrome, phone 390×844 and console 1250×860: 38 checks on a rerun (39 on a fresh database). Operator entry, validation against the consent condition, owner investigation, shared action, resample, independent closure, missing then late volume, frozen monthly report, auditor trace from control to record, site scope, Tamil page |
+| Migration on older data | Passed | The preview database created by the pilot branch (migrations 001–009 with demo data) was upgraded in place to 010; seeding added the standards and demo plants without touching existing rows |
+| Backup and restore | Passed at database level only | `pg_dump` of the preview database restored into a second database: 11 results, 5 exceptions, 675 audit rows and the first laboratory report's SHA-256 (`ceba9501…4162`) were identical. Retrieval through a second running Portal was not repeated in this session |
+| Concurrency and stale tabs for the new records | Passed in tests | Stale exception revision → 409; repeated save with the same client ID returns the first record; stale plan, consent and report revisions → 409 |
+| Translations | Passed mechanically | `env.hi/ta/kn.json`: 318 keys each, no missing key or placeholder; the Tamil exception page rendered with no untranslated key. Wording is a draft for site review. System-written exception summaries are stored in English |
+| Inherited browser suites (85 checks, pilot A–F) | Not run | They start their own server with Python on the host; this PC has none. Last recorded pass: 1 December |
+| Library build (`build.py`) | Not run | Needs Python and Node together on the host. No Library file was changed in this session |
+| Standalone Library URL | Failed | GitHub Pages returns 404 for both repositories |
+| Render test Portal | Blocked | Health and `/library/` timed out; its database expired on 24 November |
+| GitHub Actions | Not run | Disabled in `claude-safeworks-india` |
+| Physical Android phone, APK, production load, legal review, linguistic sign-off, real-site acceptance | Not run | Each needs its own evidence |
+
+## Resume here
+
+Branch `feature/ehs-environment-ims`. Stage B is complete for one ETP/STP chain. Scenarios A–D are demonstrable; E, G, H, I and J are not; F lacks the fire-impairment block.
+
+Next, in dependency order (each with migration, server rules, screens in four languages, tests, a browser journey and coverage rows):
+
+1. **Fire assets and impairments**, with the permit prerequisite "an open impairment in the area blocks hot work" (finishes scenario F).
+2. **Consent renewals**: preparation → submission → acknowledgement → grant with authority evidence; condition owners and submission history (scenario G). Builds on `regulatory_instruments`.
+3. **Audit programme, findings and nonconformities** on the action register, then **management review** and the **standards transition gap review** (scenarios I and J). Builds on `ims_controls` and `evidence_links`.
+4. **Chemical inventory, SDS and spill linkage**, then **management of change** (scenario E).
+5. **Waste manifests**, **site water balance with meters**, **trees**, then the **ESG workspace** with period approval and restatements (scenario H).
+6. STP/ETP entry on the offline queue; operator and environmental-officer cards on the field Home screen.
+
+Owner inputs still open: the privacy-request deadline (30 or 90 days); a named legal reviewer (Karnataka factory accident clock); a named standards reviewer; whether to add an environmental-officer role; the pilot site's real consent, monitoring procedure and people; translation reviewers; production address and hosting; whether to merge the pilot branches into `main`.
+
+
 ## Baseline on 1 December 2026
 
 | Feature | Current evidence | Gap | Next action |

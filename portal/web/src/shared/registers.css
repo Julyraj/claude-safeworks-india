@@ -114,3 +114,37 @@
     padding-bottom: 0;
   }
 }
+
+/* Tables in reports: scroll sideways on a phone instead of running off the page. */
+.reg-scroll {
+  overflow-x: auto;
+  margin: 0.5rem 0;
+}
+.reg-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.92rem;
+}
+.reg-table th,
+.reg-table td {
+  text-align: start;
+  vertical-align: top;
+  padding: 0.4rem 0.6rem 0.4rem 0;
+  border-bottom: 1px solid var(--border, #d6d9d8);
+}
+.reg-table th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.reg-table details summary {
+  cursor: pointer;
+  min-height: 1.6rem;
+}
+@media print {
+  .reg-table details > * {
+    display: inline;
+  }
+  .reg-scroll {
+    overflow: visible;
+  }
+}

@@ -39,6 +39,12 @@ const Emergency = lazy(() => import("../shared/Emergency"));
 const SiteForms = lazy(() => import("../shared/SiteForms"));
 const ShiftReports = lazy(() => import("../shared/ShiftReports"));
 const Examinations = lazy(() => import("../shared/Examinations"));
+const Environment = lazy(() => import("../shared/Environment"));
+const Consents = lazy(() => import("../shared/Consents"));
+const Standards = lazy(() => import("../shared/Standards"));
+const EnvResult = lazy(() => import("../shared/EnvRecords").then((m) => ({ default: m.EnvResult })));
+const EnvException = lazy(() => import("../shared/EnvRecords").then((m) => ({ default: m.EnvException })));
+const EnvReport = lazy(() => import("../shared/EnvRecords").then((m) => ({ default: m.EnvReport })));
 const Investigations = lazy(() => import("../shared/Investigations"));
 const Login = lazy(PAGES.Login);
 const ServerAddress = lazy(PAGES.ServerAddress);
@@ -181,6 +187,14 @@ function Shell() {
           <Route path="/site-forms/:id?" element={<RouteShell><SiteForms api={fieldApi}/></RouteShell>} />
           <Route path="/shift-reports" element={<RouteShell><ShiftReports api={fieldApi}/></RouteShell>} />
           <Route path="/examinations/:id?" element={<RouteShell><Examinations api={fieldApi}/></RouteShell>} />
+          <Route path="/environment" element={<RouteShell><Environment api={fieldApi}/></RouteShell>} />
+          <Route path="/environment/plants/:id" element={<RouteShell><Environment api={fieldApi}/></RouteShell>} />
+          <Route path="/environment/results/:id" element={<RouteShell><EnvResult api={fieldApi}/></RouteShell>} />
+          <Route path="/environment/exceptions/:id" element={<RouteShell><EnvException api={fieldApi}/></RouteShell>} />
+          <Route path="/environment/reports/:id" element={<RouteShell><EnvReport api={fieldApi}/></RouteShell>} />
+          <Route path="/environment/consents/:id?" element={<RouteShell><Consents api={fieldApi}/></RouteShell>} />
+          <Route path="/standards" element={<RouteShell><Standards api={fieldApi}/></RouteShell>} />
+          <Route path="/standards/controls/:id" element={<RouteShell><Standards api={fieldApi}/></RouteShell>} />
           <Route path="/investigations/:id?" element={<RouteShell><Investigations api={fieldApi}/></RouteShell>} />
           <Route path="/report" element={<RouteShell><QuickReport /></RouteShell>} />
           <Route path="/reports" element={<RouteShell><Reports /></RouteShell>} />

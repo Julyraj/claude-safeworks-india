@@ -1,5 +1,14 @@
 # Changelog
 
+## Portal — environmental pilot and standards register (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
+- **STP / ETP**: plants with sampling points and assigned operators; an approved monitoring plan; shift log with handover acceptance; daily volumes that keep zero, estimated and missing apart; results from operator, instrument or laboratory with chain of custody and the laboratory report.
+- **Judged against the right limit**: a result is validated by a second person and judged by the confirmed consent condition in force on its sampling date. The result page shows the limit, its source and the management-system control the monitoring serves.
+- **Exceptions**: an exceedance, a missed sample or a reported plant event opens a case for the plant's named owner; investigation, corrective action in the shared action register, a linked resample and an independent closure review. The original result is never changed.
+- **Monthly plant report**: volumes, water balance over complete days, parameter statistics with limit sources, every exception of the month; submitted copies are frozen revisions.
+- **Consents and licences**: approvals with individual conditions, the authority's document, second-person confirmation and revision history.
+- **Standards and evidence**: references with editions (seeded Unverified), site adoption, clause-to-evidence controls, automatic and manual evidence links, independent reviews, an evidence-index export.
+- **Fixes**: text files are checked out with LF everywhere (`.gitattributes`), so the preview container starts from a Windows clone; `portal/compose.test.yaml` runs the backend tests in Docker.
+
 ## UI version 2 (branch `v2-ui-redesign`; version 1 stays on `main-d2jizp`)
 - New look for the phone app, console and website library, after shadcn/ui and shadcn-admin: neutral surfaces, Inter font, thin borders, soft focus ring; hi-vis yellow kept for the main action on the phone. All colours WCAG AA in both themes. See `portal/docs/UI-V2.md` for sources and before/after screenshots.
 - Console: light grouped sidebar and a Ctrl+K / ⌘K command menu (open any page, or paste a case number). New plan case EHS-ADM-291.
