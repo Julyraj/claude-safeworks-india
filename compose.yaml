@@ -1,0 +1,106 @@
+# Private pilot preview. From the repository root, run docker compose up -d --wait.
+# Show the site officer password with docker compose exec -T app cat /run/pilot-app/demo-password.
+name: safeworks-pilot-preview
+
+services:
+  keys:
+    image: python:3.12-slim-bookworm
+    network_mode: none
+    volumes:
+      - db_keys:/run/pilot-db
+      - app_keys:/run/pilot-app
+    command:
+      - python
+      - -c
+      - |
+        import base64
+        import os
+        import secrets
+        import tempfile
+        from pathlib import Path
+
+        def save_once(path, value):
+            path = Path(path)
+            if path.is_file():
+                return
+            with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as temp:
+                temp.write(value + "\n")
+            try:
+                os.chmod(temp.name, 0o444)
+                os.link(temp.name, path)
+            except FileExistsError:
+                pass
+            finally:
+                os.unlink(temp.name)
+
+        save_once("/run/pilot-db/password", secrets.token_hex(24))
+        save_once("/run/pilot-app/signing", secrets.token_hex(32))
+        save_once("/run/pilot-app/encryption", base64.b64encode(secrets.token_bytes(32)).decode("ascii"))
+        save_once("/run/pilot-app/admin-password", secrets.token_urlsafe(18))
+        save_once("/run/pilot-app/demo-password", secrets.token_urlsafe(18))
+
+  db:
+    image: postgres:16-alpine
+    depends_on:
+      keys:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: safeworks
+      POSTGRES_DB: safeworks
+      POSTGRES_PASSWORD_FILE: /run/pilot-db/password
+    volumes:
+      - db_keys:/run/pilot-db:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "safeworks", "-d", "safeworks"]
+      interval: 3s
+      timeout: 5s
+      retries: 35
+
+  app:
+    build:
+      context: .
+      dockerfile: portal/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      WEB_CONCURRENCY: "1"
+      TRUST_PROXY: "false"
+      SEED_COMPANY: SafeWorks Local Demo
+      SEED_ON_START: "true"
+      SEED_DEMO: "true"
+      CODESPACE_NAME: ${CODESPACE_NAME:-}
+      GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN: ${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - db_keys:/run/pilot-db:ro
+      - app_keys:/run/pilot-app:ro
+      - media:/data/storage
+    command:
+      - sh
+      - -ec
+      - |
+        export DATABASE_URL="postgres://safeworks:$$(cat /run/pilot-db/password)@db:5432/safeworks"
+        export FILE_SIGNING_SECRET="$$(cat /run/pilot-app/signing)"
+        export FIELD_ENCRYPTION_KEY="$$(cat /run/pilot-app/encryption)"
+        export SEED_ADMIN_PASSWORD="$$(cat /run/pilot-app/admin-password)"
+        export DEMO_PASSWORD="$$(cat /run/pilot-app/demo-password)"
+        export PUBLIC_URL="http://localhost:8080"
+        if [ -n "$$CODESPACE_NAME" ]; then
+          export PUBLIC_URL="https://$${CODESPACE_NAME}-8080.$${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}"
+        fi
+        exec sh scripts/start.sh
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/api/v1/health', timeout=4).close()"]
+      interval: 5s
+      timeout: 6s
+      start_period: 5m
+      retries: 30
+
+volumes:
+  db_keys:
+  app_keys:
+  pgdata:
+  media:
