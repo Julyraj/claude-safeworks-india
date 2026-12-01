@@ -219,7 +219,7 @@ export default function QuickReport() {
       {/* 2. type */}
       <div className="label" style={{ marginBottom: 6 }}>{t("report.type")}<span className="req" aria-hidden>*</span></div>
       <div className="type-grid" role="group" aria-label={t("report.type")}>
-        {([["good_practice", <IconThumbUp key="g" />], ["unsafe_act", <IconHand key="a" />], ["unsafe_condition", <IconHazard key="c" />], ["near_miss", <IconNearMiss key="n" />]] as [ObservationType, JSX.Element][]).map(([ty, icon]) => (
+        {([["good_practice", <IconThumbUp key="g" />], ["unsafe_act", <IconHand key="a" />], ["unsafe_condition", <IconHazard key="c" />], ["near_miss", <IconNearMiss key="n" />], ...(["accident", "injury", "occupational_illness", "property_damage", "environmental_event", "unclassified"] as const).map(ty => [ty, <IconHazard key={ty} />])] as [ObservationType, JSX.Element][]).map(([ty, icon]) => (
           <button key={ty} type="button" className={`type-btn ${TYPE_CLASS[ty]}`} aria-pressed={d.type === ty} onClick={() => chooseType(ty)} data-testid={`type-${ty}`}>
             <span className="ico">{icon}</span>
             <span>{t(`type.${ty}`)}</span>

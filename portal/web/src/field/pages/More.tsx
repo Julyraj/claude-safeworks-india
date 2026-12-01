@@ -27,6 +27,8 @@ export default function More({ onLogout }: { onLogout: () => void }) {
       <div className="more-grid">
         {triage ? <Link to="/reports?tab=triage"><IconInbox /> {t("nav.triage")}<span className="cnt">{triage}</span></Link> : null}
         {verify ? <Link to="/actions?tab=verify"><IconWalk /> {t("nav.verify")}<span className="cnt">{verify}</span></Link> : null}
+        {isOfficer(me)||me?.roles.some(r=>r.role==="auditor")?<Link to="/investigations"><IconClipboard /> {t("nav.investigations")}</Link>:null}
+        {isOfficer(me)||me?.roles.some(r=>r.role==="auditor")?<Link to="/examinations"><IconClipboard /> {t("nav.examinations")}</Link>:null}
         <Link to="/insights"><IconChart /> {t("nav.charts")}</Link>
         <Link to="/inspections"><IconClipboard /> {t("nav.inspections")}</Link>
         <Link to="/scan"><IconQr /> {t("nav.scan")}</Link>

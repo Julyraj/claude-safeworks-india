@@ -1,6 +1,6 @@
 /* Risk band, due date and reminder rules — the same arithmetic the server applies (brief §8.1–8.2).
    The client uses these for live previews (triage sheet, action builder); the server recomputes on write. */
-import type { Band, DueDateRule, RiskMatrixVersion } from "./types";
+import type { Band, DueDateRule, ObservationType, RiskMatrixVersion } from "./types";
 import { addWorkingDays } from "./format";
 
 export function bandFor(matrix: RiskMatrixVersion | null | undefined, likelihood: number | null, severity: number | null): { score: number | null; band: Band | null } {
@@ -48,7 +48,7 @@ export function dueFromRule(rule: DueDateRule, from: Date = new Date(), weeklyOf
 }
 
 /** IS 3786 cause code pre-set from the report type (brief §5.2). */
-export function is3786Default(type: "good_practice" | "unsafe_act" | "unsafe_condition" | "near_miss"): "B-2" | "B-3" | "" {
+export function is3786Default(type: ObservationType): "B-2" | "B-3" | "" {
   if (type === "unsafe_act") return "B-3";
   if (type === "unsafe_condition" || type === "near_miss") return "B-2";
   return "";

@@ -19,7 +19,7 @@ export const STAFF_ROLES: Role[] = ["site_safety_officer", "site_head", "hse_man
 export const ALL_SITES_ROLES: Role[] = ["hse_manager", "admin", "auditor"];
 
 export type Band = "low" | "moderate" | "high" | "extreme";
-export type ObservationType = "good_practice" | "unsafe_act" | "unsafe_condition" | "near_miss";
+export type ObservationType = "good_practice" | "unsafe_act" | "unsafe_condition" | "near_miss" | "accident" | "injury" | "occupational_illness" | "property_damage" | "environmental_event" | "unclassified";
 export type ObservationStatus = "submitted" | "returned" | "merged" | "discarded" | "closed" | "action_assigned" | "escalated";
 export type ActionStatus = "open" | "in_progress" | "completed" | "verified" | "reopened" | "disputed" | "cancelled";
 export type RunStatus = "scheduled" | "in_progress" | "completed" | "closed" | "missed" | "cancelled" | "reopened";

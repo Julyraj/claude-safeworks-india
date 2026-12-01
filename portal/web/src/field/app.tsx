@@ -10,6 +10,7 @@ import { isOfficer, isVerifier, useSession } from "./session";
 import { useSync } from "./offline/sync";
 import { useActions, useNotifications, useObservations, useRuns } from "./offline/store";
 import { PageSkeleton } from "./components/common";
+import { api as fieldApi } from "./api";
 import { APP_VERSION } from "./api";
 
 /* Every page is its own chunk. Each loader is kept so that, once the app is up with a connection, all pages are
@@ -32,6 +33,8 @@ const PAGES = {
   More: () => import("./pages/More"),
   Insights: () => import("./pages/Insights"),
 };
+const Examinations = lazy(() => import("../shared/Examinations"));
+const Investigations = lazy(() => import("../shared/Investigations"));
 const Login = lazy(PAGES.Login);
 const ServerAddress = lazy(PAGES.ServerAddress);
 const Home = lazy(PAGES.Home);
@@ -166,6 +169,8 @@ function Shell() {
         {!wide ? <TopBar /> : null}
         <Routes>
           <Route path="/" element={<RouteShell><Home /></RouteShell>} />
+          <Route path="/examinations/:id?" element={<RouteShell><Examinations api={fieldApi}/></RouteShell>} />
+          <Route path="/investigations/:id?" element={<RouteShell><Investigations api={fieldApi}/></RouteShell>} />
           <Route path="/report" element={<RouteShell><QuickReport /></RouteShell>} />
           <Route path="/reports" element={<RouteShell><Reports /></RouteShell>} />
           <Route path="/o/:id" element={<RouteShell><ObservationDetail /></RouteShell>} />

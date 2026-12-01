@@ -19,7 +19,7 @@ from .errors import bad_request
 Lang = Literal["en", "hi", "ta", "kn"]
 Role = Literal["reporter", "action_owner", "verifier", "site_safety_officer", "site_head", "hse_manager", "admin", "auditor"]
 Band = Literal["low", "moderate", "high", "extreme"]
-ObservationType = Literal["good_practice", "unsafe_act", "unsafe_condition", "near_miss"]
+ObservationType = Literal["good_practice", "unsafe_act", "unsafe_condition", "near_miss", "accident", "injury", "occupational_illness", "property_damage", "environmental_event", "unclassified"]
 Channel = Literal["app", "web", "qr", "on_behalf"]
 ReporterType = Literal["employee", "contractor", "temporary", "visitor"]
 EstablishmentType = Literal["factory", "hazardous_process_factory", "construction_site", "mine", "port", "plantation", "office", "other"]

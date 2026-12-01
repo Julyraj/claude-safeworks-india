@@ -299,5 +299,13 @@
   "err.mfa_already_enrolled": "Your authenticator is already set up. Enter its code, or ask an administrator to reset it.",
   "err.enrol_code_not_allowed": "You can only issue codes for people below you at your sites.",
   "err.media_locked": "This photo is already stored and checked; it cannot be replaced.",
-  "xlsx.at_risk_near_miss": "Unsafe act, condition or near miss"
+  "xlsx.at_risk_near_miss": "Unsafe act, condition or near miss",
+  "label.accident": "Accident",
+  "label.injury": "Injury",
+  "label.occupational_illness": "Work-related illness",
+  "label.property_damage": "Property damage",
+  "label.environmental_event": "Environmental event",
+  "label.unclassified": "Describe what happened",
+  "label.dangerous_occurrence": "Dangerous occurrence",
+  "label.other": "Other event"
 }

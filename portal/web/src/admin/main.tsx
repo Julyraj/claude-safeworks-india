@@ -18,6 +18,9 @@ import Login from "./pages/Login";
 
 const packs = { en: adminEn, hi: adminHi, ta: adminTa, kn: adminKn };
 
+import { api as adminApi } from "./api";
+const Examinations = lazy(() => import("../shared/Examinations"));
+const Investigations = lazy(() => import("../shared/Investigations"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Attention = lazy(() => import("./pages/Attention"));
 const Observations = lazy(() => import("./pages/Observations"));
@@ -52,6 +55,8 @@ function Gate() {
           <Route element={<Shell />}>
             <Route index element={<Dashboard />} />
             <Route path="attention" element={<Attention />} />
+            <Route path="examinations/:id?" element={<Examinations api={adminApi}/>} />
+            <Route path="investigations/:id?" element={<Investigations api={adminApi} admin/>} />
             <Route path="observations" element={<Observations />} />
             <Route path="observations/:id" element={<Observations />} />
             <Route path="actions" element={<Actions />} />

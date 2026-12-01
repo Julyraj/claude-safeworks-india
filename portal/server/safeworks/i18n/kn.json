@@ -299,5 +299,13 @@
   "err.mfa_already_enrolled": "ನಿಮ್ಮ ಅಥೆಂಟಿಕೇಟರ್ ಈಗಾಗಲೇ ಹೊಂದಿಸಲಾಗಿದೆ. ಅದರ ಕೋಡ್ ನಮೂದಿಸಿ, ಅಥವಾ ನಿರ್ವಾಹಕರಿಂದ ಮರುಹೊಂದಿಸಿ.",
   "err.enrol_code_not_allowed": "ನಿಮ್ಮ ಸೈಟ್‌ಗಳಲ್ಲಿ ನಿಮಗಿಂತ ಕೆಳಗಿನವರಿಗೆ ಮಾತ್ರ ಕೋಡ್ ನೀಡಬಹುದು.",
   "err.media_locked": "ಈ ಫೋಟೋವನ್ನು ಈಗಾಗಲೇ ಉಳಿಸಿ ಪರಿಶೀಲಿಸಲಾಗಿದೆ; ಇದನ್ನು ಬದಲಾಯಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
-  "xlsx.at_risk_near_miss": "ಅಸುರಕ್ಷಿತ ಕ್ರಿಯೆ, ಸ್ಥಿತಿ ಅಥವಾ ತಪ್ಪಿದ ಅಪಘಾತ"
+  "xlsx.at_risk_near_miss": "ಅಸುರಕ್ಷಿತ ಕ್ರಿಯೆ, ಸ್ಥಿತಿ ಅಥವಾ ತಪ್ಪಿದ ಅಪಘಾತ",
+  "label.accident": "ಅಪಘಾತ",
+  "label.injury": "ಗಾಯ",
+  "label.occupational_illness": "ಕೆಲಸಕ್ಕೆ ಸಂಬಂಧಿಸಿದ ಅನಾರೋಗ್ಯ",
+  "label.property_damage": "ಆಸ್ತಿ ಹಾನಿ",
+  "label.environmental_event": "ಪರಿಸರ ಘಟನೆ",
+  "label.unclassified": "ಏನಾಯಿತು ಎಂದು ವಿವರಿಸಿ",
+  "label.dangerous_occurrence": "ಅಪಾಯಕಾರಿ ಘಟನೆ",
+  "label.other": "ಇತರ ಘಟನೆ"
 }

@@ -10,7 +10,7 @@ import { api, downloadCsv, localCsv } from "../api";
 import { useScope } from "../scope";
 import { PageHead, ExportButton } from "../components";
 
-const TYPE_COLOUR: Record<ObservationType, string> = { good_practice: "var(--green)", unsafe_act: "var(--amber)", unsafe_condition: "var(--orange)", near_miss: "var(--red)" };
+const TYPE_COLOUR: Record<ObservationType, string> = { good_practice: "var(--green)", unsafe_act: "var(--amber)", unsafe_condition: "var(--orange)", near_miss: "var(--red)", accident:"var(--red)", injury:"var(--red)", occupational_illness:"var(--amber)", property_damage:"var(--orange)", environmental_event:"var(--orange)", unclassified:"var(--ink)" };
 
 function defaultRange(): { from: string; to: string } {
   const to = new Date();

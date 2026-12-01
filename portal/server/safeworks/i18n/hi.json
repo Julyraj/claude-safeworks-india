@@ -299,5 +299,13 @@
   "err.mfa_already_enrolled": "आपका ऑथेंटिकेटर पहले से सेट है। उसका कोड डालें, या किसी व्यवस्थापक से उसे रीसेट करवाएँ।",
   "err.enrol_code_not_allowed": "आप केवल अपनी साइटों पर अपने से नीचे के लोगों के लिए कोड जारी कर सकते हैं।",
   "err.media_locked": "यह फ़ोटो पहले से सहेजी और जाँची जा चुकी है; इसे बदला नहीं जा सकता।",
-  "xlsx.at_risk_near_miss": "असुरक्षित कार्य, स्थिति या बाल-बाल बचे"
+  "xlsx.at_risk_near_miss": "असुरक्षित कार्य, स्थिति या बाल-बाल बचे",
+  "label.accident": "दुर्घटना",
+  "label.injury": "चोट",
+  "label.occupational_illness": "काम से जुड़ी बीमारी",
+  "label.property_damage": "संपत्ति की क्षति",
+  "label.environmental_event": "पर्यावरणीय घटना",
+  "label.unclassified": "घटना का वर्णन करें",
+  "label.dangerous_occurrence": "खतरनाक घटना",
+  "label.other": "अन्य घटना"
 }

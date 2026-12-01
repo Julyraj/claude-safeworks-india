@@ -60,6 +60,8 @@ export function Shell() {
       { to: "/attention", key: "attention", icon: <IconFlag />, show: true, badge: attention.urgent || undefined, badgeTone: "red" },
     ] },
     { key: "registers", items: [
+      { to: "/examinations", key: "examinations", icon: <IconClipboard />, show: officer || perms.isAuditor },
+      { to: "/investigations", key: "investigations", icon: <IconList />, show: officer || perms.isAuditor },
       { to: "/observations", key: "observations", icon: <IconList />, show: true },
       { to: "/actions", key: "actions", icon: <IconClipboard />, show: true },
       { to: "/inspections", key: "inspections", icon: <IconWalk />, show: true },

@@ -1,0 +1,86 @@
+.sw-register {
+  max-width: 58rem;
+  margin-inline: auto;
+  padding: 1rem;
+  color: var(--ink);
+}
+.sw-register section,
+.sw-register > form,
+.sw-register .reg-print {
+  padding: 1rem 0;
+  border-top: 1px solid var(--border, #d6d9d8);
+  margin-top: 1rem;
+}
+.sw-register label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  font-weight: 600;
+  margin: 0.45rem 0;
+}
+.sw-register input:not([type="checkbox"]),
+.sw-register textarea,
+.sw-register select {
+  font: inherit;
+  max-width: 100%;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border, #bec5c3);
+  background: var(--surface, #fff);
+  color: inherit;
+  border-radius: 0.4rem;
+}
+.sw-register textarea {
+  min-height: 4.3rem;
+}
+.sw-register button,
+.sw-register .btn {
+  min-height: 44px;
+  margin: 0.25rem 0.25rem 0.25rem 0;
+}
+.reg-fields,
+.reg-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.6rem 1rem;
+  align-items: end;
+}
+.reg-list {
+  padding: 0;
+  list-style: none;
+}
+.reg-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--border, #d6d9d8);
+}
+.sw-register code,
+.sw-register p {
+  overflow-wrap: anywhere;
+}
+.sw-register [role="alert"] {
+  padding: 0.65rem;
+  border-inline-start: 4px solid #b24b29;
+}
+@media print {
+  body:has(.reg-print) * {
+    visibility: hidden;
+  }
+  body:has(.reg-print) .reg-print,
+  body:has(.reg-print) .reg-print * {
+    visibility: visible;
+  }
+  .reg-print {
+    position: absolute;
+    inset: 0 0 auto;
+    background: white;
+    color: black;
+  }
+  .reg-print button {
+    display: none;
+  }
+}

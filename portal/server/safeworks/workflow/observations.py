@@ -149,7 +149,7 @@ async def create(conn, actor: AuthUser | None, payload: ObservationCreate | QrOb
                          "imminentDanger": imminent_danger, "fixedOnSpot": payload.fixed_on_spot, "areaId": area_id, "media": len(payload.media)})
     o = await load(conn, obs_id)
     lang = settings.get("defaultLanguage", "en")
-    params = {"caseNo": case_no, "type": t(TYPE_LABEL[payload.type], lang, org_id), "site": site_label(site, lang), "area": area_suffix(o.get("area_name"), lang),
+    params = {"caseNo": case_no, "type": t(TYPE_LABEL.get(payload.type, "label."+payload.type), lang, org_id), "site": site_label(site, lang), "area": area_suffix(o.get("area_name"), lang),
               "description": (payload.description or "")[:160], "minutes": settings.get("criticalAckMinutes", 30)}
     officers = await users_with_roles(conn, site["id"], ["site_safety_officer"], org_id)
     await notify(conn, org_id=org_id, recipients=officers, event_type="new_report", record_type="observation", record_id=obs_id, key="new_report", params=params,
@@ -304,7 +304,7 @@ async def triage(conn, actor: AuthUser, obs_id: str, payload: TriageRequest) -> 
         inc = await db.one(
             """insert into incidents (org_id, site_id, case_no, observation_id, event_class, learned_at, status, created_by)
                values ($1,$2,$3,$4,$5,$6,'escalated',$7) returning id""",
-            [org_id, o["site_id"], o["case_no"], o["id"], "near_miss" if o["type"] == "near_miss" else "dangerous_occurrence", learned, actor.id], conn,
+            [org_id, o["site_id"], o["case_no"], o["id"], o["type"] if o["type"] in ("near_miss","accident","injury","occupational_illness","property_damage","environmental_event") else "dangerous_occurrence", learned, actor.id], conn,
         )
         await db.execute(
             """update observations set status = 'escalated', escalated_incident_id = $2, learned_at = $3, triaged_by = $4, triaged_at = coalesce(triaged_at, now()),
@@ -312,6 +312,10 @@ async def triage(conn, actor: AuthUser, obs_id: str, payload: TriageRequest) -> 
                                        risk_matrix_version_id = coalesce($9, risk_matrix_version_id) where id = $1""",
             [o["id"], inc["id"], learned, actor.id, payload.likelihood, payload.severity, score, band, matrix["id"] if matrix else None], conn,
         )
+        await conn.execute("""insert into incident_notices(incident_id,state,rule_snapshot)
+                              values($1,'requires_review',$2)""", inc["id"],
+                           {"jurisdiction":site["state"], "siteType":site["establishment_type"], "ruleSet":site["rule_set_code"],
+                            "eventClass":o["type"], "status":"unverified"})
         to_status = "escalated"
         changes.update({"incidentId": inc["id"], "learnedAt": learned})
         targets = await users_with_roles(conn, o["site_id"], ["site_safety_officer", "site_head", "hse_manager"], org_id)
