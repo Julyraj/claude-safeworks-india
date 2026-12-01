@@ -1,0 +1,15 @@
+# Browser evidence
+
+These images were captured from Chromium against a disposable PostgreSQL database with invented people and records. The phone viewport was 390 × 844. The desktop admin viewport was 1250 × 860. The Tamil PDF is a browser print of a submitted report revision.
+
+| Journey | What to inspect |
+|---|---|
+| A · Offline hazard and independent closure | [Pending report on the worker's phone](hazard-offline.png) and [the worker's closed case](hazard-closed.png) |
+| B · Near-miss investigation | [Auditor's frozen investigation report](investigation-report.png) |
+| C · Confidential accident record | The automated test checks the assigned investigator's permitted download and checks the denial paths. See the [pilot test](../../e2e/pilot.cjs) and [access-control assertions](../../server/tests/test_investigations.py). The evidence pack contains general operational records only. |
+| D · Equipment certificate renewal | [Two examinations and their certificate history](examination-history.png) |
+| E · Permit before and after suspension | [Public phone status](permit-qr-active.png), [officer's suspended permit](permit-suspended.png) and [Tamil QR status](permit-qr-tamil.png) |
+| F · Failed inspection and independent closure | [Auditor's retrieved report with the inspection template revision](inspection-template-revision.png) |
+| Toolbox attendance | [Attendance register with authorized correction](toolbox-register.png) |
+| Signed site form | [Job safety analysis and its original evidence](site-jsa.png) |
+| Shift reporting | [Records behind a saved report](shift-report.png) and [Tamil print of the submitted revision](shift-report-tamil.pdf) |

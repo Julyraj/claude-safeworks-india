@@ -459,5 +459,8 @@
   "rep.submit": "यह रिपोर्ट संशोधन जमा करें",
   "ptw.linkRisk": "हस्ताक्षरित स्थल जोखिम आकलन या जेएसए जोड़ें",
   "form.docRef": "दस्तावेज़ नियंत्रण संख्या",
-  "form.currentRevision": "वर्तमान हस्ताक्षरित दस्तावेज़ संशोधन"
+  "form.currentRevision": "वर्तमान हस्ताक्षरित दस्तावेज़ संशोधन",
+  "eq.state.in_service": "सेवा में",
+  "eq.state.do_not_use": "सेवा से बाहर",
+  "eq.state.retired": "सेवा से हटाया"
 }

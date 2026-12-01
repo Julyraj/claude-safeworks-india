@@ -1,5 +1,7 @@
 # SafeWorks — complete handover (updated 2 November 2026)
 
+The December 2026 EHS pilot is on the separate branch `feature/ehs-pilot-workflows`. Its handover records the verified browser and restore results, reviewer decisions, and the procedure for evaluating the pilot. [Pilot handover](portal/docs/PILOT.md) · [Paper register coverage](portal/docs/PILOT-COVERAGE.md) · [Browser evidence](portal/docs/pilot-evidence/README.md)
+
 > **Status: Library 4.0 and Portal 2.0 are merged into `main` and live.** CI is green (server tests, Docker, one-command Arm install, Android APK); Render serves 2.0 at https://safeworks-portal.onrender.com; releases `portal-v2.0.10` (Portal APK) and the library APK (`v4.0.N` from the next build). The feature branch `feature/safeworks-2.0` is merged and can be deleted.
 
 This file is the single source of truth for continuing SafeWorks in a **new Claude session** (claude.ai/code cloud session or any other). It covers everything done since the project started, the exact state of every part, every decision, every login, the hosting, the open items, and step-by-step instructions to finish the work. A new Claude session should read this file first, then `portal/docs/API.md`, `portal/docs/DECISIONS.md`, `VERIFY.md` and `CONTENT-REVIEW.md`.

@@ -1,3 +1,4 @@
+import { saveBlob } from "./Investigations";
 import { useState } from "react";
 import type { Api } from "./api";
 import { useI18n } from "./i18n";
@@ -25,6 +26,10 @@ export default function PermitSetup({
   setup: Setup;
   refresh: () => void;
 }) {
+  const [register, show] = useState<{
+    columns: string[];
+    rows: Record<string, string | null>[];
+  } | null>(null);
   const { t } = useI18n();
   const [error, err] = useState("");
   const [gas, setGas] = useState<GasRule[]>([]);
@@ -57,6 +62,68 @@ export default function PermitSetup({
     <section>
       <details>
         <summary>{t("ptw.setup")}</summary>
+        {setup.canReadRegisters && (
+          <section>
+            {["competencies", "isolations"].map((kind) => (
+              <div key={kind}>
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    try {
+                      show(
+                        await api.get(
+                          "/permits/site-registry/" + site + "/" + kind,
+                        ),
+                      );
+                    } catch (e) {
+                      err((e as Error).message);
+                    }
+                  }}
+                >
+                  {t(
+                    kind === "competencies"
+                      ? "ptw.competency"
+                      : "ptw.isolations",
+                  )}
+                </button>
+                <button
+                  className="btn"
+                  onClick={async () => {
+                    try {
+                      saveBlob(
+                        await api.download(
+                          "/permits/site-registry/" + site + "/" + kind,
+                          { export: true },
+                        ),
+                        kind + ".csv",
+                      );
+                    } catch (e) {
+                      err((e as Error).message);
+                    }
+                  }}
+                >
+                  {t("reg.export")} ·{" "}
+                  {t(
+                    kind === "competencies"
+                      ? "ptw.competency"
+                      : "ptw.isolations",
+                  )}
+                </button>
+              </div>
+            ))}
+            {register && (
+              <ul className="reg-list">
+                {register.rows.map((r, i) => (
+                  <li key={i}>
+                    {register.columns.map((k) => (
+                      <span key={k}>{r[k] || "—"}</span>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
         {error && <p role="alert">{error}</p>}
         {msg && <p role="status">{msg}</p>}
         {setup.canConfigure && (

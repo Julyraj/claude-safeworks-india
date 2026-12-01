@@ -167,7 +167,34 @@ export default function PermitEditor({
           </select>
         </label>
       </div>
-      {!!setup.riskForms?.length&&<label>{t("ptw.linkRisk")}<select value={j.riskFormId||""} onChange={e=>{const ref=setup.riskForms?.find(x=>x.id===e.target.value);draft.set(p=>({...p,job:{...p.job,riskFormId:ref?.id||null,riskAssessment:ref?ref.case_no+" · "+ref.title+" r"+ref.revision:p.job.riskAssessment}}));}}><option/>{setup.riskForms.map(v=><option key={v.id} value={v.id}>{v.case_no} · {v.title} · {v.revision}</option>)}</select></label>}
+      {!!setup.riskForms?.length && (
+        <label>
+          {t("ptw.linkRisk")}
+          <select
+            value={j.riskFormId || ""}
+            onChange={(e) => {
+              const ref = setup.riskForms?.find((x) => x.id === e.target.value);
+              draft.set((p) => ({
+                ...p,
+                job: {
+                  ...p.job,
+                  riskFormId: ref?.id || null,
+                  riskAssessment: ref
+                    ? ref.case_no + " · " + ref.title + " r" + ref.revision
+                    : p.job.riskAssessment,
+                },
+              }));
+            }}
+          >
+            <option />
+            {setup.riskForms.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.case_no} · {v.title} · {v.revision}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         {t("ptw.risk")}
         <input

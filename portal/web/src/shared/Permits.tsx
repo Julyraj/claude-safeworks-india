@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { fmtDateTime } from "./format";
 import { Api, serverBase } from "./api";
 import { useI18n } from "./i18n";
 import { getDraft, putDraft, offlineReady } from "../field/offline/db";
@@ -13,6 +14,17 @@ type Listed = Pick<
   Permit,
   "id" | "case_no" | "state" | "revision" | "handover_to"
 > & { scope: string };
+type Copy = {
+  generatedAt: string;
+  revision: number;
+  payload: Permit["payload"];
+  template_revision: number;
+  procedure_ref: string;
+  currentRevision: number;
+  currentState: string;
+  approvals: { approving_role: string; person_id: string; at: string }[];
+  library_snapshot?: { sha256: string };
+};
 export default function Permits({
   api,
   field = false,
@@ -20,7 +32,7 @@ export default function Permits({
   api: Api;
   field?: boolean;
 }) {
-  const { t, pick } = useI18n();
+  const { t, pick, lang } = useI18n();
   const { id } = useParams();
   const nav = useNavigate();
   const [me, setMe] = useState<SessionMeta | null>(null);
@@ -37,11 +49,7 @@ export default function Permits({
   const [busy, working] = useState(false);
   const [online, connected] = useState(navigator.onLine);
   const [status, filter] = useState("");
-  const [printCopy, copy] = useState<{
-    text: string;
-    generatedAt: string;
-    revision: number;
-  } | null>(null);
+  const [printCopy, copy] = useState<(Copy & { text: string }) | null>(null);
   useEffect(() => {
     const up = () => {
       connected(true);
@@ -177,9 +185,7 @@ export default function Permits({
   }
   async function revision(rev: number) {
     try {
-      const r = await api.get<{ generatedAt: string; revision: number }>(
-        "/permits/" + id + "/revisions/" + rev,
-      );
+      const r = await api.get<Copy>("/permits/" + id + "/revisions/" + rev);
       copy({ text: JSON.stringify(r, null, 2), ...r });
     } catch (e) {
       err((e as Error).message);
@@ -292,7 +298,9 @@ export default function Permits({
                 </label>
                 {editor && editForm}
               </section>
-              {(setup.canConfigure || setup.canApprove) && (
+              {(setup.canConfigure ||
+                setup.canApprove ||
+                setup.canReadRegisters) && (
                 <PermitSetup
                   api={api}
                   site={site}
@@ -364,7 +372,13 @@ export default function Permits({
             <p>{record.payload.scope}</p>
             <p>
               {record.procedure_ref} · {t("ptw.risk")}{" "}
-              {record.payload.riskFormId?<Link to={"/site-forms/"+record.payload.riskFormId}>{record.payload.riskAssessment}</Link>:record.payload.riskAssessment}
+              {record.payload.riskFormId ? (
+                <Link to={"/site-forms/" + record.payload.riskFormId}>
+                  {record.payload.riskAssessment}
+                </Link>
+              ) : (
+                record.payload.riskAssessment
+              )}
             </p>
             <p>
               {new Date(record.valid_from).toLocaleString()} –{" "}
@@ -491,9 +505,75 @@ export default function Permits({
                 </h2>
                 <p>
                   {t("ptw.generated")}{" "}
-                  {new Date(printCopy.generatedAt).toLocaleString()}
+                  {fmtDateTime(printCopy.generatedAt, lang)}
                 </p>
-                <pre>{printCopy.text}</pre>
+                <p>
+                  {printCopy.procedure_ref} · {t("ptw.template")}{" "}
+                  {printCopy.template_revision}
+                </p>
+                <p>
+                  {t("ptw.scope")} · {printCopy.payload.scope}
+                </p>
+                <p>
+                  {t("common.area")} ·{" "}
+                  {pick(
+                    setup?.areas.find((a) => a.id === printCopy.payload.areaId)
+                      ?.name_i18n,
+                  )}{" "}
+                  · {t("ptw.risk")} · {printCopy.payload.riskAssessment}
+                </p>
+                <p>
+                  {fmtDateTime(printCopy.payload.validFrom, lang)} –{" "}
+                  {fmtDateTime(printCopy.payload.validUntil, lang)}
+                </p>
+                <p>{printCopy.payload.publicConditions}</p>
+                <h3>{t("ptw.checks")}</h3>
+                <ul>
+                  {record.config.controls.map((c) => (
+                    <li key={c}>
+                      {c} ·{" "}
+                      {t(
+                        printCopy.payload.controls[c]
+                          ? "common.yes"
+                          : "common.no",
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {printCopy.payload.gas.map((g) => (
+                  <p key={g.name}>
+                    {g.name} · {g.value} {g.unit} ·{" "}
+                    {fmtDateTime(g.takenAt, lang)} ·{" "}
+                    {setup?.people.find((p) => p.id === g.testerId)?.name} ·{" "}
+                    {g.instrument}
+                  </p>
+                ))}
+                <h3>{t("ptw.sequence")}</h3>
+                <ol>
+                  {printCopy.approvals.map((a) => (
+                    <li key={a.person_id}>
+                      {t("role." + a.approving_role)} ·{" "}
+                      {setup?.people.find((p) => p.id === a.person_id)?.name ||
+                        a.person_id}{" "}
+                      · {fmtDateTime(a.at, lang)}
+                    </li>
+                  ))}
+                </ol>
+                {printCopy.library_snapshot && (
+                  <p>
+                    {t("ptw.library")}{" "}
+                    <code>{printCopy.library_snapshot.sha256}</code>
+                  </p>
+                )}
+                <ScanCode
+                  url={
+                    new URL(
+                      "/q/permit/" + record.public_token,
+                      serverBase() || location.origin,
+                    ).href
+                  }
+                  label={t("ptw.live")}
+                />
                 <button className="btn" onClick={() => window.print()}>
                   {t("reg.print")}
                 </button>

@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/v1/equipment")
 class Policy(In):
     interval_days: int = Field(ge=1, le=36500)
     procedure_ref: Str200 = Field(min_length=1)
-    library_procedure_id:str=""
+    library_procedure_id: str = ""
     previous_revision: int = Field(ge=0)
 
 
@@ -127,7 +127,11 @@ async def approve_policy(aid: str, body: Policy, user: AuthUser = Depends(requir
             c,
         )
         if body.library_procedure_id:
-            await c.execute("update examination_policies set library_snapshot=$2 where id=$1",saved["id"],library_procedure(body.library_procedure_id))
+            await c.execute(
+                "update examination_policies set library_snapshot=$2 where id=$1",
+                saved["id"],
+                library_procedure(body.library_procedure_id),
+            )
         await audit(
             c,
             org_id=user.org_id,

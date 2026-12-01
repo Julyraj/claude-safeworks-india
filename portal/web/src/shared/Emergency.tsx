@@ -31,7 +31,15 @@ export function DangerInstructions({
     </aside>
   );
 }
-export function FieldEmergency({ api, site }: { api: Api; site: string }) {
+export function FieldEmergency({
+  api,
+  site,
+  fallback,
+}: {
+  api: Api;
+  site: string;
+  fallback?: Instruction | null;
+}) {
   const [r, set] = useState<Instruction | null>(null);
   useEffect(() => {
     let current = true;
@@ -47,7 +55,7 @@ export function FieldEmergency({ api, site }: { api: Api; site: string }) {
       current = false;
     };
   }, [site, api]);
-  return <DangerInstructions instructions={r} />;
+  return <DangerInstructions instructions={r || fallback} />;
 }
 export default function Emergency({ api }: { api: Api }) {
   const { t, pick } = useI18n();

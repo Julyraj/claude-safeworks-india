@@ -46,7 +46,7 @@ export function QrApp() {
     );
   }
   const permit=location.pathname.match(/^\/q\/permit\/([^/]+)\/?$/);
-  if(permit)return <><Header title={t("nav.permits")}/><PermitLive token={permit[1]}/></>;
+  if(permit)return <><Header title={t("app.name")}/><PermitLive token={permit[1]}/></>;
   if (r.kind === "status") return <StatusPage caseNo={r.caseNo} s={r.s} />;
   if (r.kind === "form") return <FormPage token={r.token} />;
   return <div className="login-wrap"><Card className="login-card"><h1 style={{ fontSize: 22 }}>{t("app.name")}</h1><p>{t("qr.noToken")}</p></Card></div>;

@@ -57,7 +57,10 @@ type Full = Row & {
   answers: Record<string, string>;
   created_at: string;
   filename: string;
-  document_key?:string;document_revision?:number;currentDocumentRevision?:number;library_snapshot?:{sha256:string};
+  document_key?: string;
+  document_revision?: number;
+  currentDocumentRevision?: number;
+  library_snapshot?: { sha256: string };
   sha256: string;
   canSign: boolean;
   signatures: { ordinal: number; signer: string; role: string; at: string }[];
@@ -163,8 +166,19 @@ export default function SiteForms({ api }: { api: Api }) {
                 {record.procedure_ref} · {t("reg.revision")} {record.revision} ·{" "}
                 {t("form." + record.state)}
               </p>
-              {record.document_key&&<p>{record.document_key} · {t("reg.revision")} {record.document_revision} · {t("form.currentRevision")} {record.currentDocumentRevision||"—"}</p>}
-              {record.library_snapshot&&<p>{t("ptw.library")} <code>{record.library_snapshot.sha256}</code></p>}
+              {record.document_key && (
+                <p>
+                  {record.document_key} · {t("reg.revision")}{" "}
+                  {record.document_revision} · {t("form.currentRevision")}{" "}
+                  {record.currentDocumentRevision || "—"}
+                </p>
+              )}
+              {record.library_snapshot && (
+                <p>
+                  {t("ptw.library")}{" "}
+                  <code>{record.library_snapshot.sha256}</code>
+                </p>
+              )}
               <dl>
                 {record.fields.map((f) => (
                   <div key={f.label}>
@@ -261,7 +275,8 @@ export default function SiteForms({ api }: { api: Api }) {
                       siteId: site,
                       kind,
                       title: f.get("title"),
-                      procedureRef: f.get("ref"), libraryProcedureId:f.get("library"),
+                      procedureRef: f.get("ref"),
+                      libraryProcedureId: f.get("library"),
                       fields,
                       signers: seq,
                     })
@@ -276,7 +291,10 @@ export default function SiteForms({ api }: { api: Api }) {
                 <label>
                   {t("ptw.procedure")}
                   <input required name="ref" />
-                </label><label>{t("ptw.library")}<input name="library"/>
+                </label>
+                <label>
+                  {t("ptw.library")}
+                  <input name="library" />
                 </label>
                 {fields.map((f, i) => (
                   <fieldset key={i}>
@@ -430,7 +448,8 @@ export default function SiteForms({ api }: { api: Api }) {
                   const file = f.get("file") as File;
                   const r = await send("/site-forms", {
                     clientId: client,
-                    templateId: approved.id, documentKey:f.get("docRef"),
+                    templateId: approved.id,
+                    documentKey: f.get("docRef"),
                     answers: Object.fromEntries(
                       approved.fields.map((v, i) => [
                         v.label,
@@ -453,7 +472,12 @@ export default function SiteForms({ api }: { api: Api }) {
                 {approved.procedure_ref} · {t("reg.revision")}{" "}
                 {approved.revision}
               </p>
-              {["sop","sds"].includes(kind)&&<label>{t("form.docRef")}<input name="docRef" required/></label>}
+              {["sop", "sds"].includes(kind) && (
+                <label>
+                  {t("form.docRef")}
+                  <input name="docRef" required />
+                </label>
+              )}
               {approved.fields.map((v, i) => (
                 <label key={v.label}>
                   {v.label}

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import type { Api } from "./api";
 import { useI18n } from "./i18n";
 import type { Me, I18n } from "./types";
-import { localTime } from "./PermitTypes";
+import { fmtDateTime } from "./format";
 import { saveBlob } from "./Investigations";
 import "./registers.css";
 type Row = {
@@ -23,7 +23,13 @@ type Saved = {
 type Data = {
   items: Row[];
   generatedAt: string;
-  filters: { start: string; end: string };
+  filters: {
+    start: string;
+    end: string;
+    siteId: string;
+    contractorId?: string;
+    departmentId?: string;
+  };
 };
 const measures = [
   "triage",
@@ -39,21 +45,21 @@ const measures = [
   "recurring",
 ];
 function times(period: string) {
-  const day = new Date();
-  day.setHours(0, 0, 0, 0);
-  const start = new Date(day),
-    end = new Date(day);
+  if (period === "shift") return ["", ""];
+  const indiaDate = new Date(Date.now() + 330 * 60000)
+    .toISOString()
+    .slice(0, 10);
+  const start = new Date(indiaDate + "T00:00:00Z");
+  const end = new Date(start);
   if (period === "week") {
-    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
     end.setTime(+start);
-    end.setDate(end.getDate() + 7);
+    end.setUTCDate(start.getUTCDate() + 7);
   } else if (period === "month") {
-    start.setDate(1);
-    end.setMonth(start.getMonth() + 1, 1);
-  } else if (period === "shift") {
-    return ["", ""];
-  } else end.setDate(end.getDate() + 1);
-  return [localTime(start.toISOString()), localTime(end.toISOString())];
+    start.setUTCDate(1);
+    end.setUTCMonth(start.getUTCMonth() + 1, 1);
+  } else end.setUTCDate(start.getUTCDate() + 1);
+  return [start.toISOString().slice(0, 16), end.toISOString().slice(0, 16)];
 }
 export default function ShiftReports({
   api,
@@ -62,7 +68,7 @@ export default function ShiftReports({
   api: Api;
   admin?: boolean;
 }) {
-  const { t, pick } = useI18n();
+  const { t, pick, lang } = useI18n();
   const [me, setMe] = useState<Me | null>(null);
   const [site, siteTo] = useState("");
   const [period, preset] = useState("day");
@@ -111,8 +117,8 @@ export default function ShiftReports({
   );
   const criteria = () => ({
     siteId: site,
-    start: new Date(range[0]).toISOString(),
-    end: new Date(range[1]).toISOString(),
+    start: new Date(range[0] + "+05:30").toISOString(),
+    end: new Date(range[1] + "+05:30").toISOString(),
     contractorId: co || null,
     departmentId: dep || null,
   });
@@ -273,11 +279,22 @@ export default function ShiftReports({
                 : t("rep.current")}
             </h2>
             <p>
-              {new Date(data.filters.start).toLocaleString()} –{" "}
-              {new Date(data.filters.end).toLocaleString()}
+              {pick(me?.sites.find((s) => s.id === data.filters.siteId)?.name)}{" "}
+              ·{" "}
+              {refs.contractors.find((c) => c.id === data.filters.contractorId)
+                ?.name || t("common.all")}{" "}
+              ·{" "}
+              {pick(
+                refs.departments.find((d) => d.id === data.filters.departmentId)
+                  ?.name_i18n,
+              ) || t("common.all")}
             </p>
             <p>
-              {t("ptw.generated")} {new Date(data.generatedAt).toLocaleString()}
+              {fmtDateTime(data.filters.start, lang)} –{" "}
+              {fmtDateTime(data.filters.end, lang)}
+            </p>
+            <p>
+              {t("ptw.generated")} {fmtDateTime(data.generatedAt, lang)}
             </p>
             <div className="reg-tools">
               {measures.map((k) => (
@@ -332,7 +349,18 @@ export default function ShiftReports({
                 .map((r) => (
                   <li key={r.metric + r.id}>
                     <Link to={link(r)}>{r.label}</Link> {t("rep." + r.metric)} ·{" "}
-                    {r.kind === "permits" ? t("ptw." + r.state) : r.state}
+                    {t(
+                      (
+                        {
+                          permits: "ptw.",
+                          investigations: "reg.",
+                          actions: "action.status.",
+                          observations: "obs.status.",
+                          inspections: "run.status.",
+                          examinations: "eq.state.",
+                        } as Record<string, string>
+                      )[r.kind] + r.state,
+                    )}
                   </li>
                 ))}
             </ul>

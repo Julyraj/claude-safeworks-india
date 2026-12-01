@@ -148,6 +148,12 @@ def test_shared_isolation_conflict_expiry(ctx):
 
     move(ctx, a, "hand_back", "OWN1")
     move(ctx, a, "close", "SO1")
+    holds = ok(ctx.get("AUD-admin", BASE + "/site-registry/" + ctx.ids["siteA"] + "/isolations"))
+    assert any("PTW" in (r["dependent_permits"] or "") for r in holds["rows"])
+    assert (
+        ctx.get("W1", BASE + "/site-registry/" + ctx.ids["siteA"] + "/isolations?export=true").status_code
+        == 403
+    )
     assert release().status_code == 409
 
     async def age(c):
@@ -201,6 +207,8 @@ def test_gas_evidence_and_competency_rechecked_on_activation(ctx):
 
     grant("own1", "Demo crew")
     grant("so2", "Demo tester")
+    roster = ctx.get("AUD-admin", BASE + "/site-registry/" + ctx.ids["siteA"] + "/competencies?export=true")
+    assert roster.status_code == 200 and "Demo tester" in roster.text
     reading = {
         "name": "Synthetic signal",
         "unit": "test units",

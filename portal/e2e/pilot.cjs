@@ -430,7 +430,19 @@ async function main() {
       photo,
       out,
     });
-    await require("./pilot-registers.cjs")({browser,base,worker,officer,head,auditor,site,call,sql,out,photo});
+    await require("./pilot-registers.cjs")({
+      browser,
+      base,
+      worker,
+      officer,
+      head,
+      auditor,
+      site,
+      call,
+      sql,
+      out,
+      photo,
+    });
   } finally {
     await browser.close();
   }

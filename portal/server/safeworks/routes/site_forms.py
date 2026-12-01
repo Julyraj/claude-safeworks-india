@@ -47,7 +47,7 @@ class Template(In):
     kind: Kind
     title: Text
     procedure_ref: Text
-    library_procedure_id: str=""
+    library_procedure_id: str = ""
     fields: list[FormField] = Field(min_length=1, max_length=80)
     signers: list[SafetyRole] = Field(min_length=1, max_length=8)
 
@@ -63,7 +63,7 @@ class Entry(In):
     template_id: UuidStr
     answers: dict[str, Str2000] = Field(max_length=80)
     evidence: EvidenceFile | None = None
-    document_key: Text|None=None
+    document_key: Text | None = None
 
 
 @router.get("/templates/{sid}")
@@ -103,7 +103,11 @@ async def template(body: Template, user: AuthUser = Depends(require_user())):
             c,
         )
         if body.library_procedure_id:
-            await c.execute("update form_templates set library_snapshot=$2 where id=$1",r["id"],library_procedure(body.library_procedure_id))
+            await c.execute(
+                "update form_templates set library_snapshot=$2 where id=$1",
+                r["id"],
+                library_procedure(body.library_procedure_id),
+            )
         await audit(
             c,
             org_id=user.org_id,
@@ -192,7 +196,7 @@ async def create(body: Entry, user: AuthUser = Depends(require_user())):
                 raise bad_request("Invalid field value: " + f["label"])
         if t["kind"] in ("sop", "sds") and not body.evidence:
             raise bad_request("Attach the controlled document.")
-        if t["kind"] in ("sop","sds") and not body.document_key:
+        if t["kind"] in ("sop", "sds") and not body.document_key:
             raise bad_request("Enter the stable document control number.")
         stored = body.evidence.verified() if body.evidence else None
         case = await next_case_no(c, (await get_site(c, site))["code"], "FRM")
@@ -202,10 +206,19 @@ async def create(body: Entry, user: AuthUser = Depends(require_user())):
             [body.client_id, site, case, t["id"], body.answers, stored, user.id],
             c,
         )
-        if t["kind"] in ("sop","sds"):
-            ref=body.document_key.strip().upper()
-            version=await c.fetchval("select coalesce(max(document_revision),0)+1 from site_forms where site_id=$1 and document_key=$2",site,ref)
-            await c.execute("update site_forms set document_key=$2,document_revision=$3 where id=$1",r["id"],ref,version)
+        if t["kind"] in ("sop", "sds"):
+            ref = body.document_key.strip().upper()
+            version = await c.fetchval(
+                "select coalesce(max(document_revision),0)+1 from site_forms where site_id=$1 and document_key=$2",
+                site,
+                ref,
+            )
+            await c.execute(
+                "update site_forms set document_key=$2,document_revision=$3 where id=$1",
+                r["id"],
+                ref,
+                version,
+            )
         await audit(
             c,
             org_id=user.org_id,
@@ -232,7 +245,11 @@ async def load(c, user, fid, lock=False):
         raise not_found()
     require_scope(user, r["site_id"])
     if r["document_key"]:
-        r["currentDocumentRevision"]=await db._db(c).fetchval("select max(document_revision) from site_forms where site_id=$1 and document_key=$2 and state='approved'",r["site_id"],r["document_key"])
+        r["currentDocumentRevision"] = await db._db(c).fetchval(
+            "select max(document_revision) from site_forms where site_id=$1 and document_key=$2 and state='approved'",
+            r["site_id"],
+            r["document_key"],
+        )
     r["signatures"] = await db.q(
         "select ordinal,signer,role,at from form_signatures where form_id=$1 order by ordinal", [fid], c
     )
@@ -242,11 +259,19 @@ async def load(c, user, fid, lock=False):
         and user.id != r["author"]
         and all(s["signer"] != user.id for s in r["signatures"])
     )
-    permit_crew=False
-    if r["kind"] in ("jsa","risk_assessment") and r["state"]=="approved":
-        permit_crew=bool(await db._db(c).fetchval("""select 1 from work_permits where site_id=$1 and payload->>'riskFormId'=$2 and (payload->'crew') ? $3 limit 1""",r["site_id"],fid,user.id))
+    permit_crew = False
+    if r["kind"] in ("jsa", "risk_assessment") and r["state"] == "approved":
+        permit_crew = bool(
+            await db._db(c).fetchval(
+                """select 1 from work_permits where site_id=$1 and payload->>'riskFormId'=$2 and (payload->'crew') ? $3 limit 1""",
+                r["site_id"],
+                fid,
+                user.id,
+            )
+        )
     if not (
-        permit_crew or user.can_view_site(r["site_id"])
+        permit_crew
+        or user.can_view_site(r["site_id"])
         or r["author"] == user.id
         or user.roles_at(r["site_id"]).intersection(r["signers"])
         or r["kind"] in ("sop", "sds")
@@ -280,7 +305,17 @@ async def records(
                 record_type="site_form",
                 changes={"rows": len(rows)},
             )
-        keys = ["document_key","document_revision","case_no", "kind", "title", "state", "revision", "procedure_ref", "created_at"]
+        keys = [
+            "document_key",
+            "document_revision",
+            "case_no",
+            "kind",
+            "title",
+            "state",
+            "revision",
+            "procedure_ref",
+            "created_at",
+        ]
         return csv_response([keys] + [[r[k] for k in keys] for r in rows], "site-forms.csv")
     return JSON(rows, headers=PRIVATE)
 

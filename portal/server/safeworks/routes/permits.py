@@ -2,6 +2,7 @@
 
 import secrets
 from datetime import date, datetime, timezone
+from typing import Literal
 from ..pilot_files import EvidenceFile, download_file
 from fastapi import APIRouter, Depends
 from pydantic import Field
@@ -131,6 +132,24 @@ async def setup(sid: str, user: AuthUser = Depends(require_user())):
                             from permit_templates where site_id=$1 order by category,revision desc""",
         [sid],
     )
+    if not user.roles_at(sid).intersection(
+        {"site_safety_officer", "site_head", "hse_manager", "action_owner", "auditor", "verifier"}
+    ):
+        return JSON(
+            {
+                "templates": [],
+                "areas": [],
+                "assets": [],
+                "people": [],
+                "contractors": [],
+                "isolations": [],
+                "riskForms": [],
+                "canConfigure": False,
+                "canApprove": False,
+                "canReadRegisters": False,
+            },
+            headers=PRIVATE,
+        )
     areas = await db.q(
         "select id,code,name_i18n from areas where site_id=$1 and deleted_at is null order by code", [sid]
     )
@@ -154,13 +173,17 @@ async def setup(sid: str, user: AuthUser = Depends(require_user())):
     )
     return JSON(
         {
-            "riskForms":await db.q("""select f.id,f.case_no,t.title,t.revision from site_forms f join form_templates t on t.id=f.template_id where f.site_id=$1 and t.kind in ('jsa','risk_assessment') and f.state='approved' order by f.created_at desc""",[sid]),
+            "riskForms": await db.q(
+                """select f.id,f.case_no,t.title,t.revision from site_forms f join form_templates t on t.id=f.template_id where f.site_id=$1 and t.kind in ('jsa','risk_assessment') and f.state='approved' order by f.created_at desc""",
+                [sid],
+            ),
             "templates": templates,
             "areas": areas,
             "assets": assets,
             "people": people,
             "contractors": contractors,
             "isolations": isolations,
+            "canReadRegisters": user.is_officer_plus(sid) or "auditor" in user.roles_at(sid),
             "canConfigure": user.is_officer_plus(sid),
             "canApprove": user.is_site_head(sid),
         },
@@ -494,6 +517,58 @@ async def new(body: New, user: AuthUser = Depends(require_user())):
         )
         await event(c, user, r, "create", {})
         return JSON({"id": r["id"], "case_no": number}, headers=PRIVATE)
+
+
+@router.get("/site-registry/{sid}/{kind}")
+async def site_registry(
+    sid: str,
+    kind: Literal["competencies", "isolations"],
+    export: bool = False,
+    user: AuthUser = Depends(require_user()),
+):
+    sid = uuid_param(sid)
+    require_scope(user, sid)
+    if not (user.is_officer_plus(sid) or "auditor" in user.roles_at(sid)):
+        raise forbidden()
+    if kind == "competencies":
+        rows = await db.q(
+            """select u.employee_code as person,c.skill,c.evidence_ref,c.valid_until,c.issued_at,i.employee_code as issuer
+                           from site_competencies c join users u on u.id=c.person_id join users i on i.id=c.issued_by
+                           where c.site_id=$1 order by c.valid_until,u.employee_code""",
+            [sid],
+        )
+        keys = ["person", "skill", "evidence_ref", "valid_until", "issued_at", "issuer"]
+    else:
+        rows = await db.q(
+            """select s.tag,s.reason,s.applied_at,a.employee_code as applied_by,s.released_at,r.employee_code as released_by,s.release_record,
+                           (select string_agg(distinct p.case_no,', ' order by p.case_no) from permit_isolations h join work_permits p on p.id=h.permit_id
+                            where h.isolation_id=s.id and h.handed_back_at is null) as dependent_permits from site_isolations s
+                            join users a on a.id=s.applied_by left join users r on r.id=s.released_by where s.site_id=$1 order by s.applied_at desc""",
+            [sid],
+        )
+        keys = [
+            "tag",
+            "reason",
+            "applied_at",
+            "applied_by",
+            "released_at",
+            "released_by",
+            "release_record",
+            "dependent_permits",
+        ]
+    if export:
+        async with db.tx() as c:
+            await audit(
+                c,
+                org_id=user.org_id,
+                actor=user,
+                action="export",
+                site_id=sid,
+                record_type=kind,
+                changes={"rows": len(rows)},
+            )
+        return csv_response([keys] + [[r[k] for k in keys] for r in rows], kind + ".csv")
+    return JSON({"columns": keys, "rows": rows}, headers=PRIVATE)
 
 
 @router.get("/{pid}")

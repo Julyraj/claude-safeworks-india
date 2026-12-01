@@ -28,13 +28,19 @@ export type Template = {
   config: Rules;
 };
 export type Setup = {
-  riskForms?:{id:string;case_no:string;title:string;revision:number}[];
+  riskForms?: {
+    id: string;
+    case_no: string;
+    title: string;
+    revision: number;
+  }[];
   templates: Template[];
   areas: { id: string; name_i18n: I18n }[];
   people: { id: string; name: string }[];
   assets: { id: string; tag_no: string }[];
   contractors: { id: string; name: string }[];
   isolations: { id: string; tag: string }[];
+  canReadRegisters: boolean;
   canConfigure: boolean;
   canApprove: boolean;
 };
@@ -55,7 +61,7 @@ export type Job = {
   validFrom: string;
   validUntil: string;
   riskAssessment: string;
-  riskFormId?:string|null;
+  riskFormId?: string | null;
   controls: Record<string, boolean>;
   evidenceRefs: Record<string, string>;
   isolationIds: string[];

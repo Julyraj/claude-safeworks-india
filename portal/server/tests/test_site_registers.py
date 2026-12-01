@@ -167,3 +167,67 @@ def test_recorded_submission_requires_receipt(ctx):
             {"revision": 3, "evidence": "Pilot acknowledgement", "document": proof},
         )
     )
+
+
+def test_controlled_documents_and_signed_jsa_pin(ctx):
+    from test_permits import template, job, new
+
+    sid = ctx.ids["siteA"]
+    forms = "/api/v1/site-forms"
+
+    def approve_template(kind):
+        payload = {
+            "siteId": sid,
+            "kind": kind,
+            "title": "Pilot " + kind,
+            "procedureRef": "Local example",
+            "libraryProcedureId": "ptw",
+            "fields": [{"label": "Description", "kind": "text"}],
+            "signers": ["site_head"],
+        }
+        tid = ok(ctx.post("SO1", forms + "/templates", payload))["id"]
+        ok(ctx.post("SH1", forms + "/templates/" + tid + "/approve", {}))
+        return tid
+
+    tid = approve_template("sop")
+    entries = []
+    for doc in [1, 2]:
+        data = {
+            "templateId": tid,
+            "clientId": str(uuid.uuid4()),
+            "answers": {"Description": "Synthetic document " + str(doc)},
+            "documentKey": "Pilot-SOP",
+            "evidence": {
+                "name": "pilot.pdf",
+                "content": base64.b64encode(b"%PDF-1.4 pilot " + str(doc).encode()).decode(),
+            },
+        }
+        entry = ok(ctx.post("SO1", forms, data))["id"]
+        ok(ctx.post("SH1", forms + "/" + entry + "/sign", {}))
+        entries.append(entry)
+    first = ok(ctx.get("W2", forms + "/" + entries[0]))
+    assert first["document_revision"] == 1 and first["currentDocumentRevision"] == 2
+    assert first["library_snapshot"]["id"] == "ptw" and len(first["library_snapshot"]["sha256"]) == 64
+    assert ctx.get("W2", forms + "/" + entries[0] + "/attachment").content.endswith(b"1")
+    jsa = approve_template("jsa")
+    record = ok(
+        ctx.post(
+            "SO1",
+            forms,
+            {"templateId": jsa, "clientId": str(uuid.uuid4()), "answers": {"Description": "Pilot JSA"}},
+        )
+    )["id"]
+    permit, _ = template(ctx)
+    payload = job(ctx, riskFormId=record, riskAssessment="Controlled JSA")
+    assert (
+        ctx.post(
+            "OWN1", "/api/v1/permits", {"templateId": permit, "clientId": str(uuid.uuid4()), "job": payload}
+        ).status_code
+        == 400
+    )
+    ok(ctx.post("SH1", forms + "/" + record + "/sign", {}))
+    p = new(ctx, permit, payload)
+    assert (
+        ok(ctx.get("OWN1", p))["payload"]["riskFormId"] == record
+        and ok(ctx.get("OWN1", forms + "/" + record))["state"] == "approved"
+    )

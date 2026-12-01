@@ -284,7 +284,7 @@ export default function QuickReport() {
       {/* 7. danger now */}
 {d.type !== "good_practice" ? (
             <div className={d.imminentDanger ? "danger-toggle" : undefined} style={{ marginTop: 4 }}>
-        {d.imminentDanger&&d.siteId&&<FieldEmergency api={emergencyApi} site={d.siteId}/>}
+        {d.imminentDanger&&d.siteId&&<FieldEmergency api={emergencyApi} site={d.siteId} fallback={me?.sites.find(s=>s.id===d.siteId)?.emergency}/>}
         <Toggle danger label={<span className="row" style={{ gap: 6 }}><IconStop size={18} /> {t("report.dangerNow")}</span>} hint={t("report.dangerHint")} checked={d.imminentDanger} onChange={(v) => set((p) => ({ ...p, imminentDanger: v }))} />
       </div>
       ) : null}

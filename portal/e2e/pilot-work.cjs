@@ -35,14 +35,12 @@ module.exports = async function ({
   );
   await p.locator('[data-testid="type-unsafe_condition"]').click();
   const desc = "Pilot A – damaged cable lying in water " + crypto.randomUUID();
-  await p
-    .locator('input[type=file][accept*="image"]')
-    .first()
-    .setInputFiles({
-      name: "cable.jpg",
-      mimeType: "image/jpeg",
-      buffer: photo,
-    });
+  await p.locator('[data-testid="photo-input"]').first().setInputFiles({
+    name: "cable.jpg",
+    mimeType: "image/jpeg",
+    buffer: photo,
+  });
+  await p.locator(".thumb img").first().waitFor();
   await p.locator('[data-testid="description"]').fill(desc);
   await eventually(async () => {
     const btn = p.getByTestId("submit");
@@ -250,7 +248,11 @@ module.exports = async function ({
   if (await lang.isVisible().catch(() => false)) await lang.click();
   await publicPage.getByText("Active", { exact: true }).waitFor();
   await publicPage.screenshot({ path: path.join(out, "permit-qr-active.png") });
-  await publicPage.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.includes("permit-status-sw.js"));
+  await publicPage.waitForFunction(() =>
+    navigator.serviceWorker.controller?.scriptURL.includes(
+      "permit-status-sw.js",
+    ),
+  );
   await worker.ctx.setOffline(true);
   await publicPage
     .getByText("Live permit status cannot be confirmed.")
@@ -259,7 +261,14 @@ module.exports = async function ({
     await publicPage.getByText("Active", { exact: true }).count(),
     0,
   );
-  await publicPage.reload();await publicPage.getByText("Live permit status cannot be confirmed.",{exact:true}).waitFor();assert.equal(await publicPage.getByText("Active",{exact:true}).count(),0);
+  await publicPage.reload();
+  await publicPage
+    .getByText("Live permit status cannot be confirmed.", { exact: true })
+    .waitFor();
+  assert.equal(
+    await publicPage.getByText("Active", { exact: true }).count(),
+    0,
+  );
   await worker.ctx.setOffline(false);
   await step(officer.page, "Suspend work", "Suspended", "Shift paused");
   await stale.getByRole("button", { name: "Activate permit" }).click();

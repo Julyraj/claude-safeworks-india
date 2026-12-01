@@ -102,6 +102,7 @@ export interface OrgSettings {
 
 /* ---------- reference data (pulled to the phone) ---------- */
 export interface Site {
+  emergency?: {instructions:I18n;procedure_ref:string;revision:number;approved_at?:string}|null;
   id: string;
   code: string;
   name: I18n;

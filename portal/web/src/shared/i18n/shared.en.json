@@ -458,5 +458,8 @@
   "rep.submit": "Submit this report revision",
   "ptw.linkRisk": "Link a signed site risk assessment or JSA",
   "form.docRef": "Document control number",
-  "form.currentRevision": "Current signed document revision"
+  "form.currentRevision": "Current signed document revision",
+  "eq.state.in_service": "In service",
+  "eq.state.do_not_use": "Out of service",
+  "eq.state.retired": "Retired"
 }

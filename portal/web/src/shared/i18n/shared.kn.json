@@ -459,5 +459,8 @@
   "rep.submit": "ವರದಿಯ ಈ ಆವೃತ್ತಿ ಸಲ್ಲಿಸಿ",
   "ptw.linkRisk": "ಸಹಿ ಮಾಡಿದ ಸ್ಥಳದ ಅಪಾಯ ಮೌಲ್ಯಮಾಪನ ಅಥವಾ JSA ಲಿಂಕ್ ಮಾಡಿ",
   "form.docRef": "ದಾಖಲೆ ನಿಯಂತ್ರಣ ಸಂಖ್ಯೆ",
-  "form.currentRevision": "ಪ್ರಸ್ತುತ ಸಹಿ ಮಾಡಿದ ದಾಖಲೆಯ ಆವೃತ್ತಿ"
+  "form.currentRevision": "ಪ್ರಸ್ತುತ ಸಹಿ ಮಾಡಿದ ದಾಖಲೆಯ ಆವೃತ್ತಿ",
+  "eq.state.in_service": "ಬಳಕೆಯಲ್ಲಿದೆ",
+  "eq.state.do_not_use": "ಬಳಕೆಯಿಂದ ಹೊರಗಿದೆ",
+  "eq.state.retired": "ಬಳಕೆಯಿಂದ ನಿವೃತ್ತ"
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { fmtDateTime } from "./format";
 import { serverBase } from "./api";
 import type { I18n } from "./types";
 import { useI18n } from "./i18n";
@@ -43,7 +44,7 @@ type Live = {
   checkedAt: string;
 };
 export default function PermitLive({ token }: { token: string }) {
-  const { t, pick } = useI18n();
+  const { t, pick, lang } = useI18n();
   const [row, set] = useState<Live | null>(null);
   const [n, again] = useState(0);
   useEffect(() => {
@@ -101,12 +102,12 @@ export default function PermitLive({ token }: { token: string }) {
             {pick(row.location)} · {t("reg.revision")} {row.revision}
           </p>
           <p>
-            {new Date(row.valid_from).toLocaleString()} –{" "}
-            {new Date(row.valid_until).toLocaleString()}
+            {fmtDateTime(row.valid_from, lang)} –{" "}
+            {fmtDateTime(row.valid_until, lang)}
           </p>
           <p>{row.conditions}</p>
           <small>
-            {t("ptw.checked")} {new Date(row.checkedAt).toLocaleString()}
+            {t("ptw.checked")} {fmtDateTime(row.checkedAt, lang)}
           </small>
         </section>
       ) : (

@@ -73,7 +73,7 @@ class Job(In):
     crew: list[UuidStr] = Field(min_length=1, max_length=100)
     valid_from: datetime
     valid_until: datetime
-    risk_form_id:UuidStr|None=None
+    risk_form_id: UuidStr | None = None
     risk_assessment: Text
     controls: dict[str, bool] = Field(default_factory=dict, max_length=50)
     evidence_refs: dict[str, Text] = Field(default_factory=dict, max_length=50)
@@ -105,7 +105,11 @@ def library_procedure(procedure_id):
 
 
 async def scoped_job(c, site, job):
-    if job.risk_form_id and not await c.fetchval("""select 1 from site_forms f join form_templates t on t.id=f.template_id where f.id=$1 and f.site_id=$2 and f.state='approved' and t.kind in ('jsa','risk_assessment')""",job.risk_form_id,site):
+    if job.risk_form_id and not await c.fetchval(
+        """select 1 from site_forms f join form_templates t on t.id=f.template_id where f.id=$1 and f.site_id=$2 and f.state='approved' and t.kind in ('jsa','risk_assessment')""",
+        job.risk_form_id,
+        site,
+    ):
         raise bad_request("Link a signed risk assessment or job safety analysis from this site.")
     if not await c.fetchval(
         "select 1 from areas where id=$1 and site_id=$2 and deleted_at is null", job.area_id, site
@@ -146,7 +150,11 @@ async def scoped_job(c, site, job):
 
 async def prereqs(c, row, job, rules, now):
     await scoped_job(c, row["site_id"], job)
-    if await c.fetchval("select 1 from assets where id=any($1::uuid[]) and site_id=$2 and status<>'in_service' limit 1",job.asset_ids,row["site_id"]):
+    if await c.fetchval(
+        "select 1 from assets where id=any($1::uuid[]) and site_id=$2 and status<>'in_service' limit 1",
+        job.asset_ids,
+        row["site_id"],
+    ):
         raise conflict("The selected equipment is out of service.")
     if any(job.controls.get(k) is not True for k in rules.controls):
         raise conflict("A required control is incomplete.")
