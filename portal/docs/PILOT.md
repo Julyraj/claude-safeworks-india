@@ -74,7 +74,7 @@ To check a result yourself in the database: `docker compose exec -T db psql -U s
 
 ## Resume here
 
-Branch `feature/ehs-environment-ims`. Stage B is complete for one ETP/STP chain. Scenarios A–D are demonstrable; E, G, H, I and J are not; F lacks the fire-impairment block.
+Branch `feature/ehs-environment-ims`, pushed to `Julyraj/claude-safeworks-india`. Commits: `d291077` (line endings), `a7103bb` (server), `5144958` (screens, browser test, docs). Stage B is complete for one ETP/STP chain. Scenarios A–D are demonstrable; E, G, H, I and J are not; F lacks the fire-impairment block.
 
 Next, in dependency order (each with migration, server rules, screens in four languages, tests, a browser journey and coverage rows):
 
