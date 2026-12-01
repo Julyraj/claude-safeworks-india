@@ -105,7 +105,7 @@ Guide: [ENVIRONMENT.md](ENVIRONMENT.md) → "Renewing an approval". Try it on th
 
 ## Resume here
 
-Branch `feature/ehs-environment-ims`, pushed to `Julyraj/claude-safeworks-india`. Commits: `d291077` (line endings), `a7103bb` (server), `5144958` (screens, browser test, docs), `d042a82` (fire equipment and impairments). Stage B is complete for one ETP/STP chain, and Stage D item "fire equipment and impairments" is complete. "Consent renewals" is complete too. Scenarios A–D, F and G are demonstrable; E, H, I and J are not.
+Branch `feature/ehs-environment-ims`, pushed to `Julyraj/claude-safeworks-india`. Commits: `d291077` (line endings), `a7103bb` (server), `5144958` (screens, browser test, docs), `d042a82` (fire equipment and impairments), `2bfee41` (consent renewals). Stage B is complete for one ETP/STP chain, and Stage D item "fire equipment and impairments" is complete. "Consent renewals" is complete too. Scenarios A–D, F and G are demonstrable; E, H, I and J are not.
 
 Next, in dependency order (each with migration, server rules, screens in four languages, tests, a browser journey and coverage rows):
 
