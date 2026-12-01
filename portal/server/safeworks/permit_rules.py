@@ -44,6 +44,8 @@ class PermitRules(In):
     performer_roles: list[SafetyRole] = Field(min_length=1, max_length=5)
     activation_roles: list[SafetyRole] = Field(min_length=1, max_length=5)
     incompatible_categories: list[Text] = Field(default_factory=list, max_length=40)
+    # The site's approved rule for this category: no authorisation or start while a fire system is impaired in the job's area.
+    blocked_by_fire_impairment: bool = False
 
     @model_validator(mode="after")
     def validate_checks(self):
@@ -156,6 +158,16 @@ async def prereqs(c, row, job, rules, now):
         row["site_id"],
     ):
         raise conflict("The selected equipment is out of service.", key="pilot.asset")
+    if rules.blocked_by_fire_impairment:
+        from .routes.fire import blocking
+
+        open_case = await blocking(c, row["site_id"], job.area_id)
+        if open_case:
+            raise conflict(
+                f"Fire system impairment {open_case['case_no']} is open in this area. This work cannot be authorised or started until the system is returned to service.",
+                key="pilot.fire_impairment",
+                caseNo=open_case["case_no"],
+            )
     if any(job.controls.get(k) is not True for k in rules.controls):
         raise conflict("A required control is incomplete.", key="pilot.control")
     if any(not job.evidence_refs.get(k) for k in rules.evidence_controls):

@@ -10,6 +10,7 @@ import PermitSetup from "./PermitSetup";
 import PermitLive, { ScanCode } from "./PermitLive";
 import type { Permit, SessionMeta, Setup, Template } from "./PermitTypes";
 import "./registers.css";
+import { ImpairmentBanner } from "./Fire";
 type Listed = Pick<
   Permit,
   "id" | "case_no" | "state" | "revision" | "handover_to"
@@ -212,6 +213,7 @@ export default function Permits({
   return (
     <main className="sw-register">
       <h1>{t("nav.permits")}</h1>
+      {online && site && <ImpairmentBanner api={api} site={site} />}
       <a href={serverBase() + "/library/#permits"}>{t("ptw.viewTemplate")}</a>
       {!online && <p role="alert">{t("ptw.unknown")}</p>}
       {error && (

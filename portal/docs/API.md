@@ -226,3 +226,21 @@ How to use these screens: `docs/ENVIRONMENT.md`. "Operator" = a site user assign
 | GET `/ims/evidence?recordType=&recordId=` | officer+, auditor | → controls a record evidences | From record back to control |
 
 Job: `missed_samples` (daily 01:00 IST) opens one `missed_sample` exception per plan line and whole day, ISO week or calendar month that passed without a usable result.
+
+## Fire equipment and impairments (Stage D, migration 011)
+
+How to use: `docs/FIRE.md`. Fire equipment is the `assets` table with the classes `extinguisher`, `hydrant`, `hose_reel`, `fire_alarm`, `smoke_detector`, `sprinkler`, `fire_pump`, `emergency_light`, `fire_exit`, `assembly_point`; its examinations use `/equipment`. "Register roles" = action owner, verifier, officer and above, auditor.
+
+| Method, path | Who | Body → response | Notes |
+|---|---|---|---|
+| GET `/fire/assets?siteId=&export=` | register roles | → fire equipment with availability, last examination, next due, `overdue`; or CSV | |
+| GET `/fire/setup/{siteId}` | officer+ | → `{areas, assets, people}` | For the report form |
+| GET `/fire/impairments?siteId=&status=open\|closed\|all&export=` | anyone at the site; CSV for register roles | → `{impairments, officerSites}` | Workers see what is out of service and the interim measures |
+| POST `/fire/impairments` | officer+ | `{clientId, siteId, system, wholeSite, areaIds, assetIds, reason, planned, startedAt, expectedRestoreAt?, interimMeasures, responsibleUserId}` → `{id, case_no, affectedPermits}` | Areas or whole site required. Listed in-service fire assets become `do_not_use`. Notifies the responsible person, officers, site heads and the supervisors of affected permits. Same `clientId` returns the first case |
+| GET `/fire/impairments/{id}` | anyone at the site | → case with areas, assets, timeline, `can*` flags; `permits` (affected live permits, each with `blocked`) only for register roles | |
+| POST `…/authorise` | site head / HSE manager, not the reporter | `{revision, note}` | `reported` → `authorised`. Stale revision → 409 |
+| POST `…/test` | officer+ | `{revision, test, evidence:{name,content}}` | → `tested` |
+| POST `…/return` | site head / HSE manager, not the tester | `{revision, note}` | → `closed`; assets this case took out go back to `in_service` |
+| GET `…/evidence` | register roles | → the restoration test record | Audited |
+
+Permit rule: `PermitRules.blockedByFireImpairment` (default false) in the approved template config. When true, `authorize`, `activate` and `accept_handover` answer 409 `pilot.fire_impairment` while an impairment that is not `closed` covers the job's area or the whole site.

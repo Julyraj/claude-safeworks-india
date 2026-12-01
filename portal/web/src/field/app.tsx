@@ -40,6 +40,7 @@ const SiteForms = lazy(() => import("../shared/SiteForms"));
 const ShiftReports = lazy(() => import("../shared/ShiftReports"));
 const Examinations = lazy(() => import("../shared/Examinations"));
 const Environment = lazy(() => import("../shared/Environment"));
+const Fire = lazy(() => import("../shared/Fire"));
 const Consents = lazy(() => import("../shared/Consents"));
 const Standards = lazy(() => import("../shared/Standards"));
 const EnvResult = lazy(() => import("../shared/EnvRecords").then((m) => ({ default: m.EnvResult })));
@@ -187,6 +188,7 @@ function Shell() {
           <Route path="/site-forms/:id?" element={<RouteShell><SiteForms api={fieldApi}/></RouteShell>} />
           <Route path="/shift-reports" element={<RouteShell><ShiftReports api={fieldApi}/></RouteShell>} />
           <Route path="/examinations/:id?" element={<RouteShell><Examinations api={fieldApi}/></RouteShell>} />
+          <Route path="/fire/:id?" element={<RouteShell><Fire api={fieldApi}/></RouteShell>} />
           <Route path="/environment" element={<RouteShell><Environment api={fieldApi}/></RouteShell>} />
           <Route path="/environment/plants/:id" element={<RouteShell><Environment api={fieldApi}/></RouteShell>} />
           <Route path="/environment/results/:id" element={<RouteShell><EnvResult api={fieldApi}/></RouteShell>} />

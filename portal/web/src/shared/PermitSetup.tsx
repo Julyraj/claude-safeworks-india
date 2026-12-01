@@ -147,6 +147,7 @@ export default function PermitSetup({
                   performerRoles: f.getAll("performer"),
                   activationRoles: f.getAll("activation"),
                   incompatibleCategories: lines(f.get("incompatible")),
+                  blockedByFireImpairment: f.has("blockedByFire"),
                 },
               });
             }}
@@ -170,6 +171,10 @@ export default function PermitSetup({
             <label className="ptw-check">
               <input type="checkbox" name="isolationRequired" />
               {t("ptw.requireIsolation")}
+            </label>
+            <label className="ptw-check">
+              <input type="checkbox" name="blockedByFire" />
+              {t("ptw.blockedByFire")}
             </label>
             <label>
               {t("ptw.performer")}

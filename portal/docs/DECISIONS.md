@@ -48,6 +48,14 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 - **Language packs for these screens are separate files** (`env.<lang>.json`) merged into the shared pack, so site reviewers get one file per language to check.
 - **STP/ETP entry is online-only for now.** Putting it on the offline command queue is the next usability step for operators.
 
+## Decisions for fire equipment and impairments (2 Dec 2026)
+
+- **Fire equipment is equipment.** The nine new classes live in `assets`, so the approved-interval and certificate-history workflow already built for examinations applies without a second register.
+- **The block is the site's rule, not ours.** `blockedByFireImpairment` is a field of the approved permit template, off by default; nothing treats a category name such as "hot work" specially.
+- **An impairment blocks from the moment it is reported** and until the authorised return to service. Authorising the interim measures or recording a test does not lift it.
+- **Running work is not stopped by software.** The impairment lists affected live jobs and notifies their supervisors; suspension stays an authorised human act. Whether to suspend automatically is an open owner decision.
+- **Everyone at the site may see an open impairment and its interim measures;** which jobs it touches and the test record stay with planners, supervisors, verifiers, officers and auditors.
+
 ## Decisions for 2.1 (observation reporting and report generation)
 
 Asked for by the owner after comparing with a commercial safety-observation app: report and assign from the phone, open and department reports, close with remarks and a photo, user / department / site charts, one-click Excel.

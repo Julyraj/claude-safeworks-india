@@ -26,6 +26,7 @@ const SiteForms = lazy(() => import("../shared/SiteForms"));
 const ShiftReports = lazy(() => import("../shared/ShiftReports"));
 const Examinations = lazy(() => import("../shared/Examinations"));
 const Environment = lazy(() => import("../shared/Environment"));
+const Fire = lazy(() => import("../shared/Fire"));
 const Consents = lazy(() => import("../shared/Consents"));
 const Standards = lazy(() => import("../shared/Standards"));
 const EnvResult = lazy(() => import("../shared/EnvRecords").then((m) => ({ default: m.EnvResult })));
@@ -73,6 +74,7 @@ function Gate() {
             <Route path="site-forms/:id?" element={<SiteForms api={adminApi}/>} />
             <Route path="shift-reports" element={<ShiftReports api={adminApi} admin/>} />
             <Route path="examinations/:id?" element={<Examinations api={adminApi}/>} />
+            <Route path="fire/:id?" element={<Fire api={adminApi}/>} />
             <Route path="environment" element={<Environment api={adminApi}/>} />
             <Route path="environment/plants/:id" element={<Environment api={adminApi}/>} />
             <Route path="environment/results/:id" element={<EnvResult api={adminApi}/>} />

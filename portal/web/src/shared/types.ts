@@ -31,7 +31,8 @@ export type AreaType =
   | "office" | "canteen" | "gate" | "labour_camp" | "loading_bay" | "other";
 export type AssetClass =
   | "lifting_appliance" | "lifting_gear" | "pressure_plant" | "boiler" | "extinguisher" | "first_aid_box" | "ladder"
-  | "scaffold" | "harness" | "earth_pit" | "insulating_mat" | "rcd" | "earth_moving" | "vehicle" | "machine" | "other";
+  | "scaffold" | "harness" | "earth_pit" | "insulating_mat" | "rcd" | "earth_moving" | "vehicle" | "machine" | "other"
+  | "hydrant" | "hose_reel" | "fire_alarm" | "smoke_detector" | "sprinkler" | "fire_pump" | "emergency_light" | "fire_exit" | "assembly_point";
 export type ControlLevel = "elimination" | "substitution" | "engineering" | "administrative" | "ppe";
 export type ActionType = "correction" | "corrective" | "preventive" | "improvement";
 export type VerificationMethod = "re_inspection" | "observation_sampling" | "recurrence_check" | "audit";

@@ -17,6 +17,7 @@ export type Rules = {
   performerRoles: string[];
   activationRoles: string[];
   incompatibleCategories: string[];
+  blockedByFireImpairment?: boolean;
 };
 export type Template = {
   id: string;

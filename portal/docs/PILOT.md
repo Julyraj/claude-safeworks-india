@@ -16,7 +16,7 @@ Checked from a Windows 11 PC with Docker Desktop, against `Julyraj/claude-safewo
 | Observation → action → verification (scenario A) | 84/85 inherited browser checks recorded as passed on 1 December; backend tests cover it and pass today. | Inherited browser suites need Python on the host and were not rerun on this PC. | Rerun them in a Linux session or a container before a release. |
 | Investigations, statutory notices, restricted records (B) | Backend tests pass today (linked case, restricted reads, unverified Karnataka clock stays disabled). | As above for the browser journeys. | Named legal reviewer for the Karnataka factory accident clock. |
 | Inspections and equipment examinations (C) | Backend tests pass today (template revision kept, certificate history kept). | As above. | Site approves intervals and examiners. |
-| Permits to work, isolations, toolbox, shift reports (F in part) | Backend tests pass today (stale revision refused, shared isolation, expiry, concurrent activation). | No fire-impairment register yet, so "impairment blocks hot work" is not demonstrable. | Stage D item 1 below. |
+| Permits to work, isolations, toolbox, shift reports (F) | Backend tests pass today (stale revision refused, shared isolation, expiry, concurrent activation). | At the baseline there was no fire-impairment register, so "impairment blocks hot work" was not demonstrable. | **Built in this session**: see "Fire equipment and impairments" below. Scenario F is now demonstrable end to end. |
 | STP / ETP, water, exceptions (D) | Only free-form Site forms ("Environmental monitoring", "Waste register"). No plants, limits, exceptions or monthly report. | Whole chain missing. | **Built in this session**: see "Environmental pilot" below. |
 | Regulatory consents and conditions (G in part) | None. | Register, conditions, confirmation, revisions missing; renewals missing. | **Register built in this session**; renewal workflow is Stage D. |
 | Standards and clause-to-evidence register (I, J in part) | None. | Missing. | **Foundation built in this session** (register, verification, adoption, controls, evidence links, reviews, export). Audits, nonconformities, management review, transition gap review are Stage D. |
@@ -51,17 +51,32 @@ Before step 9 works on a fresh database, the standards chain has to exist once: 
 
 To check a result yourself in the database: `docker compose exec -T db psql -U safeworks -d safeworks -c "select case_no,kind,status from env_exceptions order by created_at desc limit 5"`.
 
+## Fire equipment and impairments delivered on 2 December 2026
+
+Guide: [FIRE.md](FIRE.md). Try it on the local preview:
+
+| Step | Sign in as | Open | Do | What the next person sees |
+|---|---|---|---|---|
+| 1 | `SO-TN1` (officer) | Work permits → Site procedures | Propose a category such as "hot-work", tick **Block this work while a fire system is impaired in its area**; `SH-TN1` approves it | The approved rule now applies to every permit of that category |
+| 2 | `OWN-TN1-1` (supervisor) | Work permits → Request a work permit | Request a job in an area and submit it | The officer has a request to authorise |
+| 3 | `SO-TN1` | More → **Fire systems and impairments** → Report an impairment | System, found or planned, the area, interim measures, the person responsible | Case `TN1-FIR-2026-…`; supervisors see a warning at the top of Work permits; workers see it under Fire systems |
+| 4 | `SO-TN1` | The permit → Authorise | Try to authorise | Refused, naming the impairment |
+| 5 | `SH-TN1` (site head, console) | Fire systems and impairments → the case | See the job marked "Blocked by this impairment"; **Authorise interim measures** | Still blocked |
+| 6 | `SO-TN1` | The case → Restoration test | Result and the test record | Still blocked; `SO-TN1` cannot return it to service |
+| 7 | `SH-TN1` | The case → **Return to service** | Say what was checked | "Returned to service". The permit can now be authorised, accepted and started |
+
 ## Verification on 2 December 2026
 
 | Check | Result | Evidence |
 |---|---|---|
 | Local launch from a Windows checkout | Passed after the fix | `docker compose up -d --build --wait`; `/api/v1/health` returned `{"ok":true}`; `/library/` and `/admin/` returned 200. Before `d291077` the app container exited on CRLF line endings |
-| Backend tests, photos on disk | Passed | 85 passed (`docker compose -f portal/compose.test.yaml run --rm tests`). 83 inherited + 2 new |
-| Backend tests, photos in PostgreSQL | Passed | 85 passed with `-e STORAGE_DRIVER=db` |
+| Backend tests, photos on disk | Passed | 86 passed (`docker compose -f portal/compose.test.yaml run --rm tests`). 83 inherited + 3 new |
+| Backend tests, photos in PostgreSQL | Passed | 86 passed with `-e STORAGE_DRIVER=db` |
 | pyflakes | Passed | No findings in `safeworks`, `tests`, `scripts` |
 | Frontend type check and production build | Passed | `npm run typecheck`, `npm run build` in `portal` |
+| Scenario F (fire impairment) in a real browser | Passed | `portal/e2e/fire.cjs`, Chrome: 25 checks. Report on a phone, warning on the permits page, notification to the job's supervisor, authorisation refused with the case number, interim measures authorised by a second person, restoration test, return by someone other than the tester, permit then authorised and started, stale tab cannot restart a suspended job, re-authorisation refused under a second impairment, site scope, auditor read-only, Kannada page |
 | Scenario D in a real browser | Passed | `portal/e2e/environment.cjs`, Chrome, phone 390×844 and console 1250×860: 38 checks on a rerun (39 on a fresh database). Operator entry, validation against the consent condition, owner investigation, shared action, resample, independent closure, missing then late volume, frozen monthly report, auditor trace from control to record, site scope, Tamil page |
-| Migration on older data | Passed | The preview database created by the pilot branch (migrations 001–009 with demo data) was upgraded in place to 010; seeding added the standards and demo plants without touching existing rows |
+| Migration on older data | Passed | The preview database created by the pilot branch (migrations 001–009 with demo data) was upgraded in place to 010 and then 011; seeding added the standards and demo plants without touching existing rows |
 | Backup and restore | Passed at database level only | `pg_dump` of the preview database restored into a second database: 11 results, 5 exceptions, 675 audit rows and the first laboratory report's SHA-256 (`ceba9501…4162`) were identical. Retrieval through a second running Portal was not repeated in this session |
 | Concurrency and stale tabs for the new records | Passed in tests | Stale exception revision → 409; repeated save with the same client ID returns the first record; stale plan, consent and report revisions → 409 |
 | Translations | Passed mechanically | `env.hi/ta/kn.json`: 318 keys each, no missing key or placeholder; the Tamil exception page rendered with no untranslated key. Wording is a draft for site review. System-written exception summaries are stored in English |
@@ -74,18 +89,18 @@ To check a result yourself in the database: `docker compose exec -T db psql -U s
 
 ## Resume here
 
-Branch `feature/ehs-environment-ims`, pushed to `Julyraj/claude-safeworks-india`. Commits: `d291077` (line endings), `a7103bb` (server), `5144958` (screens, browser test, docs). Stage B is complete for one ETP/STP chain. Scenarios A–D are demonstrable; E, G, H, I and J are not; F lacks the fire-impairment block.
+Branch `feature/ehs-environment-ims`, pushed to `Julyraj/claude-safeworks-india`. Commits: `d291077` (line endings), `a7103bb` (server), `5144958` (screens, browser test, docs). Stage B is complete for one ETP/STP chain, and Stage D item "fire equipment and impairments" is complete. Scenarios A–D and F are demonstrable; E, G, H, I and J are not.
 
 Next, in dependency order (each with migration, server rules, screens in four languages, tests, a browser journey and coverage rows):
 
-1. **Fire assets and impairments**, with the permit prerequisite "an open impairment in the area blocks hot work" (finishes scenario F).
+1. ~~Fire assets and impairments~~ done on 2 December (`FIRE.md`). Left from that area: emergency plans and drills as records of their own, and a reminder when an impairment passes its expected restoration time.
 2. **Consent renewals**: preparation → submission → acknowledgement → grant with authority evidence; condition owners and submission history (scenario G). Builds on `regulatory_instruments`.
 3. **Audit programme, findings and nonconformities** on the action register, then **management review** and the **standards transition gap review** (scenarios I and J). Builds on `ims_controls` and `evidence_links`.
 4. **Chemical inventory, SDS and spill linkage**, then **management of change** (scenario E).
 5. **Waste manifests**, **site water balance with meters**, **trees**, then the **ESG workspace** with period approval and restatements (scenario H).
 6. STP/ETP entry on the offline queue; operator and environmental-officer cards on the field Home screen.
 
-Owner inputs still open: the privacy-request deadline (30 or 90 days); a named legal reviewer (Karnataka factory accident clock); a named standards reviewer; whether to add an environmental-officer role; the pilot site's real consent, monitoring procedure and people; translation reviewers; production address and hosting; whether to merge the pilot branches into `main`.
+Owner inputs still open: whether running hot work is suspended automatically when an impairment opens (today the supervisor and officer are notified and decide); the privacy-request deadline (30 or 90 days); a named legal reviewer (Karnataka factory accident clock); a named standards reviewer; whether to add an environmental-officer role; the pilot site's real consent, monitoring procedure and people; translation reviewers; production address and hosting; whether to merge the pilot branches into `main`.
 
 
 ## Baseline on 1 December 2026

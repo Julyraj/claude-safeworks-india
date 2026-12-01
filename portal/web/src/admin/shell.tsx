@@ -66,6 +66,7 @@ export function Shell() {
       { to: "/site-forms", key: "forms", icon: <IconClipboard />, show: officer || perms.isAuditor },
       { to: "/shift-reports", key: "shifts", icon: <IconClipboard />, show: officer || perms.isAuditor },
       { to: "/examinations", key: "examinations", icon: <IconClipboard />, show: officer || perms.isAuditor },
+      { to: "/fire", key: "fire", icon: <IconFlag />, show: officer || perms.isAuditor },
       { to: "/environment", key: "environment", icon: <IconClipboard />, show: officer || perms.isAuditor },
       { to: "/standards", key: "standards", icon: <IconList />, show: officer || perms.isAuditor },
       { to: "/investigations", key: "investigations", icon: <IconList />, show: officer || perms.isAuditor },

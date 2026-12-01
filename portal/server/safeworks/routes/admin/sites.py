@@ -385,7 +385,7 @@ async def import_assets(request: Request, user: AuthUser = Depends(console_user)
     rows = await read_csv(request, ["tag_no", "asset_class"] if default_site else ["site_code", "tag_no", "asset_class"], text)
     created = updated = skipped = 0
     errors = []
-    classes = {"lifting_appliance", "lifting_gear", "pressure_plant", "boiler", "extinguisher", "first_aid_box", "ladder", "scaffold", "harness", "earth_pit", "insulating_mat", "rcd", "earth_moving", "vehicle", "machine", "other"}
+    classes = {"lifting_appliance", "lifting_gear", "pressure_plant", "boiler", "extinguisher", "first_aid_box", "ladder", "scaffold", "harness", "earth_pit", "insulating_mat", "rcd", "earth_moving", "vehicle", "machine", "other", "hydrant", "hose_reel", "fire_alarm", "smoke_detector", "sprinkler", "fire_pump", "emergency_light", "fire_exit", "assembly_point"}
     async with db.tx() as c:
         for i, r in enumerate(rows, start=2):
             code = (r.get("site_code") or (default_site["code"] if default_site else "")).upper()

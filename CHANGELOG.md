@@ -1,5 +1,10 @@
 # Changelog
 
+## Portal — fire equipment and impairments (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
+- **Fire equipment** joins the equipment register: hydrants, hose reels, alarms, detectors, sprinklers, pumps, emergency lights, exits and assembly points, with the existing inspection intervals and certificate history, and a fire-equipment view with availability and due dates.
+- **Impairments**: report a fire system out of service for areas or the whole site with interim measures; a second person authorises them; a restoration test with its record; a site head who did not test it authorises the return to service.
+- **Permit block**: an approved permit rule can say that the work is blocked while a fire system is impaired in its area. Authorisation, start and shift handover are then refused with the impairment's number, in the user's language. Supervisors see a warning on the permits page and are notified.
+
 ## Portal — environmental pilot and standards register (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
 - **STP / ETP**: plants with sampling points and assigned operators; an approved monitoring plan; shift log with handover acceptance; daily volumes that keep zero, estimated and missing apart; results from operator, instrument or laboratory with chain of custody and the laboratory report.
 - **Judged against the right limit**: a result is validated by a second person and judged by the confirmed consent condition in force on its sampling date. The result page shows the limit, its source and the management-system control the monitoring serves.

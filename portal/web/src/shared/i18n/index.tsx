@@ -15,6 +15,10 @@ import envEn from "./env.en.json";
 import envHi from "./env.hi.json";
 import envTa from "./env.ta.json";
 import envKn from "./env.kn.json";
+import fireEn from "./fire.en.json";
+import fireHi from "./fire.hi.json";
+import fireTa from "./fire.ta.json";
+import fireKn from "./fire.kn.json";
 
 export type Pack = Record<string, string>;
 export type Packs = Record<Lang, Pack>;
@@ -26,7 +30,11 @@ export const LANG_LABELS: Record<Lang, string> = { en: "English", hi: "हिन
 export const LANG_KEY = "sw.lang";
 
 // env.<lang>.json: STP/ETP, consents and the standards register (kept apart so each pack stays reviewable)
-const SHARED: Packs = { en: { ...sharedEn, ...envEn }, hi: { ...sharedHi, ...envHi }, ta: { ...sharedTa, ...envTa }, kn: { ...sharedKn, ...envKn } };
+// fire.<lang>.json: fire equipment and impairments
+const SHARED: Packs = {
+  en: { ...sharedEn, ...envEn, ...fireEn }, hi: { ...sharedHi, ...envHi, ...fireHi },
+  ta: { ...sharedTa, ...envTa, ...fireTa }, kn: { ...sharedKn, ...envKn, ...fireKn },
+};
 
 const missing = new Set<string>();
 let onMissing: ((key: string, lang: Lang) => void) | null = null;
