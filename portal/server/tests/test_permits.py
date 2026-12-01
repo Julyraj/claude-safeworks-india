@@ -77,6 +77,19 @@ def test_permit_revision_stale_handover_and_public_scope(ctx):
     assert ctx.get("SOB", p).status_code == 404
     move(ctx, p, "submit", "OWN1")
     move(ctx, p, "authorize", "SO1", 409)
+    version = ok(ctx.get("SO1", p))["version"]
+    previous = ok(ctx.get("SO1", "/api/v1/me"))
+    try:
+        for lang, word in [("hi", "नियंत्रण"), ("ta", "கட்டுப்பாடு"), ("kn", "ನಿಯಂತ್ರಣ")]:
+            ok(ctx.put("SO1", "/api/v1/me/preferences", {**previous["preferences"], "language": lang}))
+            response = ctx.post("SO1", p + "/transition/authorize", {"version": version})
+            assert response.status_code == 409 and word in response.json()["error"]
+    finally:
+        ok(
+            ctx.put(
+                "SO1", "/api/v1/me/preferences", {**previous["preferences"], "language": previous["language"]}
+            )
+        )
     move(ctx, p, "return", "SO1")
     payload["controls"] = {"Area checked": True}
     rev = ok(ctx.put("OWN1", p + "/job", {"version": ok(ctx.get("OWN1", p))["version"], "job": payload}))[

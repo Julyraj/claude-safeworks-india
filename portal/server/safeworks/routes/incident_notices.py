@@ -165,7 +165,7 @@ async def transition(
             if not body.evidence.strip():
                 raise bad_request("Record the authority's submission receipt or acknowledgement reference.")
             if body.document is None:
-                raise bad_request("Attach the authority receipt or acknowledgement.")
+                raise bad_request("Attach the authority receipt or acknowledgement.", key="pilot.receipt")
             saved = body.document.verified()
             await c.execute(
                 "insert into notice_receipts(notice_id,stage,document,actor_id) values($1,$2,$3,$4)",

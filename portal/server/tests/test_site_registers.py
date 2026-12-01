@@ -100,6 +100,10 @@ def test_toolbox_emergency_and_duplicate_correction(ctx):
     assert ctx.post("SO1", "/api/v1/emergency/" + r["id"] + "/approve", {}).status_code == 403
     ok(ctx.post("SH1", "/api/v1/emergency/" + r["id"] + "/approve", {}))
     assert ctx.client.get(public).json()["emergency"]["revision"] == r["revision"]
+    profile = ok(ctx.get("W1", "/api/v1/me"))
+    assert profile["approvedEmergencyInstructions"][site]["revision"] == r["revision"]
+    assert all("emergency" not in editable for editable in profile["sites"])
+
     t = "/api/v1/toolbox"
     now = datetime.now(timezone.utc)
     session = ok(

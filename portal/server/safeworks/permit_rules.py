@@ -155,22 +155,22 @@ async def prereqs(c, row, job, rules, now):
         job.asset_ids,
         row["site_id"],
     ):
-        raise conflict("The selected equipment is out of service.")
+        raise conflict("The selected equipment is out of service.", key="pilot.asset")
     if any(job.controls.get(k) is not True for k in rules.controls):
-        raise conflict("A required control is incomplete.")
+        raise conflict("A required control is incomplete.", key="pilot.control")
     if any(not job.evidence_refs.get(k) for k in rules.evidence_controls):
-        raise conflict("Record the required control evidence.")
+        raise conflict("Record the required control evidence.", key="pilot.control_evidence")
     for name in rules.evidence_controls:
         if not await c.fetchval(
             "select 1 from permit_evidence where id::text=$1 and site_id=$2",
             job.evidence_refs[name],
             row["site_id"],
         ):
-            raise conflict("Attach the required evidence from this site.")
+            raise conflict("Attach the required evidence from this site.", key="pilot.site_evidence")
     if rules.isolation_required and not job.isolation_ids:
-        raise conflict("A confirmed isolation is required.")
+        raise conflict("A confirmed isolation is required.", key="pilot.isolation")
     if row["responsible_id"] not in job.crew:
-        raise conflict("Include the responsible supervisor in the crew.")
+        raise conflict("Include the responsible supervisor in the crew.", key="pilot.crew")
 
     async def competent(uid, skill, day):
         return await c.fetchval(
@@ -185,19 +185,19 @@ async def prereqs(c, row, job, rules, now):
     for uid in set(job.crew):
         for skill in rules.required_skills:
             if not await competent(uid, skill, job.valid_until.date()):
-                raise conflict("A crew competency is missing or expires before handback.")
+                raise conflict("A crew competency is missing or expires before handback.", key="pilot.skill")
     for check in rules.gas_tests:
         reading = next((g for g in job.gas if g.name == check.name), None)
         if not reading or reading.unit != check.unit or not math.isfinite(reading.value):
-            raise conflict("A required gas reading or unit is missing.")
+            raise conflict("A required gas reading or unit is missing.", key="pilot.gas_unit")
         if reading.taken_at > now or reading.taken_at + timedelta(minutes=check.interval_minutes) <= now:
-            raise conflict("A gas reading needs to be taken again.")
+            raise conflict("A gas reading needs to be taken again.", key="pilot.gas_repeat")
         if (check.minimum is not None and reading.value < check.minimum) or (
             check.maximum is not None and reading.value > check.maximum
         ):
-            raise conflict("A gas reading is outside the approved site range.")
+            raise conflict("A gas reading is outside the approved site range.", key="pilot.gas_range")
         if not await competent(reading.tester_id, check.tester_skill, reading.taken_at.date()):
-            raise conflict("The gas tester lacks the required current competency.")
+            raise conflict("The gas tester lacks the required current competency.", key="pilot.gas_tester")
 
 
 def effective_state(row):

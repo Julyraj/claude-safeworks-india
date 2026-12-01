@@ -63,6 +63,7 @@ export interface EnrolRequest { code: string; newPassword: string; deviceUuid?: 
 
 export interface SiteRole { siteId: string | null; role: Role; medicalData: boolean; expiresAt?: string | null }
 export interface Me {
+  approvedEmergencyInstructions?: Record<string,{instructions:I18n;procedure_ref:string;revision:number;approved_at?:string}>;
   id: string;
   name: string;
   employeeCode: string;
@@ -102,7 +103,6 @@ export interface OrgSettings {
 
 /* ---------- reference data (pulled to the phone) ---------- */
 export interface Site {
-  emergency?: {instructions:I18n;procedure_ref:string;revision:number;approved_at?:string}|null;
   id: string;
   code: string;
   name: I18n;

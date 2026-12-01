@@ -57,6 +57,8 @@ Use the [local Portal instructions](../README.md#run-it-locally) from this branc
 
 The [coverage register](PILOT-COVERAGE.md) maps each paper form to its digital owner, approval, evidence, export and outstanding site work. The [evidence gallery](pilot-evidence/README.md) contains the screenshots and Tamil printout captured in the browser. Shift times, site controls, permit categories and operating thresholds come from the owner or authorized site reviewers. The pilot does not enable automatic authority submissions, a WhatsApp provider or AI approvals.
 
+The handover and browser evidence are in commit `f5a3d69`. A final integration check caught the district editor submitting a read-only emergency instruction with the editable site fields. The session now carries approved instructions separately. A scoped backend assertion covers that separation and the admin browser rerun saved the district successfully. Critical permit validation messages, including stale revision, incomplete controls, gas checks and isolation release, are available in all four languages.
+
 ## Verification on 1 December 2026
 
 | Check | Result | Evidence |

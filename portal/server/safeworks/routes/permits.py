@@ -87,7 +87,7 @@ async def permit(c, actor, pid, version=None):
         c,
     )
     if version is not None and row["version"] != version:
-        raise conflict("This permit changed. Reload its current version before acting.")
+        raise conflict("This permit changed. Reload its current version before acting.", key="pilot.stale")
     return row
 
 
@@ -404,7 +404,7 @@ async def release(iso: str, body: Release, user: AuthUser = Depends(require_user
         if await c.fetchval(
             "select 1 from permit_isolations where isolation_id=$1 and handed_back_at is null", iso
         ):
-            raise conflict("A permit still depends on this isolation.")
+            raise conflict("A permit still depends on this isolation.", key="pilot.dependents")
         done = await c.fetchval(
             "update site_isolations set released_at=now(),released_by=$2,release_record=$3 where id=$1 and released_at is null returning id",
             iso,
@@ -607,7 +607,10 @@ async def edit(pid: str, body: Edit, user: AuthUser = Depends(require_user())):
         if effective_state(r) in ("active", "closed", "cancelled", "handed_back"):
             raise conflict("Suspend this job before changing a safety-critical condition.")
         if effective_state(r) in ("expired", "suspended"):
-            raise conflict("Explicitly open revalidation before editing or extending this permit.")
+            raise conflict(
+                "Explicitly open revalidation before editing or extending this permit.",
+                key="pilot.revalidate",
+            )
         await scoped_job(c, r["site_id"], body.job)
         data = body.job.model_dump(mode="json", by_alias=True)
         await c.execute(
@@ -737,7 +740,7 @@ async def move(pid: str, op: str, body: Move, user: AuthUser = Depends(require_u
         states, target = TRANSITIONS[op]
         state = effective_state(r)
         if state not in states:
-            raise conflict("This operation is unavailable for the current permit status.")
+            raise conflict("This operation is unavailable for the current permit status.", key="pilot.status")
         rules = PermitRules.model_validate(r["config"])
         job = Job.model_validate(r["payload"])
         now = datetime.now(timezone.utc)
@@ -763,7 +766,7 @@ async def move(pid: str, op: str, body: Move, user: AuthUser = Depends(require_u
         if op in ("suspend", "cancel") and not responsible:
             roles(user, site, rules.activation_roles)
         if op in ("return", "suspend", "revalidate", "cancel", "hand_back") and not body.reason.strip():
-            raise bad_request("Record the reason or handback evidence.")
+            raise bad_request("Record the reason or handback evidence.", key="pilot.reason")
         if op == "submit":
             if job.valid_until <= now:
                 raise conflict("Choose a future finish time.")
@@ -792,7 +795,7 @@ async def move(pid: str, op: str, body: Move, user: AuthUser = Depends(require_u
             raise conflict("The permit is missing current approvals.")
         if op == "activate":
             if not (job.valid_from <= now < job.valid_until) or len(decisions) != len(rules.approval_roles):
-                raise conflict("Activation requires current validity and every approval.")
+                raise conflict("Activation requires current validity and every approval.", key="pilot.fresh")
             # Serialize incompatible starts at this site. Same-area and shared-equipment work are both relevant.
             other = await db.q(
                 """select p.payload,t.category,t.config from work_permits p join permit_templates t on p.template_id=t.id
@@ -809,7 +812,9 @@ async def move(pid: str, op: str, body: Move, user: AuthUser = Depends(require_u
                     o["category"] in rules.incompatible_categories
                     or r["category"] in o["config"]["incompatibleCategories"]
                 ):
-                    raise conflict("Incompatible work overlaps this permit's area or equipment.")
+                    raise conflict(
+                        "Incompatible work overlaps this permit's area or equipment.", key="pilot.conflict"
+                    )
         if op in ("submit", "activate"):
             for iso in set(job.isolation_ids):
                 await c.execute(
