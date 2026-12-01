@@ -1,0 +1,19 @@
+# Check text files out with LF on every platform. A Windows checkout otherwise gives the container
+# CRLF shell scripts ("set: Illegal option -") and makes build.py output differ from Linux byte for byte.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.pdf binary
+*.pptx binary
+*.docx binary
+*.xlsx binary
+*.apk binary
+*.woff binary
+*.woff2 binary
+
+# Windows batch files keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
