@@ -106,6 +106,8 @@
   "ntf.critical_repeat.body": "The critical alert for {caseNo} at {site} has had no acknowledgement for {minutes} minutes.",
   "ntf.action_assigned.title": "Action {caseNo} assigned to you",
   "ntf.action_assigned.body": "{title}. Due {due}. Band {band}.",
+  "ntf.env_exception.title": "Environmental exception {caseNo} needs you",
+  "ntf.env_exception.body": "{plant}: {summary}",
   "ntf.action_due_soon.title": "Action {caseNo} due {due}",
   "ntf.action_due_soon.body": "{title} at {site} is due {due}.",
   "ntf.action_due_today.title": "Action {caseNo} is due today",

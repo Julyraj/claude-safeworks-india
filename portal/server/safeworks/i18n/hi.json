@@ -106,6 +106,8 @@
   "ntf.critical_repeat.body": "{site} पर {caseNo} की गंभीर चेतावनी को {minutes} मिनट से पावती नहीं मिली है।",
   "ntf.action_assigned.title": "कार्रवाई {caseNo} आपको सौंपी गई",
   "ntf.action_assigned.body": "{title}। नियत {due}। बैंड {band}।",
+  "ntf.env_exception.title": "पर्यावरण अपवाद {caseNo} पर आपकी कार्रवाई चाहिए",
+  "ntf.env_exception.body": "{plant}: {summary}",
   "ntf.action_due_soon.title": "कार्रवाई {caseNo} {due} को नियत",
   "ntf.action_due_soon.body": "{site} पर {title} {due} को नियत है।",
   "ntf.action_due_today.title": "कार्रवाई {caseNo} आज नियत है",

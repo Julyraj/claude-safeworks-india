@@ -31,7 +31,7 @@ VerificationMethod = Literal["re_inspection", "observation_sampling", "recurrenc
 TriageDecision = Literal["accept_assign", "accept_fixed_on_spot", "return_to_reporter", "reviewed_no_action", "merge_duplicate", "discard", "escalate_incident"]
 AnswerType = Literal["pass_fail_na", "number", "text", "photo", "signature", "date", "single_choice", "multi_choice"]
 StatusLabel = Literal["verified_primary", "verified_secondary", "voluntary_standard", "company_standard", "reference_to_confirm"]
-SourceType = Literal["observation", "inspection_answer", "incident", "root_cause", "examination", "committee_recommendation", "permit_audit", "manual"]
+SourceType = Literal["observation", "inspection_answer", "incident", "root_cause", "examination", "committee_recommendation", "permit_audit", "manual", "environmental_exception"]
 RunTrigger = Literal["scheduled", "spot", "after_incident", "after_change", "weather_event"]
 
 Str500 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]

@@ -429,11 +429,20 @@ async def expire_permits(c) -> None:
             await audit(c,org_id=str(await c.fetchval("select org_id from sites where id=$1",site["site_id"])),action="transition",actor_role="scheduler",
                         record_type="work_permit",record_id=row["id"],site_id=site["site_id"],changes={"operation":"expire","revision":row["revision"]})
 
+async def missed_samples_job(c) -> None:
+    """Open an exception for each planned STP/ETP sample whose whole period passed without a usable result."""
+    from .routes.environment import missed_samples_job as run
+
+    await run(c)
+
+
 async def tick_minute() -> None:
     await _run_guarded("expire_permits", timedelta(seconds=50), expire_permits)
     await _run_guarded("critical_ack_watcher", timedelta(seconds=50), critical_ack_watcher)
     if _due_daily(await _last("inspection_scheduler"), dtime(0, 30)):
         await _run_guarded("inspection_scheduler", timedelta(minutes=5), inspection_scheduler)
+    if _due_daily(await _last("missed_samples"), dtime(1, 0)):
+        await _run_guarded("missed_samples", timedelta(minutes=30), missed_samples_job)
     if _due_daily(await _last("digest_daily"), dtime(7, 30)):
         await _run_guarded("digest_daily", timedelta(hours=1), digests, False)
     if _due_daily(await _last("digest_weekly"), dtime(7, 0), weekday=0):

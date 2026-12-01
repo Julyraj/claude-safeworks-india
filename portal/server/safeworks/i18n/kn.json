@@ -106,6 +106,8 @@
   "ntf.critical_repeat.body": "{site} ನಲ್ಲಿ {caseNo} ಗಂಭೀರ ಎಚ್ಚರಿಕೆಗೆ {minutes} ನಿಮಿಷಗಳಿಂದ ಸ್ವೀಕೃತಿ ಇಲ್ಲ.",
   "ntf.action_assigned.title": "ಕ್ರಮ {caseNo} ನಿಮಗೆ ವಹಿಸಲಾಗಿದೆ",
   "ntf.action_assigned.body": "{title}. ಗಡುವು {due}. ಶ್ರೇಣಿ {band}.",
+  "ntf.env_exception.title": "ಪರಿಸರ ವಿನಾಯಿತಿ {caseNo} ನಿಮ್ಮ ಗಮನಕ್ಕೆ",
+  "ntf.env_exception.body": "{plant}: {summary}",
   "ntf.action_due_soon.title": "ಕ್ರಮ {caseNo} ಗಡುವು {due}",
   "ntf.action_due_soon.body": "{site} ನಲ್ಲಿ {title} ಗಡುವು {due}.",
   "ntf.action_due_today.title": "ಕ್ರಮ {caseNo} ಇಂದು ಮುಗಿಯಬೇಕು",

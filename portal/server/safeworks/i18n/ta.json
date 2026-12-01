@@ -106,6 +106,8 @@
   "ntf.critical_repeat.body": "{site}-இல் {caseNo} கடுமையான எச்சரிக்கைக்கு {minutes} நிமிடங்களாக ஒப்புகை இல்லை.",
   "ntf.action_assigned.title": "நடவடிக்கை {caseNo} உங்களுக்கு ஒதுக்கப்பட்டது",
   "ntf.action_assigned.body": "{title}. காலக்கெடு {due}. நிலை {band}.",
+  "ntf.env_exception.title": "சுற்றுச்சூழல் விலக்கு {caseNo} உங்கள் கவனத்திற்கு",
+  "ntf.env_exception.body": "{plant}: {summary}",
   "ntf.action_due_soon.title": "நடவடிக்கை {caseNo} {due} காலக்கெடு",
   "ntf.action_due_soon.body": "{site}-இல் {title} {due}-க்கு முடிக்க வேண்டும்.",
   "ntf.action_due_today.title": "நடவடிக்கை {caseNo} இன்று முடிய வேண்டும்",
