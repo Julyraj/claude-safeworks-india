@@ -115,13 +115,27 @@ def test_ladder_job_marks_overdue(ctx):
     assert run(lambda c: c.fetchval("select count(*) from action_events where action_id = $1 and event_type in ('reminder_sent','escalated')", uuid.UUID(aid))) == len(ev)
 
 
-def test_push_sender_without_vapid(ctx):
+def test_push_sender_without_vapid(ctx, monkeypatch):
+    from safeworks.config import config
     from safeworks.jobs import send_pushes
-    # pushes created during quiet hours (21:00–07:00 India time) wait until morning; release them so the test does not
-    # depend on the time of day it runs
-    run(lambda c: c.execute("update notifications set send_after = null where channel = 'push' and status = 'queued'"))
+    from safeworks.notify import notify
+
+    monkeypatch.setattr(config, "vapid_public_key", "")
+    monkeypatch.setattr(config, "vapid_private_key", "")
+    event = "test_push_" + uuid.uuid4().hex
+
+    async def queue_notification(conn):
+        # A critical push is due immediately, including during the recipient's quiet hours.
+        await notify(conn, org_id=ctx.ids["org"], recipients=[ctx.ids["w1"]], event_type=event,
+                     key="observation_escalated", critical=True)
+
+    run_job(ctx, queue_notification)
     run_async(ctx, send_pushes)
-    assert run(lambda c: c.fetchval("select count(*) from notifications where channel = 'push' and status = 'failed' and error like 'VAPID%'")) > 0
+    rows = run(lambda c: c.fetch("select channel, status, attempts, error from notifications where event_type = $1", event))
+    channels = {row["channel"]: row for row in rows}
+    assert channels["push"]["status"] == "failed" and channels["push"]["error"].startswith("VAPID")
+    assert channels["push"]["attempts"] == 1
+    assert channels["inapp"]["status"] == "delivered"
     assert ctx.post("W1", "/api/v1/me/devices", {"deviceUuid": "dev-W1", "platform": "web", "appVersion": "2.0.0", "subscription": {"endpoint": "https://push.example/abc", "keys": {"p256dh": "x", "auth": "y"}}}).status_code == 200
     assert ctx.put("W1", "/api/v1/me/preferences", {"language": "kn", "digest": "weekly", "quietHours": False}).json()["language"] == "kn"
     assert ctx.post("W1", "/api/v1/me/privacy-ack", {"version": 1}).status_code == 200

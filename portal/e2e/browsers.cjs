@@ -20,7 +20,7 @@ async function launchBrowser() {
     };
     return browser;
   }
-  return pw.chromium.launch();
+  return pw.chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 }
 
 /* In stock Firefox over WebDriver BiDi, Playwright's fill() sets the value in a way React's change tracking ignores, so
