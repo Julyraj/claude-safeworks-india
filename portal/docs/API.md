@@ -244,3 +244,22 @@ How to use: `docs/FIRE.md`. Fire equipment is the `assets` table with the classe
 | GET `…/evidence` | register roles | → the restoration test record | Audited |
 
 Permit rule: `PermitRules.blockedByFireImpairment` (default false) in the approved template config. When true, `authorize`, `activate` and `accept_handover` answer 409 `pilot.fire_impairment` while an impairment that is not `closed` covers the job's area or the whole site.
+
+## Renewals and condition submissions (Stage D, migration 012)
+
+How to use: `docs/ENVIRONMENT.md` → "Renewing an approval". Readers are officers and above and auditors of the site, plus the renewal's named responsible person.
+
+| Method, path | Who | Body → response | Notes |
+|---|---|---|---|
+| GET `/regulatory/renewals?siteId=&status=open\|all&export=` | officer+, auditor | → renewals with `late_milestones`, or CSV | |
+| POST `/regulatory/instruments/{id}/renewals` | officer+ | `{clientId, responsibleUserId, submitBy, notes, milestones:[{title, dueOn}]}` → `{id, case_no}` | Only the confirmed revision in force; one open renewal per approval; notifies the responsible person |
+| GET `/regulatory/renewals/{id}` | reader | → renewal with milestones, timeline, `laterRevisions`, `granted`, `can*` flags | |
+| POST `…/milestones` · POST `…/milestones/{mid}/done` | officer+ · officer+ or the responsible person | `{revision, title, dueOn}` · `{revision, note}` | Stale revision → 409 |
+| POST `…/submit` · POST `…/acknowledge` | officer+ | `{revision, on, reference, document:{name,content}}` | Submit needs every step done; acknowledge needs a submission; dates cannot be in the future or out of order |
+| POST `…/grant` | officer+ | `{revision, instrumentId}` | The instrument must be a later revision of the same approval **and confirmed**; otherwise 409 and the renewal stays pending |
+| POST `…/refuse` · POST `…/withdraw` | officer+ | `{revision, on, note, document}` · `{revision, note}` | |
+| GET `…/documents/{submission\|acknowledgement\|decision}` | reader | → the stored document | Audited |
+| GET `/regulatory/instruments/{id}/submissions` | officer+, auditor | → what was sent under each condition of the approval (all revisions) | |
+| POST `/regulatory/instruments/{id}/conditions/{conditionNo}/submissions` · GET `/regulatory/submissions/{id}/document` | officer+ · officer+, auditor | `{clientId, period, submittedOn, reference, document}` | The approval must be confirmed and carry that condition |
+
+`GET /regulatory/instruments` now also returns `days_to_expiry` and `renewal` (state of the open renewal); `GET /regulatory/instruments/{id}` returns `daysToExpiry`, `renewals` and `canRenew`.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Portal — consent renewals (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
+- **Renewal file** for each approval: preparation steps with a named responsible person, submission and acknowledgement each with its document, then grant, refusal or withdrawal.
+- **A grant needs the authority's document**: it points at a new revision of the approval that an officer recorded and a different site head confirmed. Until then the renewal stays pending. The earlier revision, its conditions and its document stay retrievable.
+- **Register** shows days to expiry and the state of any renewal; **sent under a condition** records each return or report with its document, across revisions.
+
 ## Portal — fire equipment and impairments (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
 - **Fire equipment** joins the equipment register: hydrants, hose reels, alarms, detectors, sprinklers, pumps, emergency lights, exits and assembly points, with the existing inspection intervals and certificate history, and a fire-equipment view with availability and due dates.
 - **Impairments**: report a fire system out of service for areas or the whole site with interim measures; a second person authorises them; a restoration test with its record; a site head who did not test it authorises the return to service.

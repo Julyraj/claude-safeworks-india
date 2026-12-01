@@ -110,6 +110,8 @@
   "ntf.env_exception.body": "{plant}: {summary}",
   "ntf.fire_impairment.title": "Fire system out of service: {caseNo}",
   "ntf.fire_impairment.body": "{system}. Jobs affected: {jobs}. Follow the authorised interim measures.",
+  "ntf.renewal_assigned.title": "Renewal {caseNo} is yours to prepare",
+  "ntf.renewal_assigned.body": "{reference}. Submit by {submitBy}.",
   "ntf.action_due_soon.title": "Action {caseNo} due {due}",
   "ntf.action_due_soon.body": "{title} at {site} is due {due}.",
   "ntf.action_due_today.title": "Action {caseNo} is due today",

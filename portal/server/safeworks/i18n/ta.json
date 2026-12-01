@@ -110,6 +110,8 @@
   "ntf.env_exception.body": "{plant}: {summary}",
   "ntf.fire_impairment.title": "தீ பாதுகாப்பு அமைப்பு இயங்கவில்லை: {caseNo}",
   "ntf.fire_impairment.body": "{system}. பாதிக்கப்பட்ட வேலைகள்: {jobs}. அங்கீகரிக்கப்பட்ட இடைக்கால நடவடிக்கைகளைப் பின்பற்றவும்.",
+  "ntf.renewal_assigned.title": "புதுப்பித்தல் {caseNo} தயாரிப்பு உங்கள் பொறுப்பு",
+  "ntf.renewal_assigned.body": "{reference}. {submitBy}-க்குள் சமர்ப்பிக்கவும்.",
   "ntf.action_due_soon.title": "நடவடிக்கை {caseNo} {due} காலக்கெடு",
   "ntf.action_due_soon.body": "{site}-இல் {title} {due}-க்கு முடிக்க வேண்டும்.",
   "ntf.action_due_today.title": "நடவடிக்கை {caseNo} இன்று முடிய வேண்டும்",

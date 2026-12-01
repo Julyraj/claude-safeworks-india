@@ -48,6 +48,14 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 - **Language packs for these screens are separate files** (`env.<lang>.json`) merged into the shared pack, so site reviewers get one file per language to check.
 - **STP/ETP entry is online-only for now.** Putting it on the offline command queue is the next usability step for operators.
 
+## Decisions for consent renewals (2 Dec 2026)
+
+- **"Granted" is not a status someone picks.** It is a link to a later, confirmed revision of the approval. That reuses the second-person confirmation already required before any result is judged, so a grant cannot exist without the authority's document.
+- **No renewal deadline is built in.** `submit_by` is the site's own target. Statutory lead times vary by state and approval and are not encoded.
+- **Nothing is assumed about validity after expiry.** A result sampled after the expiry date and before a confirmed revision covers it is "not judged". Whether an expired consent with a pending renewal counts as valid is for the legal reviewer.
+- **The responsible person can read their renewal and mark its steps done** without being an officer; recording submission, acknowledgement and decision stays with officers.
+- **Submission history is keyed by approval series and condition number,** so a yearly return recorded under revision 2 is visible when an auditor opens revision 1.
+
 ## Decisions for fire equipment and impairments (2 Dec 2026)
 
 - **Fire equipment is equipment.** The nine new classes live in `assets`, so the approved-interval and certificate-history workflow already built for examinations applies without a second register.

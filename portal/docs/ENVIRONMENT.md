@@ -56,6 +56,31 @@ approved procedures.
 10. **Auditor.** *Standards and evidence* → site → the line "N of M applicable controls have current reviewed evidence" →
     a control → its evidence list → the record. Each record opens under its own access rules. **Export evidence index**.
 
+## Renewing an approval (scenario G)
+
+A renewal is its own record, `SITE-REN-YEAR-00001`, opened from the approval's page. Its four steps are separate,
+and each later step needs its proof.
+
+| Step | Who | Where | What they record | What it means |
+|---|---|---|---|---|
+| Prepare | Officer starts it; the named responsible person does the steps | Consents and licences → the approval → **Start renewal**, then the renewal page | Who is responsible, the date the site wants it submitted, preparation steps with due dates; each step is marked done | "Being prepared". The submission cannot be recorded while a step is open |
+| Submit | Officer | Renewal → **Record the submission** | Date sent, application or receipt number, a copy of what was sent or the receipt | "Submitted, waiting for the authority" |
+| Acknowledge | Officer | Renewal → **Record the acknowledgement** | Date, acknowledgement number, the authority's acknowledgement | "Acknowledged, waiting for the decision" |
+| Grant | Officer records the granted approval as a **new revision** from the authority's document; a different site head **confirms** it; the officer then presses **This is the grant** on the renewal | The approval's page, then the renewal | The new revision's dates and conditions with the authority's document | "Granted", linked to the new revision |
+
+Until the granted approval exists **and** is confirmed, the renewal stays pending: the server refuses the grant. A
+refusal by the authority is recorded with its letter; a withdrawal with its reason. The earlier revision, its
+conditions, its document and the whole renewal file stay on the approval's page for ever.
+
+The register shows the days left before each approval expires and the state of any renewal. The submit-by date is the
+site's own target. SafeWorks holds no statutory renewal deadline and assumes nothing about whether an expired approval
+remains valid while a renewal is pending: a result sampled after the expiry date is "not judged against a limit"
+until a confirmed revision covers that date. That question belongs to the site's legal reviewer.
+
+**Sent under a condition.** On the approval's page, *Sent to the authority under each condition* records each return,
+report or certificate (period, date, reference, the document). The history is kept by approval and condition number,
+so it stays visible across revisions.
+
 ## Rules the server enforces
 
 - Site scope on every route: a record of another site answers 404. A worker sees a plant only when assigned to operate it.
@@ -74,7 +99,8 @@ approved procedures.
 - STP/ETP entry needs a connection. The offline command queue covers observations, actions and inspections only.
 - Site-wide water balance (borewells, purchased water, meters with rollover and replacement), drain and outfall maps,
   air, noise, soil and groundwater programmes, waste manifests: Stage D.
-- Consent renewals (preparation → submission → acknowledgement → grant) and statutory submissions: Stage D.
+- Reminders before an approval expires or a renewal step falls due; the register shows the dates but sends nothing yet.
+- Statutory incident submissions to authorities remain in Investigations → Statutory notices.
 - Management review, internal audits, nonconformities, objectives, management of change, standards transition gap
   review: Stage D. The register, adoption, controls, evidence links and reviews they need are in place.
 - Operator and environmental-officer first screens on the field Home page. Today the entry point is More → STP / ETP.

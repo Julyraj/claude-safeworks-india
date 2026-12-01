@@ -19,6 +19,10 @@ import fireEn from "./fire.en.json";
 import fireHi from "./fire.hi.json";
 import fireTa from "./fire.ta.json";
 import fireKn from "./fire.kn.json";
+import rnwEn from "./renewals.en.json";
+import rnwHi from "./renewals.hi.json";
+import rnwTa from "./renewals.ta.json";
+import rnwKn from "./renewals.kn.json";
 
 export type Pack = Record<string, string>;
 export type Packs = Record<Lang, Pack>;
@@ -32,8 +36,8 @@ export const LANG_KEY = "sw.lang";
 // env.<lang>.json: STP/ETP, consents and the standards register (kept apart so each pack stays reviewable)
 // fire.<lang>.json: fire equipment and impairments
 const SHARED: Packs = {
-  en: { ...sharedEn, ...envEn, ...fireEn }, hi: { ...sharedHi, ...envHi, ...fireHi },
-  ta: { ...sharedTa, ...envTa, ...fireTa }, kn: { ...sharedKn, ...envKn, ...fireKn },
+  en: { ...sharedEn, ...envEn, ...fireEn, ...rnwEn }, hi: { ...sharedHi, ...envHi, ...fireHi, ...rnwHi },
+  ta: { ...sharedTa, ...envTa, ...fireTa, ...rnwTa }, kn: { ...sharedKn, ...envKn, ...fireKn, ...rnwKn },
 };
 
 const missing = new Set<string>();

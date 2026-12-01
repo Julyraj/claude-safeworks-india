@@ -18,7 +18,7 @@ Checked from a Windows 11 PC with Docker Desktop, against `Julyraj/claude-safewo
 | Inspections and equipment examinations (C) | Backend tests pass today (template revision kept, certificate history kept). | As above. | Site approves intervals and examiners. |
 | Permits to work, isolations, toolbox, shift reports (F) | Backend tests pass today (stale revision refused, shared isolation, expiry, concurrent activation). | At the baseline there was no fire-impairment register, so "impairment blocks hot work" was not demonstrable. | **Built in this session**: see "Fire equipment and impairments" below. Scenario F is now demonstrable end to end. |
 | STP / ETP, water, exceptions (D) | Only free-form Site forms ("Environmental monitoring", "Waste register"). No plants, limits, exceptions or monthly report. | Whole chain missing. | **Built in this session**: see "Environmental pilot" below. |
-| Regulatory consents and conditions (G in part) | None. | Register, conditions, confirmation, revisions missing; renewals missing. | **Register built in this session**; renewal workflow is Stage D. |
+| Regulatory consents and conditions (G) | None at the baseline. | Register, conditions, confirmation, revisions and renewals were all missing. | **Built in this session**: the register, then renewals and condition submissions (see "Consent renewals" below). Scenario G is demonstrable. |
 | Standards and clause-to-evidence register (I, J in part) | None. | Missing. | **Foundation built in this session** (register, verification, adoption, controls, evidence links, reviews, export). Audits, nonconformities, management review, transition gap review are Stage D. |
 | Chemicals, fire assets and impairments, trees, waste manifests, ESG, occupational health (E, H) | Site forms only. | Not built. | Stage D, in the order listed under "Resume here". |
 
@@ -65,18 +65,34 @@ Guide: [FIRE.md](FIRE.md). Try it on the local preview:
 | 6 | `SO-TN1` | The case → Restoration test | Result and the test record | Still blocked; `SO-TN1` cannot return it to service |
 | 7 | `SH-TN1` | The case → **Return to service** | Say what was checked | "Returned to service". The permit can now be authorised, accepted and started |
 
+## Consent renewals delivered on 2 December 2026
+
+Guide: [ENVIRONMENT.md](ENVIRONMENT.md) → "Renewing an approval". Try it on the local preview with the KA2 demo users (`SH-KA2` sets up an authenticator app at first sign-in):
+
+| Step | Sign in as | Open | Do | What the next person sees |
+|---|---|---|---|---|
+| 1 | `SO-KA2` (officer) | Console → STP / ETP and environment → Consents and licences → Record an approval | Record an example approval with an expiry date a few weeks away; `SH-KA2` opens it and presses **Confirm transcription** | The register shows "Expires in N days" |
+| 2 | `SO-KA2` | The approval → **Start renewal** | Responsible person `OWN-KA2-1`, a submit-by date, one preparation step | Case `KA2-REN-2026-…`, "Being prepared"; `OWN-KA2-1` is notified |
+| 3 | `OWN-KA2-1` | The notification, or More → STP / ETP → Consents → the renewal | **Mark done** on the step | The officer can now record the submission |
+| 4 | `SO-KA2` | The renewal → **Record the submission** | Date, application number, a copy or receipt | "Submitted, waiting for the authority". "This is the grant" has nothing to choose |
+| 5 | `SO-KA2` | The approval → **Record a new revision** | The granted approval's dates and conditions, with the authority's document | Revision 2 "awaiting confirmation". On the renewal, "This is the grant" is greyed out and the server refuses it: still pending |
+| 6 | `SH-KA2` (site head) | Revision 2 → **Confirm transcription** | Compare with the document and confirm | The officer can now press **This is the grant** |
+| 7 | `SO-KA2` | The renewal → **This is the grant** | | "Granted", linked to revision 2 |
+| 8 | `AUD01` (auditor) | Consents and licences → revision 1 | Read | Revision 1 with both conditions and its document, both revisions, and the renewal file with submission, acknowledgement and grant |
+
 ## Verification on 2 December 2026
 
 | Check | Result | Evidence |
 |---|---|---|
 | Local launch from a Windows checkout | Passed after the fix | `docker compose up -d --build --wait`; `/api/v1/health` returned `{"ok":true}`; `/library/` and `/admin/` returned 200. Before `d291077` the app container exited on CRLF line endings |
-| Backend tests, photos on disk | Passed | 86 passed (`docker compose -f portal/compose.test.yaml run --rm tests`). 83 inherited + 3 new |
-| Backend tests, photos in PostgreSQL | Passed | 86 passed with `-e STORAGE_DRIVER=db` |
+| Backend tests, photos on disk | Passed | 87 passed (`docker compose -f portal/compose.test.yaml run --rm tests`). 83 inherited + 4 new |
+| Backend tests, photos in PostgreSQL | Passed | 87 passed with `-e STORAGE_DRIVER=db` |
 | pyflakes | Passed | No findings in `safeworks`, `tests`, `scripts` |
 | Frontend type check and production build | Passed | `npm run typecheck`, `npm run build` in `portal` |
+| Scenario G (consent renewal) in a real browser | Passed | `portal/e2e/renewals.cjs`, Chrome: 25 checks. Days to expiry shown, renewal started with a named person and a step, submission refused while the step is open, step done on a phone by the responsible person, submission and acknowledgement with their documents, grant button disabled and server refusal while the granted approval is unconfirmed, recorder cannot confirm, grant after a site head confirms, auditor retrieves revision 1 with its conditions, unchanged document hash and the renewal file, submission under a condition visible from the earlier revision, site scope, Kannada page |
 | Scenario F (fire impairment) in a real browser | Passed | `portal/e2e/fire.cjs`, Chrome: 25 checks. Report on a phone, warning on the permits page, notification to the job's supervisor, authorisation refused with the case number, interim measures authorised by a second person, restoration test, return by someone other than the tester, permit then authorised and started, stale tab cannot restart a suspended job, re-authorisation refused under a second impairment, site scope, auditor read-only, Kannada page |
 | Scenario D in a real browser | Passed | `portal/e2e/environment.cjs`, Chrome, phone 390×844 and console 1250×860: 38 checks on a rerun (39 on a fresh database). Operator entry, validation against the consent condition, owner investigation, shared action, resample, independent closure, missing then late volume, frozen monthly report, auditor trace from control to record, site scope, Tamil page |
-| Migration on older data | Passed | The preview database created by the pilot branch (migrations 001–009 with demo data) was upgraded in place to 010 and then 011; seeding added the standards and demo plants without touching existing rows |
+| Migration on older data | Passed | The preview database created by the pilot branch (migrations 001–009 with demo data) was upgraded in place to 010, 011 and 012; seeding added the standards and demo plants without touching existing rows |
 | Backup and restore | Passed at database level only | `pg_dump` of the preview database restored into a second database: 11 results, 5 exceptions, 675 audit rows and the first laboratory report's SHA-256 (`ceba9501…4162`) were identical. Retrieval through a second running Portal was not repeated in this session |
 | Concurrency and stale tabs for the new records | Passed in tests | Stale exception revision → 409; repeated save with the same client ID returns the first record; stale plan, consent and report revisions → 409 |
 | Translations | Passed mechanically | `env.hi/ta/kn.json`: 318 keys each, no missing key or placeholder; the Tamil exception page rendered with no untranslated key. Wording is a draft for site review. System-written exception summaries are stored in English |
@@ -89,18 +105,18 @@ Guide: [FIRE.md](FIRE.md). Try it on the local preview:
 
 ## Resume here
 
-Branch `feature/ehs-environment-ims`, pushed to `Julyraj/claude-safeworks-india`. Commits: `d291077` (line endings), `a7103bb` (server), `5144958` (screens, browser test, docs), `d042a82` (fire equipment and impairments). Stage B is complete for one ETP/STP chain, and Stage D item "fire equipment and impairments" is complete. Scenarios A–D and F are demonstrable; E, G, H, I and J are not.
+Branch `feature/ehs-environment-ims`, pushed to `Julyraj/claude-safeworks-india`. Commits: `d291077` (line endings), `a7103bb` (server), `5144958` (screens, browser test, docs), `d042a82` (fire equipment and impairments). Stage B is complete for one ETP/STP chain, and Stage D item "fire equipment and impairments" is complete. "Consent renewals" is complete too. Scenarios A–D, F and G are demonstrable; E, H, I and J are not.
 
 Next, in dependency order (each with migration, server rules, screens in four languages, tests, a browser journey and coverage rows):
 
 1. ~~Fire assets and impairments~~ done on 2 December (`FIRE.md`). Left from that area: emergency plans and drills as records of their own, and a reminder when an impairment passes its expected restoration time.
-2. **Consent renewals**: preparation → submission → acknowledgement → grant with authority evidence; condition owners and submission history (scenario G). Builds on `regulatory_instruments`.
+2. ~~Consent renewals~~ done on 2 December (`ENVIRONMENT.md`). Left from that area: reminders before expiry and before a step's due date; the wider legal register (other obligations, aspects and impacts) beyond approvals.
 3. **Audit programme, findings and nonconformities** on the action register, then **management review** and the **standards transition gap review** (scenarios I and J). Builds on `ims_controls` and `evidence_links`.
 4. **Chemical inventory, SDS and spill linkage**, then **management of change** (scenario E).
 5. **Waste manifests**, **site water balance with meters**, **trees**, then the **ESG workspace** with period approval and restatements (scenario H).
 6. STP/ETP entry on the offline queue; operator and environmental-officer cards on the field Home screen.
 
-Owner inputs still open: whether running hot work is suspended automatically when an impairment opens (today the supervisor and officer are notified and decide); the privacy-request deadline (30 or 90 days); a named legal reviewer (Karnataka factory accident clock); a named standards reviewer; whether to add an environmental-officer role; the pilot site's real consent, monitoring procedure and people; translation reviewers; production address and hosting; whether to merge the pilot branches into `main`.
+Owner inputs still open: what applies between an approval's expiry and the grant of its renewal (today a result sampled after expiry is "not judged" until a confirmed revision covers the date); whether running hot work is suspended automatically when an impairment opens (today the supervisor and officer are notified and decide); the privacy-request deadline (30 or 90 days); a named legal reviewer (Karnataka factory accident clock); a named standards reviewer; whether to add an environmental-officer role; the pilot site's real consent, monitoring procedure and people; translation reviewers; production address and hosting; whether to merge the pilot branches into `main`.
 
 
 ## Baseline on 1 December 2026

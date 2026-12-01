@@ -110,6 +110,8 @@
   "ntf.env_exception.body": "{plant}: {summary}",
   "ntf.fire_impairment.title": "ಅಗ್ನಿ ವ್ಯವಸ್ಥೆ ಸೇವೆಯಲ್ಲಿಲ್ಲ: {caseNo}",
   "ntf.fire_impairment.body": "{system}. ಪರಿಣಾಮಕ್ಕೊಳಗಾದ ಕೆಲಸಗಳು: {jobs}. ಅನುಮೋದಿತ ತಾತ್ಕಾಲಿಕ ಕ್ರಮಗಳನ್ನು ಪಾಲಿಸಿ.",
+  "ntf.renewal_assigned.title": "ನವೀಕರಣ {caseNo} ಸಿದ್ಧತೆ ನಿಮ್ಮ ಜವಾಬ್ದಾರಿ",
+  "ntf.renewal_assigned.body": "{reference}. {submitBy} ಒಳಗೆ ಸಲ್ಲಿಸಿ.",
   "ntf.action_due_soon.title": "ಕ್ರಮ {caseNo} ಗಡುವು {due}",
   "ntf.action_due_soon.body": "{site} ನಲ್ಲಿ {title} ಗಡುವು {due}.",
   "ntf.action_due_today.title": "ಕ್ರಮ {caseNo} ಇಂದು ಮುಗಿಯಬೇಕು",

@@ -42,6 +42,7 @@ const Examinations = lazy(() => import("../shared/Examinations"));
 const Environment = lazy(() => import("../shared/Environment"));
 const Fire = lazy(() => import("../shared/Fire"));
 const Consents = lazy(() => import("../shared/Consents"));
+const Renewals = lazy(() => import("../shared/Renewals"));
 const Standards = lazy(() => import("../shared/Standards"));
 const EnvResult = lazy(() => import("../shared/EnvRecords").then((m) => ({ default: m.EnvResult })));
 const EnvException = lazy(() => import("../shared/EnvRecords").then((m) => ({ default: m.EnvException })));
@@ -195,6 +196,7 @@ function Shell() {
           <Route path="/environment/exceptions/:id" element={<RouteShell><EnvException api={fieldApi}/></RouteShell>} />
           <Route path="/environment/reports/:id" element={<RouteShell><EnvReport api={fieldApi}/></RouteShell>} />
           <Route path="/environment/consents/:id?" element={<RouteShell><Consents api={fieldApi}/></RouteShell>} />
+          <Route path="/environment/renewals/:id" element={<RouteShell><Renewals api={fieldApi}/></RouteShell>} />
           <Route path="/standards" element={<RouteShell><Standards api={fieldApi}/></RouteShell>} />
           <Route path="/standards/controls/:id" element={<RouteShell><Standards api={fieldApi}/></RouteShell>} />
           <Route path="/investigations/:id?" element={<RouteShell><Investigations api={fieldApi}/></RouteShell>} />

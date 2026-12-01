@@ -110,6 +110,8 @@
   "ntf.env_exception.body": "{plant}: {summary}",
   "ntf.fire_impairment.title": "अग्नि प्रणाली बंद है: {caseNo}",
   "ntf.fire_impairment.body": "{system}। प्रभावित काम: {jobs}। मंज़ूर किए गए अंतरिम उपायों का पालन करें।",
+  "ntf.renewal_assigned.title": "नवीनीकरण {caseNo} की तैयारी आपको करनी है",
+  "ntf.renewal_assigned.body": "{reference}। {submitBy} तक जमा करें।",
   "ntf.action_due_soon.title": "कार्रवाई {caseNo} {due} को नियत",
   "ntf.action_due_soon.body": "{site} पर {title} {due} को नियत है।",
   "ntf.action_due_today.title": "कार्रवाई {caseNo} आज नियत है",

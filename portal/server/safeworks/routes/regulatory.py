@@ -97,7 +97,9 @@ async def instruments(siteId: str | None = None, export: bool = False, user: Aut
     rows = await db.q(
         f"""select {COLS},(select count(*) from instrument_conditions c where c.instrument_id=i.id)::int as conditions,
                    not exists(select 1 from regulatory_instruments n where n.series_id=i.series_id and n.revision>i.revision
-                              and n.confirmed_at is not null) as latest
+                              and n.confirmed_at is not null) as latest,
+                   (i.expires_on-current_date) as days_to_expiry,
+                   (select w.status from instrument_renewals w where w.series_id=i.series_id and w.status in ('preparing','submitted','acknowledged')) as renewal
               from regulatory_instruments i join sites s on s.id=i.site_id
              where i.org_id=$1 and i.site_id=any($2::uuid[]) order by s.code,i.reference_no,i.revision desc""",
         [user.org_id, [siteId] if siteId else sites],
@@ -105,7 +107,7 @@ async def instruments(siteId: str | None = None, export: bool = False, user: Aut
     if export:
         async with db.tx() as c:
             await audit(c, org_id=user.org_id, actor=user, action="export", record_type="regulatory_instrument", changes={"rows": len(rows)})
-        cols = ["site_code", "kind", "authority", "reference_no", "revision", "effective_from", "expires_on", "confirmed_at", "conditions"]
+        cols = ["site_code", "kind", "authority", "reference_no", "revision", "effective_from", "expires_on", "days_to_expiry", "confirmed_at", "conditions", "renewal"]
         return csv_response([cols] + [[r[k] for k in cols] for r in rows], "regulatory-register.csv")
     return JSON(rows, headers=PRIVATE)
 
@@ -123,6 +125,15 @@ async def instrument(iid: str, user: AuthUser = Depends(require_user())):
             where series_id=$1 order by revision desc""",
         [row["series_id"]],
     )
+    row["renewals"] = await db.q(
+        """select id,case_no,status,submit_by,submitted_on,decided_on,from_instrument_id,granted_instrument_id from instrument_renewals
+            where series_id=$1 order by started_at desc""",
+        [row["series_id"]],
+    )
+    latest = row["revisions"][0]["revision"] == row["revision"] if row["revisions"] else True
+    row["canRenew"] = (user.is_officer_plus(row["site_id"]) and bool(row["confirmed_at"]) and latest
+                       and not any(w["status"] in ("preparing", "submitted", "acknowledged") for w in row["renewals"]))
+    row["daysToExpiry"] = (row["expires_on"] - db.to_date(db.local_date())).days if row["expires_on"] else None
     row["canConfirm"] = user.is_site_head(row["site_id"]) and row["confirmed_at"] is None and user.id != row["recorded_by"]
     row["canRevise"] = user.is_officer_plus(row["site_id"])
     return JSON(row, headers=PRIVATE)
