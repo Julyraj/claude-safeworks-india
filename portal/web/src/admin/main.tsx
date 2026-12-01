@@ -27,6 +27,11 @@ const ShiftReports = lazy(() => import("../shared/ShiftReports"));
 const Examinations = lazy(() => import("../shared/Examinations"));
 const Environment = lazy(() => import("../shared/Environment"));
 const Fire = lazy(() => import("../shared/Fire"));
+const Audits = lazy(() => import("../shared/Audits"));
+const AuditReport = lazy(() => import("../shared/Audits").then((m) => ({ default: m.AuditReport })));
+const AuditFinding = lazy(() => import("../shared/Audits").then((m) => ({ default: m.AuditFinding })));
+const Reviews = lazy(() => import("../shared/Reviews"));
+const GapReview = lazy(() => import("../shared/Reviews").then((m) => ({ default: m.GapReview })));
 const Consents = lazy(() => import("../shared/Consents"));
 const Renewals = lazy(() => import("../shared/Renewals"));
 const Standards = lazy(() => import("../shared/Standards"));
@@ -83,6 +88,12 @@ function Gate() {
             <Route path="environment/reports/:id" element={<EnvReport api={adminApi}/>} />
             <Route path="environment/consents/:id?" element={<Consents api={adminApi}/>} />
             <Route path="environment/renewals/:id" element={<Renewals api={adminApi}/>} />
+            <Route path="audits" element={<Audits api={adminApi}/>} />
+            <Route path="audits/findings/:id" element={<AuditFinding api={adminApi}/>} />
+            <Route path="audits/:id" element={<Audits api={adminApi}/>} />
+            <Route path="audits/:id/report/:revision" element={<AuditReport api={adminApi}/>} />
+            <Route path="management-reviews/:id?" element={<Reviews api={adminApi}/>} />
+            <Route path="standards/gap-reviews/:id" element={<GapReview api={adminApi}/>} />
             <Route path="standards" element={<Standards api={adminApi} admin/>} />
             <Route path="standards/controls/:id" element={<Standards api={adminApi} admin/>} />
             <Route path="investigations/:id?" element={<Investigations api={adminApi} admin/>} />

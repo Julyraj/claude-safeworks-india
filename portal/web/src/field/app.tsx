@@ -41,6 +41,11 @@ const ShiftReports = lazy(() => import("../shared/ShiftReports"));
 const Examinations = lazy(() => import("../shared/Examinations"));
 const Environment = lazy(() => import("../shared/Environment"));
 const Fire = lazy(() => import("../shared/Fire"));
+const Audits = lazy(() => import("../shared/Audits"));
+const AuditReport = lazy(() => import("../shared/Audits").then((m) => ({ default: m.AuditReport })));
+const AuditFinding = lazy(() => import("../shared/Audits").then((m) => ({ default: m.AuditFinding })));
+const Reviews = lazy(() => import("../shared/Reviews"));
+const GapReview = lazy(() => import("../shared/Reviews").then((m) => ({ default: m.GapReview })));
 const Consents = lazy(() => import("../shared/Consents"));
 const Renewals = lazy(() => import("../shared/Renewals"));
 const Standards = lazy(() => import("../shared/Standards"));
@@ -197,6 +202,12 @@ function Shell() {
           <Route path="/environment/reports/:id" element={<RouteShell><EnvReport api={fieldApi}/></RouteShell>} />
           <Route path="/environment/consents/:id?" element={<RouteShell><Consents api={fieldApi}/></RouteShell>} />
           <Route path="/environment/renewals/:id" element={<RouteShell><Renewals api={fieldApi}/></RouteShell>} />
+          <Route path="/audits" element={<RouteShell><Audits api={fieldApi}/></RouteShell>} />
+          <Route path="/audits/findings/:id" element={<RouteShell><AuditFinding api={fieldApi}/></RouteShell>} />
+          <Route path="/audits/:id" element={<RouteShell><Audits api={fieldApi}/></RouteShell>} />
+          <Route path="/audits/:id/report/:revision" element={<RouteShell><AuditReport api={fieldApi}/></RouteShell>} />
+          <Route path="/management-reviews/:id?" element={<RouteShell><Reviews api={fieldApi}/></RouteShell>} />
+          <Route path="/standards/gap-reviews/:id" element={<RouteShell><GapReview api={fieldApi}/></RouteShell>} />
           <Route path="/standards" element={<RouteShell><Standards api={fieldApi}/></RouteShell>} />
           <Route path="/standards/controls/:id" element={<RouteShell><Standards api={fieldApi}/></RouteShell>} />
           <Route path="/investigations/:id?" element={<RouteShell><Investigations api={fieldApi}/></RouteShell>} />

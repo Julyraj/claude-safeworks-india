@@ -27,7 +27,8 @@ type ControlDetail = ControlRow & {
 };
 const label = (s: Standard, e: Edition) => s.code + ":" + e.edition + (e.amendment ? " + " + e.amendment : "");
 const today = () => new Date().toISOString().slice(0, 10);
-const BY_CASE = ["observation", "action", "incident", "inspection_run", "permit", "site_form", "env_exception"];
+const BY_CASE = ["observation", "action", "incident", "inspection_run", "permit", "site_form", "env_exception", "audit", "management_review"];
+type GapRow = { id: string; case_no: string; status: string; due_on: string; from_reference: string; to_reference: string; lines: number; pending: number };
 
 /** Where a linked record opens. Opening it runs that record's own permission check. */
 function recordPath(type: string, id: string, admin: boolean): string | null {
@@ -41,6 +42,8 @@ function recordPath(type: string, id: string, admin: boolean): string | null {
     env_result: "/environment/results/" + id,
     env_exception: "/environment/exceptions/" + id,
     plant_report: "/environment/reports/" + id,
+    audit: "/audits/" + id,
+    management_review: "/management-reviews/" + id,
   };
   return paths[type] ?? null;
 }
@@ -61,6 +64,7 @@ function Register({ api }: { api: Api }) {
   }, [site, sites]);
   const sys = useLoad(() => (site ? api.get<System>("/ims/sites/" + site) : Promise.resolve(null)), [api, site]);
   const people = useLoad(() => (site && sys.data?.canWrite ? api.get<{ people: Person[] }>("/environment/setup/" + site) : Promise.resolve(null)), [api, site, sys.data?.canWrite]);
+  const gaps = useLoad(() => (site ? api.get<GapRow[]>("/ims/sites/" + site + "/gap-reviews") : Promise.resolve(null)), [api, site, sys.data]);
   const [verify, setVerify] = useState("");
   const s = sys.data;
   const openEditions = s ? s.adoptions.filter((a) => a.state !== "retired") : [];
@@ -83,6 +87,25 @@ function Register({ api }: { api: Api }) {
             <button className="btn" onClick={() => api.download("/ims/sites/" + site, { export: true }).then((b) => saveBlob(b, "evidence-index.csv")).catch((e) => sys.setError(e.message))}>
               {t("ims.exportIndex")}
             </button>
+            <button className="btn" data-testid="evidence-pack" onClick={() => api.download("/ims/sites/" + site + "/evidence-pack").then((b) => saveBlob(b, "evidence-pack.html")).catch((e) => sys.setError(e.message))}>
+              {t("ims.evidencePack")}
+            </button>
+            <p><Link to="/audits">{t("nav.audits")}</Link> · <Link to="/management-reviews">{t("nav.reviews")}</Link></p>
+            {gaps.data && gaps.data.length > 0 && (
+              <>
+                <h3>{t("gap.title")}</h3>
+                <ul className="reg-list">
+                  {gaps.data.map((g) => (
+                    <li key={g.id}>
+                      <Link to={"/standards/gap-reviews/" + g.id}>{g.case_no}</Link>
+                      <b>{t("gap.status." + g.status)}</b>
+                      <span>{t("gap.fromTo", { from: g.from_reference, to: g.to_reference })} · {t("rnw.due")} {g.due_on}</span>
+                      <span>{t("gap.pending", { pending: g.pending, lines: g.lines })}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
             <h3>{t("ims.adopted")}</h3>
             {!s.adoptions.length && <p>{t("ims.noAdoptions")}</p>}
             <ul className="reg-list">
@@ -112,7 +135,7 @@ function Register({ api }: { api: Api }) {
                 label={t("ims.recordDecision")}
                 testId="adopt-form"
                 onSave={async (f) => {
-                  await api.post("/ims/sites/" + site + "/adoptions", { editionId: str(f, "edition"), state: str(f, "state"), basis: str(f, "basis"), reason: str(f, "reason"), adoptedOn: str(f, "on") });
+                  await api.post("/ims/sites/" + site + "/adoptions", { editionId: str(f, "edition"), state: str(f, "state"), basis: str(f, "basis"), reason: str(f, "reason"), adoptedOn: str(f, "on"), gapDueOn: str(f, "gapDue") || null });
                   sys.reload();
                 }}
               >
@@ -138,6 +161,7 @@ function Register({ api }: { api: Api }) {
                     </select>
                   </label>
                   <label>{t("ims.decidedOn")}<input name="on" type="date" required max={today()} defaultValue={today()} /></label>
+                  <label>{t("gap.dueLabel")}<input name="gapDue" type="date" min={today()} /></label>
                   <label>{t("ims.why")}<textarea name="reason" required /></label>
                 </div>
               </SaveForm>

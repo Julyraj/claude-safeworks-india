@@ -32,6 +32,8 @@ export default function More({ onLogout }: { onLogout: () => void }) {
         <Link to="/fire"><IconClipboard /> {t("nav.fire")}</Link>
         <Link to="/environment"><IconClipboard /> {t("nav.environment")}</Link>
         {isOfficer(me)||me?.roles.some(r=>r.role==="auditor")?<Link to="/standards"><IconClipboard /> {t("nav.standards")}</Link>:null}
+        <Link to="/audits"><IconClipboard /> {t("nav.audits")}</Link>
+        {isOfficer(me)||me?.roles.some(r=>r.role==="auditor")?<Link to="/management-reviews"><IconClipboard /> {t("nav.reviews")}</Link>:null}
         <Link to="/site-forms"><IconClipboard /> {t("nav.forms")}</Link>
         {isOfficer(me)||me?.roles.some(r=>r.role==="auditor")?<Link to="/shift-reports"><IconChart /> {t("nav.shifts")}</Link>:null}
         <Link to="/permits"><IconClipboard /> {t("nav.permits")}</Link>
