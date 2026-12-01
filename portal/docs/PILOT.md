@@ -89,7 +89,7 @@ Guide: [FIRE.md](FIRE.md). Try it on the local preview:
 
 ## Resume here
 
-Branch `feature/ehs-environment-ims`, pushed to `Julyraj/claude-safeworks-india`. Commits: `d291077` (line endings), `a7103bb` (server), `5144958` (screens, browser test, docs). Stage B is complete for one ETP/STP chain, and Stage D item "fire equipment and impairments" is complete. Scenarios A–D and F are demonstrable; E, G, H, I and J are not.
+Branch `feature/ehs-environment-ims`, pushed to `Julyraj/claude-safeworks-india`. Commits: `d291077` (line endings), `a7103bb` (server), `5144958` (screens, browser test, docs), `d042a82` (fire equipment and impairments). Stage B is complete for one ETP/STP chain, and Stage D item "fire equipment and impairments" is complete. Scenarios A–D and F are demonstrable; E, G, H, I and J are not.
 
 Next, in dependency order (each with migration, server rules, screens in four languages, tests, a browser journey and coverage rows):
 
