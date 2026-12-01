@@ -1,3 +1,5 @@
+import {FieldEmergency} from "../../shared/Emergency";
+import {api as emergencyApi} from "../api";
 /* The one-screen quick report (brief §15.2): location chip → 2×2 type grid → suggested categories → camera strip →
    describe (with mic) → fixed on the spot → danger now → anonymous → Submit. Saves to the phone first and shows the
    pending number; the case number appears when sync returns it. Drafts autosave and survive a crash. */
@@ -282,6 +284,7 @@ export default function QuickReport() {
       {/* 7. danger now */}
 {d.type !== "good_practice" ? (
             <div className={d.imminentDanger ? "danger-toggle" : undefined} style={{ marginTop: 4 }}>
+        {d.imminentDanger&&d.siteId&&<FieldEmergency api={emergencyApi} site={d.siteId}/>}
         <Toggle danger label={<span className="row" style={{ gap: 6 }}><IconStop size={18} /> {t("report.dangerNow")}</span>} hint={t("report.dangerHint")} checked={d.imminentDanger} onChange={(v) => set((p) => ({ ...p, imminentDanger: v }))} />
       </div>
       ) : null}

@@ -60,6 +60,11 @@ export function Shell() {
       { to: "/attention", key: "attention", icon: <IconFlag />, show: true, badge: attention.urgent || undefined, badgeTone: "red" },
     ] },
     { key: "registers", items: [
+      { to: "/permits", key: "permits", icon: <IconClipboard />, show: officer || perms.isAuditor },
+      { to: "/toolbox", key: "toolbox", icon: <IconClipboard />, show: officer || perms.isAuditor },
+      { to: "/emergency", key: "emergency", icon: <IconClipboard />, show: officer },
+      { to: "/site-forms", key: "forms", icon: <IconClipboard />, show: officer || perms.isAuditor },
+      { to: "/shift-reports", key: "shifts", icon: <IconClipboard />, show: officer || perms.isAuditor },
       { to: "/examinations", key: "examinations", icon: <IconClipboard />, show: officer || perms.isAuditor },
       { to: "/investigations", key: "investigations", icon: <IconList />, show: officer || perms.isAuditor },
       { to: "/observations", key: "observations", icon: <IconList />, show: true },

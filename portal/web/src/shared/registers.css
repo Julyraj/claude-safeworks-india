@@ -84,3 +84,33 @@
     display: none;
   }
 }
+
+.sw-register .ptw-check {
+  flex-direction: row;
+  align-items: center;
+  min-height: 44px;
+}
+.sw-register fieldset {
+  margin: 1rem 0;
+  border: 1px solid var(--border);
+  padding: 0.7rem;
+}
+.sw-register pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sw-register {
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+}
+.print-summary {
+  display: none;
+}
+@media print {
+  .print-summary {
+    display: block;
+  }
+  .sw-register {
+    padding-bottom: 0;
+  }
+}

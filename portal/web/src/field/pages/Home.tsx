@@ -81,6 +81,8 @@ export default function Home() {
 
   return (
     <div className="page">
+      {officer&&<Button variant="default" onClick={()=>nav("/shift-reports")}>{t("nav.shifts")}</Button>}
+      <Button variant="default" onClick={()=>nav("/permits")}>{t("nav.permits")}</Button>
       <SyncBanner />
       <div className="home-hero">
         <div>

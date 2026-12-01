@@ -23,6 +23,7 @@ type Detail = Asset & {
     revision: number;
     interval_days: number;
     procedure_ref: string;
+    library_snapshot?:{sha256:string};
   } | null;
   history: {
     id: string;
@@ -36,6 +37,7 @@ type Detail = Asset & {
     sha256: string;
     policy_revision: number;
     procedure_ref: string;
+    library_snapshot?:{sha256:string};
   }[];
 };
 
@@ -78,7 +80,7 @@ export default function Examinations({ api }: { api: Api }) {
         await api.post("/equipment/" + id + "/policy", {
           previousRevision: record.policy?.revision || 0,
           intervalDays: Number(f.get("days")),
-          procedureRef: f.get("procedure"),
+          procedureRef: f.get("procedure"),libraryProcedureId:f.get("library")||"",
         });
       else {
         const file = f.get("file") as File;
@@ -178,6 +180,7 @@ export default function Examinations({ api }: { api: Api }) {
                       <label>
                         {t("eq.approvedRef")}
                         <input name="procedure" required />
+                      </label><label>{t("ptw.library")}<input name="library"/>
                       </label>
                       <label>
                         {t("eq.interval")}
@@ -257,7 +260,7 @@ export default function Examinations({ api }: { api: Api }) {
                       {h.examined_on} · {h.examiner} · {h.finding}
                     </p>
                     <p>
-                      {h.procedure_ref} · {t("reg.revision")}{" "}
+                      {h.procedure_ref} {h.library_snapshot?.sha256} · {t("reg.revision")}{" "}
                       {h.policy_revision} · {t("eq.next")} {h.next_due}
                     </p>
                     <code>{h.sha256}</code>

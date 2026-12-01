@@ -9,6 +9,7 @@ from ..auth import require_user
 from ..audit import audit
 from ..errors import bad_request, conflict, forbidden, not_found
 from ..http import JSON, uuid_param
+from ..pilot_files import EvidenceFile, download_file
 from ..rbac import AuthUser, require_officer
 from ..schemas import In, Str2000, UuidStr
 from .incidents import PRIVATE, load_case
@@ -26,6 +27,7 @@ class Draft(In):
 class Move(In):
     revision: int = Field(ge=1)
     evidence: Str2000 = ""
+    document: EvidenceFile | None = None
 
 
 def rule_matches(trigger, event):
@@ -162,6 +164,16 @@ async def transition(
         else:
             if not body.evidence.strip():
                 raise bad_request("Record the authority's submission receipt or acknowledgement reference.")
+            if body.document is None:
+                raise bad_request("Attach the authority receipt or acknowledgement.")
+            saved = body.document.verified()
+            await c.execute(
+                "insert into notice_receipts(notice_id,stage,document,actor_id) values($1,$2,$3,$4)",
+                notice_id,
+                operation,
+                saved,
+                user.id,
+            )
             if operation == "submit":
                 await c.execute(
                     "update incident_notices set submitted_by=$2,submitted_at=now(),receipt=$3 where id=$1",
@@ -189,3 +201,21 @@ async def transition(
             changes={"from": previous, "to": target, "revision": n["revision"] + 1},
         )
         return JSON({"state": target, "revision": n["revision"] + 1}, headers=PRIVATE)
+
+
+@router.get("/{notice_id}/receipt/{stage}")
+async def receipt(
+    notice_id: str, stage: Literal["submit", "acknowledge"], user: AuthUser = Depends(require_user())
+):
+    n = await db.one("select incident_id from incident_notices where id=$1", [uuid_param(notice_id)])
+    if not n:
+        raise not_found()
+    row = await load_case(None, user, n["incident_id"])
+    if not (user.is_officer_plus(row["site_id"]) or "auditor" in user.roles_at(row["site_id"])):
+        raise forbidden()
+    doc = await db.one(
+        "select document from notice_receipts where notice_id=$1 and stage=$2", [notice_id, stage]
+    )
+    if not doc:
+        raise not_found()
+    return download_file(doc["document"])

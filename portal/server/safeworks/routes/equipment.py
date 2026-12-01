@@ -9,6 +9,7 @@ from ..audit import audit
 from ..auth import require_user
 from ..errors import bad_request, conflict, forbidden, not_found
 from ..http import JSON, csv_response, uuid_param
+from ..permit_rules import library_procedure
 from ..pilot_files import EvidenceFile, download_file
 from ..rbac import AuthUser, require_officer, require_scope
 from ..schemas import In, Str200, Str2000, UuidStr
@@ -20,6 +21,7 @@ router = APIRouter(prefix="/api/v1/equipment")
 class Policy(In):
     interval_days: int = Field(ge=1, le=36500)
     procedure_ref: Str200 = Field(min_length=1)
+    library_procedure_id:str=""
     previous_revision: int = Field(ge=0)
 
 
@@ -91,7 +93,7 @@ async def detail(aid: str, user: AuthUser = Depends(require_user())):
     a["history"] = await db.q(
         """select e.id,e.examined_on,e.next_due,e.condition,e.finding,e.examiner,e.certificate_reference,
                                       e.certificate->>'sha256' as sha256,e.certificate->>'name' as filename,
-                                      p.revision as policy_revision,p.procedure_ref
+                                      p.revision as policy_revision,p.procedure_ref,p.library_snapshot
                                from equipment_examinations e join examination_policies p on e.policy_id=p.id
                                where e.asset_id=$1 order by e.examined_on desc,e.recorded_at desc""",
         [a["id"]],
@@ -124,6 +126,8 @@ async def approve_policy(aid: str, body: Policy, user: AuthUser = Depends(requir
             [a["site_id"], a["asset_class"], rev + 1, body.interval_days, body.procedure_ref, user.id],
             c,
         )
+        if body.library_procedure_id:
+            await c.execute("update examination_policies set library_snapshot=$2 where id=$1",saved["id"],library_procedure(body.library_procedure_id))
         await audit(
             c,
             org_id=user.org_id,

@@ -437,6 +437,21 @@ const label = (page, text) => page.getByLabel(new RegExp("^" + text.replace(/[.*
     check("5. report opens via the signed link (no token in the URL)", /\/api\/v1\/links\/inspection-runs\/.+\/report\?t=/.test(reportUrl) && !reportUrl.includes(tok["SO-TN1"]) && !/access_token/.test(reportUrl) && (await reportPage.content()).includes(run.caseNo), reportUrl.replace(/t=[^&]+/, "t=…"));
     await reportPage.screenshot({ path: path.join(SHOTS, `${String(++shotN).padStart(2, "0")}-inspection-report.png`) });
     await reportPage.close();
+    const failureRecord = sql("select a.action_id,v.version from inspection_answers a join inspection_runs r on r.id=a.run_id join inspection_template_versions v on v.id=r.template_version_id where a.run_id=$1 and a.action_id is not null",[run.id])[0];
+    const correctiveOwner = await apiLogin("OWN-TN1-2", DEMO_PW);
+    const fixPhoto = fs.readFileSync(path.join(__dirname,"../server/tests/fixtures/photo-2.jpg"));
+    const uid = crypto.randomUUID();
+    const fin = await api(correctiveOwner,"POST","/actions/"+failureRecord.action_id+"/complete",{clientUuid:crypto.randomUUID(),completionNote:"Inspection defect repaired",causeAddressed:"Replacement fitted",capturedAt:new Date().toISOString(),media:[{clientUuid:uid,kind:"photo",purpose:"after",mime:"image/jpeg",bytes:fixPhoto.length,sha256:crypto.createHash("sha256").update(fixPhoto).digest("hex"),capturedAt:new Date().toISOString()}]});
+    if(fin.status!==200)throw Error(JSON.stringify(fin.data));
+    for(const u of fin.data.uploads){const up=await fetch(BASE+u.url,{method:"PUT",headers:{Authorization:"Bearer "+correctiveOwner,"Content-Type":"image/jpeg"},body:fixPhoto});if(!up.ok)throw Error("Inspection after-photo upload failed");}
+    const verified = await api(tok["VER-TN1"],"POST","/actions/"+failureRecord.action_id+"/verify",{clientUuid:crypto.randomUUID(),result:"effective",method:"re_inspection",capturedAt:new Date().toISOString()});
+    const auditToken = await apiLogin("AUD01",DEMO_PW,"admin");
+    const locked = await api(auditToken,"POST","/inspections/runs/"+run.id+"/report-link",{});
+    const retrieved = await S.ctx.newPage();await retrieved.goto(BASE+locked.data.url);
+    const frozenText=await retrieved.locator("body").innerText();
+    check("F. inspection action independently verified, closed run and auditor's exact template revision",verified.status===200 && sql("select status from inspection_runs where id=$1",[run.id])[0].status==="closed" && frozenText.includes(run.caseNo) && new RegExp("version\\s+"+failureRecord.version,"i").test(frozenText));
+    await shot(retrieved,"inspection-auditor-revision");await retrieved.close();
+
     assertClean(S.t, "5");
 
     /* ======================================================= 6. QR form without login, in Tamil */

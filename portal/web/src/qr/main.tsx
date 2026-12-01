@@ -24,3 +24,7 @@ createRoot(document.getElementById("root")!).render(
     </I18nProvider>
   </StrictMode>,
 );
+
+if (location.pathname.startsWith("/q/permit/") && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/permit-status-sw.js", { scope: "/q/permit/" }).catch(() => {});
+}

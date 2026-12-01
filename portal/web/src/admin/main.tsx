@@ -19,6 +19,11 @@ import Login from "./pages/Login";
 const packs = { en: adminEn, hi: adminHi, ta: adminTa, kn: adminKn };
 
 import { api as adminApi } from "./api";
+const Permits = lazy(() => import("../shared/Permits"));
+const Toolbox = lazy(() => import("../shared/Toolbox"));
+const Emergency = lazy(() => import("../shared/Emergency"));
+const SiteForms = lazy(() => import("../shared/SiteForms"));
+const ShiftReports = lazy(() => import("../shared/ShiftReports"));
 const Examinations = lazy(() => import("../shared/Examinations"));
 const Investigations = lazy(() => import("../shared/Investigations"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -55,6 +60,12 @@ function Gate() {
           <Route element={<Shell />}>
             <Route index element={<Dashboard />} />
             <Route path="attention" element={<Attention />} />
+            <Route path="permits/:id?" element={<Permits api={adminApi}/>} />
+            <Route path="toolbox/:id?" element={<Toolbox api={adminApi}/>} />
+            <Route path="toolbox/attend/:token" element={<Toolbox api={adminApi}/>} />
+            <Route path="emergency" element={<Emergency api={adminApi}/>} />
+            <Route path="site-forms/:id?" element={<SiteForms api={adminApi}/>} />
+            <Route path="shift-reports" element={<ShiftReports api={adminApi} admin/>} />
             <Route path="examinations/:id?" element={<Examinations api={adminApi}/>} />
             <Route path="investigations/:id?" element={<Investigations api={adminApi} admin/>} />
             <Route path="observations" element={<Observations />} />

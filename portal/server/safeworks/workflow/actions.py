@@ -106,9 +106,11 @@ async def create_rest(conn, actor: AuthUser, payload: ActionCreateRequest) -> di
     if source_type in ("incident", "root_cause"):
         raise bad_request("Assign investigation actions from the incident register.")
     if source_type == "observation" and payload.source_id:
-        obs = await db.one("select id, site_id, risk_band, area_id from observations where id = $1", [payload.source_id], conn)
+        obs = await db.one("select id, site_id, risk_band, area_id, status from observations where id = $1 for share", [payload.source_id], conn)
         if not obs or obs["site_id"] != site["id"]:
             raise not_found()
+        if obs["status"] == "escalated" and await conn.fetchval("select 1 from incidents where observation_id=$1", payload.source_id):
+            raise conflict("Add the action to the linked investigation.")
         default_band = obs["risk_band"]
         area_id = payload.area_id or obs["area_id"]
     else:

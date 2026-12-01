@@ -5,6 +5,7 @@ import hashlib
 import hmac
 from datetime import datetime, timezone
 
+from .emergency import approved as approved_emergency
 from fastapi import APIRouter, Request
 
 from .. import db
@@ -64,7 +65,7 @@ async def qr_info(token: str, request: Request):
     notices = await db.q("select lang, body from privacy_notices where org_id = $1 and status = 'active' and version = (select max(version) from privacy_notices where org_id = $1 and status = 'active')", [site["org_id"]])
     org = await db.one("select name from organisations where id = $1", [site["org_id"]])
     return JSON({
-        "token": token, "site": {"id": site["id"], "code": site["code"], "name": site["name_i18n"]},
+        "emergency": await approved_emergency(site["id"]), "token": token, "site": {"id": site["id"], "code": site["code"], "name": site["name_i18n"]},
         "area": {"id": area["id"], "name": area["name_i18n"]} if area else None,
         "asset": {"id": asset["id"], "tagNo": asset["tag_no"], "assetClass": asset["asset_class"]} if asset else None,
         "areas": [{"id": a["id"], "name": a["name_i18n"]} for a in await db.q("select id, name_i18n from areas where site_id = $1 and active and deleted_at is null order by sort", [site["id"]])] if not area else [],

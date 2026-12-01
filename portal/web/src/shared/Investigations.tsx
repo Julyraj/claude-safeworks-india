@@ -41,6 +41,7 @@ type Case = Item & {
   immediate_measures: string;
   investigator_id: string | null;
   potential_severity: number | null;
+  high_potential: boolean;
   root_causes: string;
   contributing_causes: string;
   canEdit: boolean;
@@ -290,6 +291,7 @@ function CasePage({
                 eventClass: f.get("eventClass"),
                 investigatorId: f.get("investigator"),
                 actualConsequence: f.get("actual"),
+                highPotential: f.has("highPotential"),
                 potentialSeverity: Number(f.get("potential")),
                 immediateMeasures: f.get("measures"),
                 contributingCauses: f.get("contributing"),
@@ -327,6 +329,14 @@ function CasePage({
                     </option>
                   ))}
               </select>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                name="highPotential"
+                defaultChecked={c.high_potential}
+              />
+              {t("rep.high")}
             </label>
             <label>
               {t("reg.potential")}
@@ -701,9 +711,52 @@ function Notices({
         <div key={n.id}>
           <strong>{t("reg." + n.state)}</strong> {n.rule_snapshot.form} ·{" "}
           {n.due_at ? new Date(n.due_at).toLocaleString() : t("reg.clockOff")}
+          {["submitted", "acknowledged"].includes(n.state) && (
+            <button
+              className="btn"
+              onClick={async () => {
+                try {
+                  saveBlob(
+                    await api.download(
+                      "/incident-notices/" + n.id + "/receipt/submit",
+                    ),
+                    "submission-receipt",
+                  );
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+            >
+              {t("reg.receipt")}
+            </button>
+          )}
           <p>
             {n.rule_snapshot.source} {n.rule_snapshot.reviewer}
           </p>
+          {["submitted", "acknowledged"].includes(n.state) &&
+            (n.state === "acknowledged"
+              ? ["submit", "acknowledge"]
+              : ["submit"]
+            ).map((stage) => (
+              <button
+                key={stage}
+                className="btn"
+                onClick={async () => {
+                  try {
+                    saveBlob(
+                      await api.download(
+                        "/incident-notices/" + n.id + "/receipt/" + stage,
+                      ),
+                      stage + "-receipt",
+                    );
+                  } catch (e) {
+                    setError((e as Error).message);
+                  }
+                }}
+              >
+                {t("reg.receipt")} · {t("reg." + stage)}
+              </button>
+            ))}
           {c.canEdit &&
             ["draft", "authorized", "submitted"].includes(n.state) && (
               <form
@@ -720,6 +773,14 @@ function Notices({
                     revision: n.revision,
                     evidence:
                       new FormData(e.currentTarget).get("evidence") || "",
+                    document:
+                      op === "authorize"
+                        ? null
+                        : await readFile(
+                            new FormData(e.currentTarget).get(
+                              "document",
+                            ) as File,
+                          ),
                   });
                 }}
               >
@@ -727,6 +788,13 @@ function Notices({
                   <label>
                     {t("reg.receipt")}
                     <input name="evidence" required />
+                    <input
+                      aria-label={t("reg.attachment")}
+                      name="document"
+                      type="file"
+                      accept="application/pdf,image/png,image/jpeg"
+                      required
+                    />
                   </label>
                 )}
                 <button className="btn">

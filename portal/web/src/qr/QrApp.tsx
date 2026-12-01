@@ -1,3 +1,5 @@
+import PermitLive from "../shared/PermitLive";
+import {DangerInstructions} from "../shared/Emergency";
 /* The no-login report form behind an area or asset QR poster (brief §5.1, §15.2, §8.9): language first, site and area
    pre-filled, type → categories → up to 3 photos (blur available) → describe → fixed on the spot → danger now →
    anonymous (or optional name + phone) → Submit. Honeypot field for bots. Works once loaded even when the network
@@ -43,6 +45,8 @@ export function QrApp() {
       </div>
     );
   }
+  const permit=location.pathname.match(/^\/q\/permit\/([^/]+)\/?$/);
+  if(permit)return <><Header title={t("nav.permits")}/><PermitLive token={permit[1]}/></>;
   if (r.kind === "status") return <StatusPage caseNo={r.caseNo} s={r.s} />;
   if (r.kind === "form") return <FormPage token={r.token} />;
   return <div className="login-wrap"><Card className="login-card"><h1 style={{ fontSize: 22 }}>{t("app.name")}</h1><p>{t("qr.noToken")}</p></Card></div>;
@@ -229,6 +233,7 @@ function ReportForm({ info, token, lang, onSubmitted, toastErr }: { info: QrInfo
       </div>
       <Toggle label={t("report.fixedOnSpot")} hint={t("report.fixedHint")} checked={fixed} onChange={setFixed} />
       {fixed ? <Field label={t("report.whatDidYouDo")} required error={errs.immediate}><Textarea rows={2} maxLength={300} value={immediate} onChange={(e) => setImmediate(e.target.value)} /></Field> : null}
+      {danger&&<DangerInstructions instructions={info.emergency}/>}
       <div className={danger ? "danger-toggle" : undefined}><Toggle danger label={<span className="row" style={{ gap: 6 }}><IconStop size={18} /> {t("report.dangerNow")}</span>} hint={t("report.dangerHint")} checked={danger} onChange={setDanger} /></div>
       <Toggle label={<span className="row" style={{ gap: 6 }}><IconEyeOff size={18} /> {t("report.anonymous")}</span>} hint={t("qr.anonymousHint")} checked={anon} onChange={setAnon} />
       {!anon ? (

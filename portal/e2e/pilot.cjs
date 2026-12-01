@@ -163,7 +163,7 @@ async function incidentFixture(
   );
   return { id: triaged.escalatedIncidentId, obs: o, ref };
 }
-async function complete(owner, verifier, action) {
+async function complete(owner, verifier, action, resultType = "effective") {
   const ref = {
     clientUuid: crypto.randomUUID(),
     kind: "photo",
@@ -194,7 +194,7 @@ async function complete(owner, verifier, action) {
   await call(verifier, "POST", "/actions/" + action + "/verify", {
     clientUuid: crypto.randomUUID(),
     method: "re_inspection",
-    result: "effective",
+    result: resultType,
     reason: "Field check complete",
     capturedAt: now(),
   });
@@ -311,13 +311,11 @@ async function main() {
       .getByRole("combobox", { name: "Restricted information" })
       .selectOption("medical");
     await p.locator("[name=note]").fill("Private synthetic health entry test");
-    await p
-      .locator("[name=file]")
-      .setInputFiles({
-        name: "synthetic.jpg",
-        mimeType: "image/jpeg",
-        buffer: photo,
-      });
+    await p.locator("[name=file]").setInputFiles({
+      name: "synthetic.jpg",
+      mimeType: "image/jpeg",
+      buffer: photo,
+    });
     await p
       .locator("form")
       .filter({ has: p.locator("[name=note]") })
@@ -393,22 +391,18 @@ async function main() {
       await eq.locator("[name=condition]").selectOption("serviceable");
       await eq.locator("[name=finding]").fill("Synthetic examination " + n);
       await eq.locator("[name=cert]").fill("PILOT-CERT-" + n);
-      await eq
-        .locator("[name=file]")
-        .setInputFiles({
-          name: "test-" + n + ".jpg",
-          mimeType: "image/jpeg",
-          buffer: photo,
-        });
+      await eq.locator("[name=file]").setInputFiles({
+        name: "test-" + n + ".jpg",
+        mimeType: "image/jpeg",
+        buffer: photo,
+      });
       await eq.getByRole("button", { name: "Save", exact: true }).click();
       await eq.getByRole("heading", { name: "PILOT-CERT-" + n }).waitFor();
     }
     await auditor.page.goto(base + "/admin/examinations/" + asset.id);
-    const old = auditor.page
-      .locator("article")
-      .filter({
-        has: auditor.page.getByRole("heading", { name: "PILOT-CERT-1" }),
-      });
+    const old = auditor.page.locator("article").filter({
+      has: auditor.page.getByRole("heading", { name: "PILOT-CERT-1" }),
+    });
     const got = auditor.page.waitForEvent("download");
     await old.getByRole("button", { name: "Examination certificate" }).click();
     assert.equal((await got).suggestedFilename(), "test-1.jpg");
@@ -419,6 +413,24 @@ async function main() {
     console.log(
       "PASS D – browser renewal preserves both certificates, due date and original attachment download",
     );
+    await require("./pilot-work.cjs")({
+      base,
+      worker,
+      officer,
+      owner,
+      verifier,
+      head,
+      auditor,
+      site,
+      area,
+      ownerId,
+      call,
+      sql,
+      complete,
+      photo,
+      out,
+    });
+    await require("./pilot-registers.cjs")({browser,base,worker,officer,head,auditor,site,call,sql,out,photo});
   } finally {
     await browser.close();
   }

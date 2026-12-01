@@ -509,6 +509,7 @@ export interface Dashboard {
 
 /* ---------- public QR form ---------- */
 export interface QrInfo {
+  emergency?: {instructions:I18n;procedure_ref:string;revision:number}|null;
   token: string; site: { id: string; code: string; name: I18n }; area: { id: string; name: I18n } | null; asset: { id: string; tagNo: string; assetClass: AssetClass } | null;
   categories: Category[]; languages: Lang[]; defaultLanguage: Lang; privacyNotice: Record<Lang, string>; orgName: string; maxPhotos: number;
 }

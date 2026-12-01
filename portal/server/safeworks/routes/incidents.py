@@ -42,6 +42,7 @@ class Assessment(Revision):
     event_class: CLASSES
     investigator_id: UuidStr
     actual_consequence: Str2000 = Field(min_length=1)
+    high_potential: bool = False
     potential_severity: int = Field(ge=1, le=5)
     immediate_measures: Str2000 = Field(min_length=1)
     contributing_causes: Str2000 = ""
@@ -270,7 +271,7 @@ async def assess(iid: str, body: Assessment, user: AuthUser = Depends(require_us
         await c.execute(
             """update incidents set event_class=$2, investigator_id=$3, actual_consequence=$4,
                            potential_severity=$5, immediate_measures=$6, contributing_causes=$7, root_causes=$8,
-                           status='investigating' where id=$1""",
+                           high_potential=$9,status='investigating' where id=$1""",
             row["id"],
             body.event_class,
             body.investigator_id,
@@ -279,6 +280,7 @@ async def assess(iid: str, body: Assessment, user: AuthUser = Depends(require_us
             body.immediate_measures,
             body.contributing_causes,
             body.root_causes,
+            body.high_potential,
         )
         await record_event(c, user, row, "assessment")
         return JSON(await case_detail(c, user, row["id"]), headers=PRIVATE)

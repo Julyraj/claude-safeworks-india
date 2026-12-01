@@ -33,6 +33,11 @@ const PAGES = {
   More: () => import("./pages/More"),
   Insights: () => import("./pages/Insights"),
 };
+const Permits = lazy(() => import("../shared/Permits"));
+const Toolbox = lazy(() => import("../shared/Toolbox"));
+const Emergency = lazy(() => import("../shared/Emergency"));
+const SiteForms = lazy(() => import("../shared/SiteForms"));
+const ShiftReports = lazy(() => import("../shared/ShiftReports"));
 const Examinations = lazy(() => import("../shared/Examinations"));
 const Investigations = lazy(() => import("../shared/Investigations"));
 const Login = lazy(PAGES.Login);
@@ -169,6 +174,12 @@ function Shell() {
         {!wide ? <TopBar /> : null}
         <Routes>
           <Route path="/" element={<RouteShell><Home /></RouteShell>} />
+          <Route path="/permits/:id?" element={<RouteShell><Permits api={fieldApi} field/></RouteShell>} />
+          <Route path="/toolbox/:id?" element={<RouteShell><Toolbox api={fieldApi}/></RouteShell>} />
+          <Route path="/toolbox/attend/:token" element={<RouteShell><Toolbox api={fieldApi}/></RouteShell>} />
+          <Route path="/emergency" element={<RouteShell><Emergency api={fieldApi}/></RouteShell>} />
+          <Route path="/site-forms/:id?" element={<RouteShell><SiteForms api={fieldApi}/></RouteShell>} />
+          <Route path="/shift-reports" element={<RouteShell><ShiftReports api={fieldApi}/></RouteShell>} />
           <Route path="/examinations/:id?" element={<RouteShell><Examinations api={fieldApi}/></RouteShell>} />
           <Route path="/investigations/:id?" element={<RouteShell><Investigations api={fieldApi}/></RouteShell>} />
           <Route path="/report" element={<RouteShell><QuickReport /></RouteShell>} />

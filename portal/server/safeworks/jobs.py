@@ -17,6 +17,7 @@ from urllib.parse import unquote, urlparse
 import anyio
 
 from . import db
+from .audit import audit
 from .config import config
 from .i18n import pick, t
 from .notify import link_for, notify, send_email, users_with_roles
@@ -414,7 +415,22 @@ async def _last(key: str) -> datetime | None:
     return row["at"] if row else None
 
 
+async def expire_permits(c) -> None:
+    sites=await db.q("""select distinct site_id from work_permits where valid_until<=now()
+                      and state in ('submitted','authorized','accepted','active','suspended') order by site_id""",[],c)
+    for site in sites:
+        await c.execute("select pg_advisory_xact_lock(hashtextextended($1,0))","permits:"+site["site_id"])
+        rows=await db.q("""update work_permits set state='expired',handover_to=null,version=version+1,updated_at=now()
+                       where site_id=$1 and valid_until<=now() and state in ('submitted','authorized','accepted','active','suspended')
+                       returning id,site_id,revision,version""",[site["site_id"]],c)
+        for row in rows:
+            await c.execute("insert into permit_events(permit_id,revision,version,operation,detail) values($1,$2,$3,'expire','{}')",
+                            row["id"],row["revision"],row["version"])
+            await audit(c,org_id=str(await c.fetchval("select org_id from sites where id=$1",site["site_id"])),action="transition",actor_role="scheduler",
+                        record_type="work_permit",record_id=row["id"],site_id=site["site_id"],changes={"operation":"expire","revision":row["revision"]})
+
 async def tick_minute() -> None:
+    await _run_guarded("expire_permits", timedelta(seconds=50), expire_permits)
     await _run_guarded("critical_ack_watcher", timedelta(seconds=50), critical_ack_watcher)
     if _due_daily(await _last("inspection_scheduler"), dtime(0, 30)):
         await _run_guarded("inspection_scheduler", timedelta(minutes=5), inspection_scheduler)
