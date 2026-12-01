@@ -24,12 +24,13 @@ from ..rbac import AuthUser, require_officer, require_writer
 from ..schemas import In, Str200, Str2000, UuidStr
 from ..workflow.common import user_has_site
 from .incidents import PRIVATE, view_sites
+from .reviews import open_gap_review
 
 router = APIRouter(prefix="/api/v1/ims")
 
 NAME = "coalesce(nullif(p.full_name,''),nullif(u.employee_code,''),u.email)"
 RECORD = Literal["observation", "action", "incident", "inspection_run", "examination", "permit", "site_form",
-                 "env_result", "env_exception", "plant_report"]
+                 "env_result", "env_exception", "plant_report", "audit", "management_review"]
 # record type -> a query returning (site_id, label, record_date) for one id
 LOOKUP = {
     "observation": "select site_id,case_no as label,(captured_at at time zone 'UTC')::date as on_date from observations where id=$1",
@@ -43,6 +44,8 @@ LOOKUP = {
     "env_result": """select r.site_id,t.code||' '||r.point_code||' '||r.parameter as label,(r.sampled_at at time zone 'UTC')::date as on_date
                        from env_results r join treatment_plants t on t.id=r.plant_id where r.id=$1 and r.status='validated'""",
     "env_exception": "select site_id,case_no as label,(detected_at at time zone 'UTC')::date as on_date from env_exceptions where id=$1",
+    "audit": "select site_id,case_no as label,planned_on as on_date from ims_audits where id=$1",
+    "management_review": "select site_id,case_no as label,held_on as on_date from management_reviews where id=$1 and status='approved'",
     "plant_report": """select t.site_id,t.code||' '||r.period||' rev '||r.revision as label,(r.submitted_at at time zone 'UTC')::date as on_date
                          from plant_reports r join treatment_plants t on t.id=r.plant_id where r.id=$1""",
 }
@@ -73,6 +76,7 @@ class Adoption(In):
     basis: Literal["legal", "contractual", "organisational", "guidance"]
     reason: Str2000 = Field(min_length=1)
     adopted_on: date
+    gap_due_on: date | None = None  # needed when the site already has controls under another edition of this standard
 
 
 class Retire(In):
@@ -109,7 +113,8 @@ class Review(In):
 
 # record types that carry a case number -> their table
 BY_CASE_NO = {"observation": "observations", "action": "actions", "incident": "incidents", "inspection_run": "inspection_runs",
-              "permit": "work_permits", "site_form": "site_forms", "env_exception": "env_exceptions"}
+              "permit": "work_permits", "site_form": "site_forms", "env_exception": "env_exceptions",
+              "audit": "ims_audits", "management_review": "management_reviews"}
 
 
 def require_view(user: AuthUser, site_id: str) -> None:
@@ -306,6 +311,17 @@ async def adopt(site_id: str, body: Adoption, user: AuthUser = Depends(require_u
         )
         await audit(c, org_id=user.org_id, actor=user, action="config_change", site_id=site_id, record_type="standard_adoption", record_id=row["id"],
                     changes={"editionId": body.edition_id, "state": body.state, "basis": body.basis}, reason=body.reason)
+        # A new edition of a standard the site already works to: every existing control gets a line, an owner and a date.
+        earlier = await c.fetchval(
+            """select count(*) from ims_controls k join standard_editions e on e.id=k.edition_id where k.site_id=$1 and k.active and e.id<>$2
+                  and e.standard_id=(select standard_id from standard_editions where id=$2)""",
+            site_id, body.edition_id,
+        )
+        if earlier:
+            if not body.gap_due_on or body.gap_due_on <= body.adopted_on:
+                raise bad_request("This site already has controls under another edition of this standard. Give a date, after the decision date, by which the gap review is to be finished.")
+            gap = await open_gap_review(c, user, site_id, body.edition_id, body.gap_due_on)
+            row["gapReview"] = gap
         return JSON(row, headers=PRIVATE)
 
 

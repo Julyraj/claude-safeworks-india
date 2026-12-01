@@ -107,6 +107,8 @@ async def create_rest(conn, actor: AuthUser, payload: ActionCreateRequest) -> di
         raise bad_request("Assign investigation actions from the incident register.")
     if source_type == "environmental_exception":
         raise bad_request("Assign these actions from the environmental exception.")
+    if source_type == "audit_finding":
+        raise bad_request("Assign these actions from the audit finding.")
     if source_type == "observation" and payload.source_id:
         obs = await db.one("select id, site_id, risk_band, area_id, status from observations where id = $1 for share", [payload.source_id], conn)
         if not obs or obs["site_id"] != site["id"]:
