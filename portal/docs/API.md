@@ -289,3 +289,31 @@ How to use: `docs/IMS.md`. Readers are officers and above and auditors of the si
 | GET `/ims/sites/{siteId}/evidence-pack` | officer+, auditor of the site | → one HTML page (attachment) | Numbers and dates only; audited as an export |
 
 Evidence links also accept `audit` and (once approved) `management_review` by case number.
+
+## Chemicals, spills and change requests (Stage D, migration 014)
+
+How to use: `docs/CHEMICALS.md`. "Register roles" are officer, site head, HSE manager, action owner, verifier and auditor of the site; "store roles" are the same without verifier and auditor.
+
+| Method, path | Who | Body → response | Notes |
+|---|---|---|---|
+| GET `/chemicals?siteId=&export=` | anyone in scope | → `{chemicals, officerSites, storeSites}` or CSV | Proposed chemicals only for register roles; CSV for register roles, audited |
+| GET `/chemicals/setup/{siteId}` | register roles | → `{areas, rules, canPropose, canApprove}` | |
+| POST `/chemicals` | officer+ | `{siteId, code, name, casNo, supplier, hazardClasses, unit}` → `{id}` | A chemical already on site; 409 on a duplicate code |
+| GET `/chemicals/{id}` | anyone in scope (a proposed one: register roles) | → chemical with `sds`, `stock` per area, `can*` flags; `sdsRevisions` and `movements` for register roles | |
+| POST `/chemicals/{id}/sds` · POST `…/sds/{rev}/approve` · GET `…/sds/{rev}/document` | officer+ · site head, not the recorder · anyone in scope for an approved revision | `{previousRevision, supplierRevision, issuedOn, reviewDue, document}` · — | |
+| POST `/chemicals/{id}/movements` | store roles; disposal and adjustment officer+ | `{clientId, kind: receipt\|issue\|transfer\|disposal\|adjustment, areaId, toAreaId, quantity, increase, container, batchNo, expiryOn, reference, note, document}` → `{id}` | 409: chemical not approved or no approved SDS, a storage rule, more than is held. Idempotent on `clientId` |
+| GET `/chemicals/movements/{id}/document` | register roles | → the disposal receipt | |
+| POST `/chemicals/rules` · POST `/chemicals/rules/{id}/approve` | officer+ · site head, not the author | `{siteId, classA, classB, ruleRef}` · — | One rule per pair |
+| GET `/spills?siteId=&status=open\|all&export=` · GET `/spills/setup/{siteId}` | anyone in scope (workers see their own reports) | → `{spills, sites}` or CSV · `{areas, chemicals}` | |
+| POST `/spills` | anyone in scope who can write | `{clientId, siteId, areaId, chemicalId, substance, reached, drainRef, quantity, unit, occurredAt, immediateAction}` → `{id, case_no}` | `drainRef` required when `reached` has `drain`. Notifies officers and site heads |
+| GET `/spills/{id}` | the reporter; officer+, verifier, auditor of the site | → spill with samples, wastes, actions, events, `can*` flags | |
+| POST `/spills/{id}/chemical` · `/incident` · `/samples` · `/samples/{sampleId}/result` · `/wastes` · `/wastes/{wasteId}/disposal` · `/investigation` · `/actions` | officer+ | `{revision, …}`: `chemicalId` · `caseNo` · `takenAt, location, medium, parameter` · `result, report` · `description, quantity, unit, storedAt` · `disposedOn, facility, manifestRef, receipt` · `cause` · `action: ActionDraft` | Actions use `sourceType: chemical_spill` in the shared register |
+| POST `/spills/{id}/close` · `/reopen` | verifier or site head who neither reported nor investigated · officer+ | `{revision, note}` | Close needs the investigation, every sample result, every disposal receipt, and at least one action with all verified |
+| GET `/spills/{id}/documents/{sample\|waste}/{itemId}` | officer+, verifier, auditor | → the laboratory report or disposal receipt | |
+| GET `/changes?siteId=&status=open\|all&export=` · GET `/changes/setup/{siteId}` | proposer, reviewers, register roles · store roles | → `{changes, proposerSites}` or CSV · `{areas, people}` | |
+| POST `/changes` | store roles | `{clientId, siteId, kind, title, description, targetOn, chemical?, reviews: [{topic, reviewerUserId, dueOn}]}` → `{id, case_no, chemicalId}` | A chemical change creates a proposed chemical and needs the five topics |
+| GET `/changes/{id}` | proposer, reviewers, register roles | → request with reviews, `chemical`, `storageConflicts`, `context`, `can*` flags | |
+| POST `/changes/{id}/reviews/{reviewId}` | the named reviewer | `{revision, outcome: acceptable\|conditions\|not_acceptable, note}` | 409: SDS review without an approved SDS; storage "acceptable" against a storage rule |
+| POST `/changes/{id}/approve` · `/reject` | site head or HSE manager, not the proposer | `{revision, note}` | Approve needs every review recorded and none `not_acceptable` |
+
+Evidence links also accept `spill` and `change_request` by case number.

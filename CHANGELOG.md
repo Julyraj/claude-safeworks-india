@@ -1,5 +1,11 @@
 # Changelog
 
+## Portal — chemicals, spills and management of change (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
+- **Chemical register**: identity, hazard classes, stock per area as the sum of receipts, issues, transfers, disposals and corrections, and a safety data sheet that a second person approves before workers see it. Every worker can look a chemical up and open its SDS.
+- **Storage rules**: the site's own pairs of hazard classes that must not share an area, approved by a site head; a receipt or transfer that breaks one is refused and names the rule.
+- **Change requests**: a new chemical, equipment, process, contractor or plant modification is reviewed topic by topic by named people and decided by a site head who did not propose it. A new chemical cannot be received before approval.
+- **Spills and releases**: any worker reports at once; the record ties the chemical, area, drain, investigation, samples, clean-up waste and its disposal receipt together and is closed by someone who neither reported nor investigated it.
+
 ## Portal — audits, management review and standards transition (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
 - **Internal audits**: programme, independent lead auditor, what was sampled per control, findings with objective evidence, close-out meeting and an approved, frozen report. The audit keeps the standard editions it was carried out against.
 - **Findings**: the owner's correction and cause, corrective actions in the shared action register, closure by the lead auditor or a site head and never the owner, reopening.

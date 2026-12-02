@@ -41,6 +41,9 @@ const ShiftReports = lazy(() => import("../shared/ShiftReports"));
 const Examinations = lazy(() => import("../shared/Examinations"));
 const Environment = lazy(() => import("../shared/Environment"));
 const Fire = lazy(() => import("../shared/Fire"));
+const Chemicals = lazy(() => import("../shared/Chemicals"));
+const Spills = lazy(() => import("../shared/Spills"));
+const Changes = lazy(() => import("../shared/Changes"));
 const Audits = lazy(() => import("../shared/Audits"));
 const AuditReport = lazy(() => import("../shared/Audits").then((m) => ({ default: m.AuditReport })));
 const AuditFinding = lazy(() => import("../shared/Audits").then((m) => ({ default: m.AuditFinding })));
@@ -195,6 +198,9 @@ function Shell() {
           <Route path="/shift-reports" element={<RouteShell><ShiftReports api={fieldApi}/></RouteShell>} />
           <Route path="/examinations/:id?" element={<RouteShell><Examinations api={fieldApi}/></RouteShell>} />
           <Route path="/fire/:id?" element={<RouteShell><Fire api={fieldApi}/></RouteShell>} />
+          <Route path="/chemicals/:id?" element={<RouteShell><Chemicals api={fieldApi}/></RouteShell>} />
+          <Route path="/spills/:id?" element={<RouteShell><Spills api={fieldApi}/></RouteShell>} />
+          <Route path="/changes/:id?" element={<RouteShell><Changes api={fieldApi}/></RouteShell>} />
           <Route path="/environment" element={<RouteShell><Environment api={fieldApi}/></RouteShell>} />
           <Route path="/environment/plants/:id" element={<RouteShell><Environment api={fieldApi}/></RouteShell>} />
           <Route path="/environment/results/:id" element={<RouteShell><EnvResult api={fieldApi}/></RouteShell>} />

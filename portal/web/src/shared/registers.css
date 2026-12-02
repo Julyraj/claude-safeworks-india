@@ -148,3 +148,9 @@
     overflow: visible;
   }
 }
+
+/* The "this is not an emergency call" line above a report form. */
+.reg-emergency {
+  padding: 0.65rem;
+  border-inline-start: 4px solid #b24b29;
+}

@@ -48,6 +48,18 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 - **Language packs for these screens are separate files** (`env.<lang>.json`) merged into the shared pack, so site reviewers get one file per language to check.
 - **STP/ETP entry is online-only for now.** Putting it on the offline command queue is the next usability step for operators.
 
+## Decisions for chemicals, spills and management of change (2 Dec 2026)
+
+- **Stock is never typed.** It is the sum of receipts, issues, transfers, disposals and corrections, so the figure can always be explained.
+- **Hazard classes are labels a person ticks from the supplier's SDS.** The software does not classify chemicals and holds no compatibility table, exposure limit or legal threshold.
+- **Storage compatibility is the site's own rule:** a pair of hazard classes with the procedure it comes from, approved by a second person. It is enforced on every receipt and transfer, and again in the storage review of a change request.
+- **A new chemical is a chemical record in the state "proposed",** created by its change request. That lets the SDS be recorded and approved before the decision, while every movement is refused until a site head approves the change.
+- **Reviews belong to named people, one per topic.** Five topics are mandatory for a chemical. The request shows the site's own consent conditions, permit procedures, competencies and emergency instructions instead of copying them.
+- **A spill record keeps the reporter's words** and adds the identified chemical beside them. Any worker can report without knowing the chemical.
+- **Samples and clean-up waste are on the spill record,** each with a result or a disposal receipt that closure waits for. Waste manifests as a register of their own come with scenario H.
+- **Spill closure is independent:** a verifier or site head who neither reported nor investigated it, as for environmental exceptions.
+- **No new role.** Receipts and issues use the action-owner role (supervisors and storekeepers); disposals and corrections are the officer's. The owner decides whether a storekeeper role is wanted.
+
 ## Decisions for audits, management review and standards transition (2 Dec 2026)
 
 - **An audit copies its editions and clauses when it is planned.** History then needs no special handling: retiring an edition or adopting a new one cannot touch an earlier audit, its findings or its report.
