@@ -30,7 +30,7 @@ router = APIRouter(prefix="/api/v1/ims")
 
 NAME = "coalesce(nullif(p.full_name,''),nullif(u.employee_code,''),u.email)"
 RECORD = Literal["observation", "action", "incident", "inspection_run", "examination", "permit", "site_form",
-                 "env_result", "env_exception", "plant_report", "audit", "management_review"]
+                 "env_result", "env_exception", "plant_report", "audit", "management_review", "spill", "change_request"]
 # record type -> a query returning (site_id, label, record_date) for one id
 LOOKUP = {
     "observation": "select site_id,case_no as label,(captured_at at time zone 'UTC')::date as on_date from observations where id=$1",
@@ -45,6 +45,8 @@ LOOKUP = {
                        from env_results r join treatment_plants t on t.id=r.plant_id where r.id=$1 and r.status='validated'""",
     "env_exception": "select site_id,case_no as label,(detected_at at time zone 'UTC')::date as on_date from env_exceptions where id=$1",
     "audit": "select site_id,case_no as label,planned_on as on_date from ims_audits where id=$1",
+    "spill": "select site_id,case_no as label,(occurred_at at time zone 'UTC')::date as on_date from chemical_spills where id=$1",
+    "change_request": "select site_id,case_no as label,(proposed_at at time zone 'UTC')::date as on_date from change_requests where id=$1",
     "management_review": "select site_id,case_no as label,held_on as on_date from management_reviews where id=$1 and status='approved'",
     "plant_report": """select t.site_id,t.code||' '||r.period||' rev '||r.revision as label,(r.submitted_at at time zone 'UTC')::date as on_date
                          from plant_reports r join treatment_plants t on t.id=r.plant_id where r.id=$1""",
@@ -114,7 +116,8 @@ class Review(In):
 # record types that carry a case number -> their table
 BY_CASE_NO = {"observation": "observations", "action": "actions", "incident": "incidents", "inspection_run": "inspection_runs",
               "permit": "work_permits", "site_form": "site_forms", "env_exception": "env_exceptions",
-              "audit": "ims_audits", "management_review": "management_reviews"}
+              "audit": "ims_audits", "management_review": "management_reviews",
+              "spill": "chemical_spills", "change_request": "change_requests"}
 
 
 def require_view(user: AuthUser, site_id: str) -> None:
