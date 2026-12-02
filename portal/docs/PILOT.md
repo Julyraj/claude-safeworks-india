@@ -144,7 +144,7 @@ Guide: [CHEMICALS.md](CHEMICALS.md). The browser test `portal/e2e/chemicals.cjs`
 
 ## Resume here
 
-Branch `feature/ehs-environment-ims`, pushed to `Julyraj/claude-safeworks-india`. Commits: `d291077` (line endings), `a7103bb` (server), `5144958` (screens, browser test, docs), `d042a82` (fire equipment and impairments), `2bfee41` (consent renewals), `7d81dc6` and `8dac6ad` (audits, management review, gap review, evidence pack). Stage B is complete for one ETP/STP chain, and Stage D item "fire equipment and impairments" is complete. "Consent renewals" and "Audits and reviews" are complete too, and so is "Chemicals, SDS, spills and management of change" (`faaac16` server, then the screens commit recorded below). Scenarios A–G, I and J are demonstrable; H is not.
+Branch `feature/ehs-environment-ims`, pushed to `Julyraj/claude-safeworks-india`. Commits: `d291077` (line endings), `a7103bb` (server), `5144958` (screens, browser test, docs), `d042a82` (fire equipment and impairments), `2bfee41` (consent renewals), `7d81dc6` and `8dac6ad` (audits, management review, gap review, evidence pack), `faaac16` and `2890453` (chemicals, spills, change requests). Stage B is complete for one ETP/STP chain, and Stage D item "fire equipment and impairments" is complete. "Consent renewals" and "Audits and reviews" are complete too, and so is "Chemicals, SDS, spills and management of change" (`faaac16` server, `2890453` screens, browser test and docs). Scenarios A–G, I and J are demonstrable; H is not.
 
 Next, in dependency order (each with migration, server rules, screens in four languages, tests, a browser journey and coverage rows):
 
