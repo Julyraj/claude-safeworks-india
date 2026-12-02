@@ -271,3 +271,27 @@ def test_esg_period_traced_approved_and_restated(ctx):
     assert ctx.get("AUD-admin", f"{url}/figures/{fig('HOURS')['id']}/document").content == PHOTO
     listed = ok(ctx.get("VER1", ESG))["periods"]
     assert listed[0]["case_no"] == made["case_no"] and listed[0]["reviewer_is_me"] is True and ok(ctx.get("W1", ESG))["periods"] == []
+
+
+def test_meter_and_metric_taken_out_of_use(ctx):
+    b = ctx.ids["siteB"]
+    old = ok(ctx.post("SOB", WA + "/meters", {"siteId": b, "code": "OLD-1", "name": "Old borewell", "role": "groundwater", "kind": "totaliser"}))["id"]
+    ok(read(ctx, "SOB", old, P_FROM - timedelta(days=20), "baseline", value=10))
+    ok(read(ctx, "SOB", old, P_FROM - timedelta(days=5), "reading", value=50))
+    assert ok(ctx.get("SOB", f"{WA}/balance/{b}{PERIOD}"))["complete"] is False  # no reading in the month
+    retire = lambda day, who="SOB": ctx.post(who, f"{WA}/meters/{old}/retire", {"on": day.isoformat(), "reason": "Borewell closed"})  # noqa: E731
+    assert retire(P_FROM - timedelta(days=5), "SO1").status_code == 404
+    assert retire(P_FROM - timedelta(days=2)).status_code == 409  # its final reading comes first
+    assert ok(retire(P_FROM - timedelta(days=5)))["status"] == "retired" and retire(P_FROM - timedelta(days=5)).status_code == 409
+    after = ok(ctx.get("SOB", f"{WA}/balance/{b}{PERIOD}"))
+    assert after["complete"] is True and after["meters"] == []  # out of use before the month began
+    assert read(ctx, "SOB", old, P_TO, "reading", value=60).status_code == 409
+    before = ok(ctx.get("SOB", f"{WA}/balance/{b}?start={P_FROM - timedelta(days=20)}&end={P_FROM - timedelta(days=1)}"))
+    assert float(before["withdrawal"]) == 40.0 and before["complete"] is True  # and its history still counts, up to its last day
+
+    metric = {"siteId": b, "code": "OLD-M", "name": "Old metric", "pillar": "social", "unit": "count", "definition": "d", "boundary": "b", "method": "m", "ownerUserId": ctx.ids["sob"]}
+    mid = ok(ctx.post("SOB", ESG + "/metrics", metric))["id"]
+    assert ctx.post("SO1", f"{ESG}/metrics/{mid}/retire").status_code == 404
+    assert ok(ctx.post("SOB", f"{ESG}/metrics/{mid}/retire"))["status"] == "retired" and ctx.post("SOB", f"{ESG}/metrics/{mid}/retire").status_code == 409
+    period = {"clientId": cid(), "siteId": b, "periodFrom": P_FROM.isoformat(), "periodTo": P_TO.isoformat(), "reviewerUserId": ctx.ids["sob"]}
+    assert ctx.post("SOB", ESG + "/periods", period).status_code == 409  # no active metric left

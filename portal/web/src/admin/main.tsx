@@ -30,6 +30,10 @@ const Fire = lazy(() => import("../shared/Fire"));
 const Chemicals = lazy(() => import("../shared/Chemicals"));
 const Spills = lazy(() => import("../shared/Spills"));
 const Changes = lazy(() => import("../shared/Changes"));
+const Water = lazy(() => import("../shared/Water"));
+const Waste = lazy(() => import("../shared/Waste"));
+const Trees = lazy(() => import("../shared/Trees"));
+const Esg = lazy(() => import("../shared/Esg"));
 const Audits = lazy(() => import("../shared/Audits"));
 const AuditReport = lazy(() => import("../shared/Audits").then((m) => ({ default: m.AuditReport })));
 const AuditFinding = lazy(() => import("../shared/Audits").then((m) => ({ default: m.AuditFinding })));
@@ -87,6 +91,10 @@ function Gate() {
             <Route path="chemicals/:id?" element={<Chemicals api={adminApi}/>} />
             <Route path="spills/:id?" element={<Spills api={adminApi}/>} />
             <Route path="changes/:id?" element={<Changes api={adminApi}/>} />
+            <Route path="water/:id?" element={<Water api={adminApi}/>} />
+            <Route path="waste/:id?" element={<Waste api={adminApi}/>} />
+            <Route path="trees/:id?" element={<Trees api={adminApi}/>} />
+            <Route path="esg/:id?/:version?" element={<Esg api={adminApi}/>} />
             <Route path="environment" element={<Environment api={adminApi}/>} />
             <Route path="environment/plants/:id" element={<Environment api={adminApi}/>} />
             <Route path="environment/results/:id" element={<EnvResult api={adminApi}/>} />

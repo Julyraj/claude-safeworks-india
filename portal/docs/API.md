@@ -317,3 +317,39 @@ How to use: `docs/CHEMICALS.md`. "Register roles" are officer, site head, HSE ma
 | POST `/changes/{id}/approve` · `/reject` | site head or HSE manager, not the proposer | `{revision, note}` | Approve needs every review recorded and none `not_acceptable` |
 
 Evidence links also accept `spill` and `change_request` by case number.
+
+## Water, waste, trees and ESG (Stage D, migration 015)
+
+How to use: `docs/SUSTAINABILITY.md`. "Register roles" and "store roles" as in the chemicals section. Periods are given as `start` and `end` dates (at most 400 days).
+
+| Method, path | Who | Body → response | Notes |
+|---|---|---|---|
+| GET `/water?siteId=` · GET `/water/setup/{siteId}` | register roles | → `{meters, sites, officerSites}` · `{areas}` | |
+| POST `/water/meters` | officer+ | `{siteId, code, name, role, waterType, kind: totaliser\|volume\|level, areaId, rolloverAt}` → `{id}` | A storage tank is `level`; only a totaliser has a rollover |
+| GET `/water/meters/{id}` | register roles | → meter with `entries` (each with `volume`, `flag`, `late`), `voided`, `can*` flags | |
+| POST `/water/meters/{id}/readings` | store roles | `{clientId, readingOn, kind: reading\|baseline\|estimate\|volume\|level, value, volumeKl, reason, reference, document}` → `{id}` | 409: no starting reading, a lower reading without rollover, a retired meter. Idempotent on `clientId` |
+| POST `/water/readings/{id}/void` · POST `/water/meters/{id}/retire` | officer+ | `{reason}` · `{on, reason}` | A void that would leave later readings without a starting reading is refused. A register meter is retired on the day of its final reading |
+| GET `/water/readings/{id}/document` | register roles | → the file | |
+| GET `/water/balance/{siteId}?start=&end=&export=` | register roles | → balance (`withdrawal`, `bySource`, `reuse`, `totalUse`, `freshUse`, `recycledUse`, `discharge`, `storage`, `unexplainedFresh`, `complete`, `estimated`, `meters` with entries and `gaps`) or CSV | |
+| GET `/waste?siteId=&export=` · GET `/waste/setup/{siteId}` | register roles | → `{streams}` with `stored`, `awaiting_receipt`, `unreconciled`, or CSV | |
+| POST `/waste/streams` · GET `/waste/streams/{id}` | officer+ · register roles | `{siteId, code, name, category, unit, storageAreaId, authorisationRef}` · → stream with entries and manifests | |
+| POST `/waste/streams/{id}/entries` · POST `/waste/entries/{id}/void` | store roles · officer+ | `{clientId, generatedOn, quantity, source}` · `{reason}` | An entry already dispatched cannot be voided |
+| GET `/waste/manifests?siteId=&status=open\|all&export=` · GET `/waste/manifests/{id}` | register roles | → manifests with `days_waiting`, `difference`, `can*` flags, or CSV | |
+| POST `/waste/manifests` | officer+ | `{clientId, streamId, dispatchedOn, quantity, transporter, vehicleNo, facility, route, manifestNo, document}` → `{id, case_no}` | 409 above the stored quantity |
+| POST `/waste/manifests/{id}/receipt` · `/reconcile` | officer+ · site head, not the dispatcher | `{revision, receivedOn, receivedQuantity, receipt, differenceNote}` · `{revision, note}` | A different quantity needs `differenceNote` and then `/reconcile` |
+| GET `/waste/manifests/{id}/documents/{manifest\|receipt}` | register roles | → the file | |
+| GET `/trees?siteId=&status=alive\|all&export=` · GET `/trees/setup/{siteId}` · GET `/trees/{id}` · GET `/trees/{id}/photo?event=` | anyone in scope (CSV: register roles) | → trees · `{areas, cohorts}` · tree with events, `replaces`, `replacedBy`, `can*` flags | |
+| POST `/trees/cohorts` · POST `/trees` · POST `/trees/import` | officer+ | `{siteId, code, name, kind: existing\|planting, plantedOn}` · `{clientId, siteId, cohortId, tag, species, areaId, locationNote, registeredOn, ageYears, condition, responsible, photo}` · `{siteId, cohortId, registeredOn, rows: [{tag, species, areaCode, locationNote, ageYears, condition}]}` | Import is all rows or none (up to 500) |
+| POST `/trees/{id}/events` | store roles | `{clientId, kind: inspection\|watering\|maintenance\|damage\|disease, onDate, condition, note, photo}` | |
+| POST `/trees/{id}/relocate` · `/death` · `/transfer` · `/removal` · `/removed` · `/replacement` | officer+ | `{clientId, onDate, toAreaId, locationNote, note}` · `{clientId, onDate, note}` ×2 · `{clientId, reason}` · `{clientId, onDate, note}` · tree fields | `/removed` needs the approval; `/replacement` only on a dead or removed tree, once |
+| POST `/trees/{id}/removal/decide` | site head, not the person who asked | `{clientId, approve, note}` | |
+| GET `/trees/reconciliation/{siteId}?start=&end=&export=` | register roles | → `{stock, cohorts}` or CSV | `stock.balanced`; per cohort `planted`, `alive`, `survival`, `replacements_planted`, `inspected` |
+| GET `/esg?siteId=` · GET `/esg/setup/{siteId}` | officer+, auditor; reviewers and owners see their periods · officer+ | → `{periods, metrics}` · `{people}` | |
+| POST `/esg/metrics` · POST `/esg/metrics/{id}/retire` | officer+ | `{siteId, code, name, pillar, unit, definition, boundary, method, computedKey, frameworkRef, ownerUserId}` · — | `computedKey`: water_withdrawal, water_reused, water_discharged, waste_generated, waste_dispatched, tree_survival, env_exceedances; without it the figure is entered |
+| POST `/esg/periods` | officer+ | `{clientId, siteId, periodFrom, periodTo, reviewerUserId}` → `{id, case_no}` | The period has ended and overlaps no other |
+| GET `/esg/periods/{id}?export=` · GET `/esg/periods/{id}/versions/{n}` | as the list | → period with figures (`source`, `approvedValue`, `changedSinceApproval`, `drift`, `currentValue`, `can*` flags) and versions, or CSV · the frozen snapshot | |
+| POST `/esg/periods/{id}/figures/{figureId}/refresh` · POST `…/figures/{figureId}` | the metric's owner or officer+ | `{revision}` · `{revision, qualifier: measured\|estimated\|missing\|zero, value, note, reference, document}` | 409 once approved |
+| POST `…/figures/{figureId}/review` | the period's reviewer, not the person who entered the figure | `{revision, outcome: verified\|returned, note}` | |
+| POST `/esg/periods/{id}/approve` · `/restate` | site head who neither entered nor reviewed · officer+ | `{revision}` · `{revision, reason}` | Approve needs every figure entered and reviewed; a restatement must change a figure |
+
+Evidence links also accept `waste_manifest` and (once approved) `esg_period` by case number.

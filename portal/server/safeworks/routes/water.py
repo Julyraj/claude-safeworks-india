@@ -63,6 +63,11 @@ class Reading(In):
     document: EvidenceFile | None = None
 
 
+class Retire(In):
+    on: date
+    reason: Str2000 = Field(min_length=1)
+
+
 class Void(In):
     reason: Str2000 = Field(min_length=1)
 
@@ -115,6 +120,8 @@ async def meter_at(conn, user: AuthUser, mid: str, lock: bool = False) -> dict:
 
 def period_of(meter: dict, rows: list[dict], d_from: date, d_to: date) -> dict:
     """One meter's part of a period: the entries dated inside it, their sum, and why the sum may be incomplete."""
+    if meter["retired_on"]:
+        d_to = min(d_to, meter["retired_on"])  # a meter taken out of use owes no reading after its last day
     inside = [r for r in rows if d_from <= r["reading_on"] <= d_to and r["volume"] is not None]
     gaps = []
     if meter["kind"] == "totaliser":
@@ -136,6 +143,8 @@ async def balance(conn, site_id: str, d_from: date, d_to: date) -> dict:
         """select m.*,a.code as area_code from water_meters m left join areas a on a.id=m.area_id where m.site_id=$1 order by m.role,m.code""", [site_id], conn)
     parts, storage = [], {"opening": None, "closing": None, "change": None, "gaps": []}
     for m in meters:
+        if m["retired_on"] and m["retired_on"] < d_from:
+            continue  # out of use before the period began
         rows = await entries(conn, m["id"])
         if m["kind"] == "level":
             before = [r["value"] for r in rows if r["reading_on"] < d_from]
@@ -192,7 +201,7 @@ async def meters(siteId: str | None = None, user: AuthUser = Depends(require_use
     if siteId and uuid_param(siteId) not in sites:
         raise not_found()
     rows = await db.q(
-        """select m.id,m.site_id,s.code as site_code,m.code,m.name,m.role,m.water_type,m.kind,m.status,a.code as area_code,
+        """select m.id,m.site_id,s.code as site_code,m.code,m.name,m.role,m.water_type,m.kind,m.status,m.retired_on,a.code as area_code,
                   (select max(r.reading_on) from water_readings r where r.meter_id=m.id and r.voided_at is null) as last_on
              from water_meters m join sites s on s.id=m.site_id left join areas a on a.id=m.area_id
             where m.org_id=$1 and m.site_id=any($2::uuid[]) order by s.code,m.role,m.code""", [user.org_id, [siteId] if siteId else sites])
@@ -241,6 +250,7 @@ async def meter_detail(conn, user: AuthUser, mid: str) -> dict:
     writer = user.role_set() != {"auditor"}
     row["canEnter"] = writer and can_store(user, row["site_id"]) and row["status"] == "active"
     row["canVoid"] = writer and user.is_officer_plus(row["site_id"])
+    row["canRetire"] = row["canVoid"] and row["status"] == "active"
     return row
 
 
@@ -296,6 +306,26 @@ async def add_reading(mid: str, body: Reading, user: AuthUser = Depends(require_
                     changes={"meter": m["code"], "on": body.reading_on, "kind": body.kind, "value": body.value, "volumeKl": body.volume_kl, "late": late},
                     reason=body.reason)
         return JSON(saved, headers=PRIVATE)
+
+
+@router.post("/meters/{mid}/retire")
+async def retire(mid: str, body: Retire, user: AuthUser = Depends(require_user())):
+    """Take a meter out of use from the day after its last day. Its entries stay; later periods leave it out."""
+    require_writer(user)
+    async with db.tx() as c:
+        m = await meter_at(c, user, mid, lock=True)
+        require_officer(user, m["site_id"])
+        if m["status"] != "active":
+            raise conflict("This meter is already out of use.")
+        last = await c.fetchval("select max(reading_on) from water_readings where meter_id=$1 and voided_at is null", m["id"])
+        if body.on > db.to_date(db.local_date()) or (last and body.on < last):
+            raise bad_request("The last day in use is today or earlier, and not before the meter's last entry.")
+        if m["kind"] == "totaliser" and last and body.on != last:
+            raise conflict("Record the meter's final reading on its last day in use first.")
+        await c.execute("update water_meters set status='retired',retired_on=$2 where id=$1", m["id"], body.on)
+        await audit(c, org_id=user.org_id, actor=user, action="update", site_id=m["site_id"], record_type="water_meter", record_id=m["id"],
+                    changes={"code": m["code"], "retiredOn": body.on}, reason=body.reason)
+        return JSON(await meter_detail(c, user, m["id"]), headers=PRIVATE)
 
 
 @router.post("/readings/{rid}/void")

@@ -284,6 +284,24 @@ async def add_metric(body: Metric, user: AuthUser = Depends(require_user())):
         return JSON(row, headers=PRIVATE)
 
 
+@router.post("/metrics/{mid}/retire")
+async def retire_metric(mid: str, user: AuthUser = Depends(require_user())):
+    """Stop reporting a metric. Periods that already hold its figure keep it; new periods leave it out."""
+    require_writer(user)
+    async with db.tx() as c:
+        m = await db.one("select id,site_id,code,status from esg_metrics where id=$1 and org_id=$2 for update", [uuid_param(mid), user.org_id], c)
+        if not m:
+            raise not_found()
+        require_scope(user, m["site_id"])
+        require_officer(user, m["site_id"])
+        if m["status"] != "active":
+            raise conflict("This metric is already retired.")
+        await c.execute("update esg_metrics set status='retired' where id=$1", m["id"])
+        await audit(c, org_id=user.org_id, actor=user, action="update", site_id=m["site_id"], record_type="esg_metric", record_id=m["id"],
+                    changes={"code": m["code"], "status": "retired"})
+        return JSON({"id": m["id"], "status": "retired"}, headers=PRIVATE)
+
+
 @router.post("/periods")
 async def open_period(body: Period, user: AuthUser = Depends(require_user())):
     require_writer(user)

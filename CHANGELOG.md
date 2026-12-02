@@ -1,5 +1,11 @@
 # Changelog
 
+## Portal — water balance, waste register, tree register and ESG figures (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
+- **Water meters and balance**: borewells, purchased supply, consumption points, discharge points and tanks; readings with starting reading, rollover, labelled estimates and voids; a balance for any period that keeps recycled water apart from fresh withdrawal and names incomplete meters.
+- **Waste register**: streams, what was generated, dispatches with their manifest followed to the facility's receipt; more cannot leave than is stored; a short receipt is explained and accepted by a second person.
+- **Tree register**: batches, bulk import, inspections and care, moves that keep the history, deaths, removals approved by a site head, replacements in their own batch; stock reconciliation and survival per batch that replanting cannot raise.
+- **ESG figures**: metrics with definition, boundary and method; figures added up from the records or entered with a source; a named reviewer who can follow each figure to its entries; approval by a third person; frozen versions and restatements.
+
 ## Portal — chemicals, spills and management of change (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
 - **Chemical register**: identity, hazard classes, stock per area as the sum of receipts, issues, transfers, disposals and corrections, and a safety data sheet that a second person approves before workers see it. Every worker can look a chemical up and open its SDS.
 - **Storage rules**: the site's own pairs of hazard classes that must not share an area, approved by a site head; a receipt or transfer that breaks one is refused and names the rule.

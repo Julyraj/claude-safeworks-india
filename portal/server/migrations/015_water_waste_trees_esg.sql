@@ -15,9 +15,11 @@ create table water_meters (
     area_id uuid references areas(id),
     rollover_at numeric check (rollover_at > 0),                         -- the register returns to zero after this value
     status text not null default 'active' check (status in ('active','retired')),
+    retired_on date,                                                     -- its last day in use; later periods leave it out
     created_by uuid not null references users(id),
     created_at timestamptz not null default now(),
     unique (site_id, code),
+    check ((status = 'retired') = (retired_on is not null)),
     check ((role = 'storage') = (kind = 'level')),
     check (rollover_at is null or kind = 'totaliser')
 );

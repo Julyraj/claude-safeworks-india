@@ -27,7 +27,7 @@ type ControlDetail = ControlRow & {
 };
 const label = (s: Standard, e: Edition) => s.code + ":" + e.edition + (e.amendment ? " + " + e.amendment : "");
 const today = localToday;
-const BY_CASE = ["observation", "action", "incident", "inspection_run", "permit", "site_form", "env_exception", "audit", "management_review", "spill", "change_request"];
+const BY_CASE = ["observation", "action", "incident", "inspection_run", "permit", "site_form", "env_exception", "audit", "management_review", "spill", "change_request", "waste_manifest", "esg_period"];
 type GapRow = { id: string; case_no: string; status: string; due_on: string; from_reference: string; to_reference: string; lines: number; pending: number };
 
 /** Where a linked record opens. Opening it runs that record's own permission check. */
@@ -46,6 +46,8 @@ function recordPath(type: string, id: string, admin: boolean): string | null {
     management_review: "/management-reviews/" + id,
     spill: "/spills/" + id,
     change_request: "/changes/" + id,
+    waste_manifest: "/waste",
+    esg_period: "/esg/" + id,
   };
   return paths[type] ?? null;
 }

@@ -48,6 +48,20 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 - **Language packs for these screens are separate files** (`env.<lang>.json`) merged into the shared pack, so site reviewers get one file per language to check.
 - **STP/ETP entry is online-only for now.** Putting it on the offline command queue is the next usability step for operators.
 
+## Decisions for water, waste, trees and ESG (2 Dec 2026)
+
+- **Totals are computed, never stored.** A water volume, a waste stock, a tree count and a survival rate are added up from their entries on every read. A late or voided entry therefore changes the figure by itself, and the only stored totals are the frozen versions of an approved ESG period.
+- **A register meter needs a starting reading** before its first reading and after a replacement, reset or estimate. That one rule covers meter replacement and reset and stops an estimated gap from being counted twice.
+- **A reading is attributed to the day it was taken.** A period is complete for a register meter only with a reading on its last day; otherwise the balance says so and the ESG figure stays missing. The owner may later allow a tolerance.
+- **Recycled water is a separate line.** Reuse comes from the treatment plants' daily volumes and is shown beside fresh withdrawal, never inside it.
+- **Wrong entries are voided, not edited,** by an officer with a reason, for water readings and waste generation.
+- **A waste dispatch is settled only by the facility's receipt.** A different quantity needs a reason and a second person. Until then a dispatched total counts as an estimate.
+- **A replacement tree is a new tree in a replacement batch** that points to the tree it replaces. Survival is always "alive of those planted in the batch", so replanting cannot raise it. A moved tree keeps its record.
+- **An ESG figure is missing rather than partial** when its sources are incomplete. It never shows a number that leaves a meter out.
+- **Three people per period:** owner, named reviewer, approving site head. The reviewer is any site user named on the period, not a new role.
+- **A restatement reopens the period and becomes the next version.** Earlier versions are never changed; each keeps its definitions and its source entries. A restatement that changes no figure is refused.
+- **Framework mappings are free text** and stay unverified. No emission factor, legal limit or carbon method is built in.
+
 ## Decisions for chemicals, spills and management of change (2 Dec 2026)
 
 - **Stock is never typed.** It is the sum of receipts, issues, transfers, disposals and corrections, so the figure can always be explained.
