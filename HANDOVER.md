@@ -1,10 +1,12 @@
-# SafeWorks — complete handover (updated 2 November 2026)
+# SafeWorks — complete handover (updated 2 December 2026)
 
 **Latest work (2 and 3 December 2026): branch `feature/ehs-environment-ims`** (emergency plans, contacts and drills, occupational-health records with restricted access, and a due list with reminders, were added on 3 December) adds the STP/ETP monitoring chain, the consent register, the standards and evidence register, fire equipment with impairments that block permits, consent renewals, internal audits with findings, management reviews, gap reviews and a site evidence pack, a chemical register with safety data sheets, spill records and change requests, and water meters with a site balance, a waste register, a tree register and ESG reporting periods, on top of the pilot branch below. Start with [the pilot handover](portal/docs/PILOT.md) (baseline, how to try it, test results, where to resume) and [the environment guide](portal/docs/ENVIRONMENT.md). This repository is the copy `Julyraj/claude-safeworks-india`; GitHub Actions is disabled here.
 
 The December 2026 EHS pilot is on the separate branch `feature/ehs-pilot-workflows`. Its handover records the verified browser and restore results, reviewer decisions, and the procedure for evaluating the pilot. [Pilot handover](portal/docs/PILOT.md) · [Paper register coverage](portal/docs/PILOT-COVERAGE.md) · [Browser evidence](portal/docs/pilot-evidence/README.md)
 
-> **Status: Library 4.0 and Portal 2.0 are merged into `main` and live.** CI is green (server tests, Docker, one-command Arm install, Android APK); Render serves 2.0 at https://safeworks-portal.onrender.com; releases `portal-v2.0.10` (Portal APK) and the library APK (`v4.0.N` from the next build). The feature branch `feature/safeworks-2.0` is merged and can be deleted.
+> **Status: Library 4.0 and Portal 2.0 are merged into `main`** (2 Nov 2026). CI was green on the merge (server tests, Docker, one-command Arm install, Android APK); latest releases `v4.0.9` (library APK) and `portal-v2.0.10` (Portal APK). The Render test server is **down**: its free database expired on 24 Nov 2026 and the owner chose to leave it (section 2.2). Production hosting is planned in `portal/docs/HOSTING.md`, not started.
+>
+> **This repository is a copy.** `Julyraj/claude-safeworks-india` was copied from `Julyraj/safeworks-india` on 1 Dec 2026 with all branches, tags and history. GitHub Actions is **disabled** here (no CI, no releases, no link-check issues) and it is **not** connected to Render; the original repository is the one Render and CI were set up on. Issues, releases and secrets were not copied.
 
 This file is the single source of truth for continuing SafeWorks in a **new Claude session** (claude.ai/code cloud session or any other). It covers everything done since the project started, the exact state of every part, every decision, every login, the hosting, the open items, and step-by-step instructions to finish the work. A new Claude session should read this file first, then `portal/docs/API.md`, `portal/docs/DECISIONS.md`, `VERIFY.md` and `CONTENT-REVIEW.md`.
 
@@ -14,7 +16,7 @@ Owner: **Makesh** (GitHub `Julyraj`), security engineer with an ME in Industrial
 
 ## 1. What SafeWorks is
 
-Two products in one public repository, **https://github.com/Julyraj/safeworks-india**:
+Two products in one public repository, **https://github.com/Julyraj/safeworks-india** (this copy: **https://github.com/Julyraj/claude-safeworks-india**):
 
 | Product | What it is | Where |
 |---|---|---|
@@ -30,19 +32,19 @@ Two products in one public repository, **https://github.com/Julyraj/safeworks-in
 2. **3.3 (released, on `main`)** — "official documents": every regulation card got Download PDF / Open page buttons labelled **Free / Free · login / Paid**, an Internet Archive fallback, and a **Document downloads** screen (search + filters). Data in `src/data/data-docs.js` (fields `n` name, `u` url, `k` pdf|page, `a` free|free-login|paid, `share` gazette|act|public-domain|open-licence|no|unknown, `c` own-copy path, `v:false` unverified, `note`). Decision: link to official sources, don't host copies (Acts/BIS/ISO are copyrighted; links stay current); shareable documents (Gazette, US public domain, UK open licence) may be hosted in `files/` (rules in `files/README.md`; none hosted yet).
 3. **Weekly link check** (`tools/check_links.py`, `.github/workflows/links.yml`, Sunday 22:00 UTC = Monday 03:30 IST): HEAD then GET, accepts incomplete certificate chains and HTTP 416, confirms a 404 against the site's home page (sites that block GitHub are "could not be checked", not broken), DNS NXDOMAIN = broken, also checks each card's official-site link; opens/updates/closes the GitHub issue **"Broken document links"**; manual mode: Actions → Check document links → Run workflow → paste URLs (results appear as a run annotation). Last run: **0 broken**; issue #1 closed. 8 dead links removed; Karnataka lifts card → India Code; Tamil Nadu lifts card → `tnei.tn.gov.in/pages/downloads` (`ceig.tn.gov.in` and `ceig.karnataka.gov.in` no longer exist).
 4. `CONTENT-REVIEW.md` — about 30 places where library text may be outdated (NBC 2016 → SP 7:2026, IBR 2026, IS 15298-2:2024, TN Fire and Rescue Services Act 2025, KA fire NOC 21 m, ISO 14001:2026 …). Not changed yet — needs the owner's check.
-5. **4.0 (on branch `feature/safeworks-2.0`, not released yet)** — complete redesign, industry-first:
+5. **4.0 (merged into `main` on 2 Nov 2026, released as APK `v4.0.9`)** — complete redesign, industry-first:
    - `src/data/data-industries.js`: **23 industries** (construction, infrastructure, manufacturing, automotive, chemical, pharma, food, foundry, heavy/cement/steel, textiles, plastics/rubber, electronics, wind, solar, power, oil & gas/LPG/fuel, warehousing, mining, water, ports, agri-processing, facilities, corporate ESG), each with names in Hindi/Tamil/Kannada, hazards, **5–8 tasks (181 task packs total)**, regs, procedures, checklists, talks, PPE, statutory duties, portal categories, KPIs. Plus **57 new procedures (`PROCS3`, ids `p3-*`), 57 checklists (`CHECKLISTS4`, `cl4-*`), 57 toolbox talks (`TALKS4`)**. Uncertain numbers carry "(verify)".
    - `src/shell.html` rewritten: Home (hero search + industry tiles, My industry, Recently used, quick tools) → Industry hub `#industry/<id>/<tab>` → Task pack `#pack/<industry>/<task>` (Rules → Procedures → Checklist → Permits → Toolbox talk → Documents; print/save PDF, copy link, My packs). Command palette (`/`, Ctrl/Cmd+K), shortcuts (`?`, `g h/i/r/c`, Esc), risk matrix `#risk`, deadline calculator `#deadlines`, checklist runner with Undo, skeletons, error cards, empty states, dark mode, phone bottom bar + desktop rail. All old routes still work.
    - `design/tokens.css` = one palette for the library, field app and admin console (navy ink, concrete paper, hi-vis yellow primary, ISO 7010 colours for meaning). `build.py` inlines it at `/*__TOKENS__*/`.
    - Tested with Playwright: every route at 390×844 and 1280×800, 207 hub-tab routes and 181 packs, 0 errors, 0 horizontal overflow.
 
-### 2.2 Portal 1.x (live now on Render, on `main`)
+### 2.2 Portal 1.x (replaced by 2.0 on 2 Nov 2026; its tables are kept in schema `v1_archive`)
 1. Built in TypeScript, then **rewritten in Python** at the owner's request ("lowest risk"): FastAPI 0.162, asyncpg, uvicorn, PostgreSQL 16, pure-ASGI guard middleware, scrypt passwords, signed photo links, Server-Timing. Load test: **1,000 users, 0 failures in 69,349 requests, screens p95 167 ms**.
 2. Deployment kit: `portal/Dockerfile` (Node only builds the web; Python 3.12-slim runtime, non-root), `portal/docker-compose.yml`, `portal/deploy/install.sh` (one command on Ubuntu: Docker, firewall incl. Oracle iptables, `.env` with random secrets, Caddy HTTPS via `<ip-dashes>.sslip.io`, daily `pg_dump` + photo backups to `/var/backups/safeworks`, `restore.sh`), CI `.github/workflows/portal.yml` (pytest ×2, load test, Docker, Arm install test on `ubuntu-24.04-arm`, Android APK, releases `portal-v1.0.N`).
-3. **Render test server — LIVE: https://safeworks-portal.onrender.com** (Blueprint `render.yaml`, free plan, Singapore, `STORAGE_DRIVER=db`, `autoDeployTrigger: checksPass` = deploys a new `main` commit only after CI passes). Free-plan limits: sleeps after 15 min idle (~1 min to wake), free database expires 30 days after creation (created 25 Oct 2026 → **expires 24 Nov 2026**, deleted ~8 Dec unless upgraded or recreated), Singapore region → test data only.
-4. **Oracle Cloud Always Free** was chosen for testing but sign-up failed 3 times (card/verification). Advice given: use a credit card (not debit/prepaid), home Wi-Fi, wait a day; Plan B = Render (done). Production recommendation: AWS Lightsail Mumbai ~US$12/month or Oracle Mumbai when sign-up works.
+3. **Render test server — DOWN since 24 Nov 2026: https://safeworks-portal.onrender.com.** It served Portal 2.0 from 2 Nov until its free database expired; the owner chose to leave it (1 Dec). Render deletes the expired database around 8 Dec; it held demo data only. To bring the test server back, follow `portal/docs/HOSTING.md` §4.6. Setup, for reference: Blueprint `render.yaml`, free plan, Singapore, `STORAGE_DRIVER=db`, `autoDeployTrigger: checksPass` = deploys a new `main` commit only after CI passes). Free-plan limits: sleeps after 15 min idle (~1 min to wake), free database expires 30 days after creation (created 25 Oct 2026 → **expires 24 Nov 2026**, deleted ~8 Dec unless upgraded or recreated), Singapore region → test data only.
+4. **Oracle Cloud Always Free** was chosen for testing but sign-up failed 3 times (card/verification). Advice given: use a credit card (not debit/prepaid), home Wi-Fi, wait a day; Plan B = Render (done). Production recommendation (3 Nov, owner to confirm): **AWS Lightsail Mumbai 2 GB, US$12/month + GST**; full comparison and steps in `portal/docs/HOSTING.md`.
 
-### 2.3 Portal 2.0 (on branch `feature/safeworks-2.0`, in progress)
+### 2.3 Portal 2.0 (merged into `main` on 2 Nov 2026, released as APK `portal-v2.0.10`)
 Rebuilt to the owner's Portal Build Brief (Parts 1–3) and the request: "3 steps or fewer for the primary goal, smart defaults, automation, proactive insights, clean responsive UI with keyboard shortcuts, full error handling, empty states, loading skeletons, undo safeguards, complete code with zero placeholders or TODOs."
 
 | Piece | Files | State (integration pass, 2 Nov 2026) |
@@ -54,25 +56,16 @@ Rebuilt to the owner's Portal Build Brief (Parts 1–3) and the request: "3 step
 | Field app (PWA + Android) | `portal/web/src/field/**`: offline IndexedDB store + outbox + sync engine, session, Home, QuickReport, Reports, ObservationDetail, triage sheet, Actions, ActionDetail, Inspections, RunRoute, Scan, Outbox, Notifications, Settings (incl. Web Push switch), ServerAddress; `public/sw.js` (offline shell + push) | **Done, tested end to end (2 Nov)** against the real server at 390×844: online report → case number; offline anonymous report → outbox pending → online → synced; photos uploaded with SHA-256 match; triage accept_assign with inline action; extreme band → interim control required → stop-work alert to SH-TN1; complete refused without after-photo, accepted with one; owner cannot verify (no button, API 403); verifier → Closed, seen by the worker in My reports; inspection with a failed item blocked until its action exists → signed → submitted (score, Fail, 1 action) → report through the signed link; every other sync op and REST call with the exact bodies the app builds. |
 | QR public form | `portal/web/src/qr/QrApp.tsx`, `portal/web/q/index.html` | **Done, tested end to end**: real area token, Tamil, anonymous with a photo → case number → status page. |
 | Admin console | `portal/web/src/admin/**`: login with MFA, shell, Dashboard, Attention, Observations (+ triage drawer), Actions, Inspections, Sites (3-step wizard), Equipment, QR codes (posters), People, Contractors, Users (CSV import), Categories, Risk matrix, Due dates & reminders, Rule sets, Templates (builder), Languages, Audit log, Privacy, Retention, Settings, Health | **Done, tested end to end (2 Nov)** at 1280×800: ADMIN01 MFA enrolment with a computed TOTP → dashboard KPIs → attention → wizard creates TN7 (industry food, 9 areas, 10 posters) → poster through the signed link → users CSV import (3) → template copy + question with action-on-fail → submit for review → approved by HSE01 (MFA) → audit chain verified → site edit, equipment CSV import, settings, retention dry run + legal hold, privacy request saved → all 25 console pages open → Hindi and back. Site scope: SO-TN1 gets 404 for a KA1 observation. **Playwright run: 84/84 checks, twice in a row, no console errors, no failed requests** (only the deliberate refusals). |
-| Deploy/CI for 2.0 | `portal/Dockerfile` (copies `design/`), `render.yaml` (health `/api/v1/health`, new `FIELD_ENCRYPTION_KEY` generated), `docker-compose.yml`, `deploy/install.sh` (adds `FIELD_ENCRYPTION_KEY`, also to existing installs), `.github/workflows/portal.yml` (v2 login bodies, APK `2.0.N`, releases `portal-v2.0.N`) | **Updated**, not yet run in CI (runs when merged to `main`). |
+| Deploy/CI for 2.0 | `portal/Dockerfile` (copies `design/`), `render.yaml` (health `/api/v1/health`, new `FIELD_ENCRYPTION_KEY` generated), `docker-compose.yml`, `deploy/install.sh` (adds `FIELD_ENCRYPTION_KEY`, also to existing installs), `.github/workflows/portal.yml` (v2 login bodies, APK `2.0.N`, releases `portal-v2.0.N`) | **Done**: green in CI on the merge to `main` (2 Nov); Render deployed 2.0; release `portal-v2.0.10`. |
 | Docs | `portal/docs/API.md`, `portal/docs/DECISIONS.md`, `VERIFY.md` (root), `portal/web/src/shared/README.md`, `portal/README.md`, `README.md`, `CHANGELOG.md` | **Done (2 Nov)**: `portal/README.md` rewritten for 2.0 (roles, flows, run locally, tests, load test, Render, Android, every environment variable); `README.md` and `CHANGELOG.md` have the Library 4.0 and Portal 2.0 entries and the new counts. |
 
 ---
 
 ## 3. Logins
 
-**Never put passwords in chat or in the repo.** The password for every login below is whatever was typed into Render's `SEED_ADMIN_PASSWORD` when the Blueprint was created (`DEMO_PASSWORD` was left empty, so the demo users share it).
+**Never put passwords in chat or in the repo.** On Render the password for every login below was whatever was typed into `SEED_ADMIN_PASSWORD` when the Blueprint was created (`DEMO_PASSWORD` was left empty, so the demo users share it). On a local or `install.sh --demo` server it is the password given to the seed script.
 
-### Portal 1.x — live now on https://safeworks-portal.onrender.com
-| Login (employee ID) | Role | Where |
-|---|---|---|
-| `ADMIN01` | Admin | Admin console `/admin/` (and the portal) |
-| `SO-PS01-1`, `SO-PS01-2` … `SO-PS05-x` | Safety officers, sites PS01–PS05 | Portal `/` |
-| `SUP-PS01-1` … `SUP-PS0x-6` | Supervisors | Portal `/` |
-| `VIEW01` | Management viewer | Admin console (read only) |
-| `AUD01` | Auditor | Read only |
-
-### Portal 2.0 — after it is merged and Render redeploys (the database is re-seeded with these)
+### Portal 2.0 — demo logins (created by `scripts/seed.py --demo`)
 | Login | Role | Notes |
 |---|---|---|
 | `ADMIN01` | Admin | **MFA required**: first sign-in shows a QR to scan with an authenticator app (Google Authenticator, Microsoft Authenticator, Aegis) |
@@ -87,6 +80,8 @@ Rebuilt to the owner's Portal Build Brief (Parts 1–3) and the request: "3 step
 Sample sites (placeholders until the real 5 sites are known): **TN1** construction site (Chennai, `BOCW_TN_LEGACY`), **TN2** construction site, **TN3** factory (`TN_FACTORY_LEGACY`), **KA1** construction site (`BOCW_KA_PROVISIONAL`), **KA2** chemical factory (`KA_FACTORY_LEGACY`).
 
 QR form for a site area: `https://<server>/q/<token>` (tokens are printed on the posters in the admin console → QR codes).
+
+Portal 1.x logins (`SO-PS01-1`, `SUP-PS01-1`, `VIEW01` …) no longer exist: 2.0 re-seeded the demo company and moved the 1.x tables to schema `v1_archive`.
 
 ---
 
@@ -111,9 +106,9 @@ QR form for a site area: `https://<server>/q/<token>` (tokens are printed on the
 1. Review `CONTENT-REVIEW.md` (~30 library items) and `VERIFY.md` (legal clocks, form numbers, intervals) with a qualified person; name a legal reviewer before Phase 2 (incidents).
 2. Send PDF links for Karnataka state rules that still link only to the Labour Department home page (Karnataka sites block automated access), and the eGazette PDFs for OSH (Central) Rules 2026 G.S.R. 345(E) and IR (Central) Rules 2026 G.S.R. 342(E).
 3. Confirm the 5 real sites (names, state, type), user count, crew languages per site, pilot site.
-4. Decide production hosting (Lightsail Mumbai or Oracle Mumbai) before the pilot; the Render database expires 24 Nov 2026 (plan: `portal/docs/HOSTING.md`).
+4. Decide production hosting before the pilot. Recommended: Lightsail Mumbai (plan and steps: `portal/docs/HOSTING.md`). First decide the production address, because it is printed in every QR poster. The Render test server has been down since its database expired on 24 Nov 2026.
 5. Optional, paid or account-bound: SMTP for emails, Firebase for Android push, WhatsApp provider (Phase 2), a domain name.
-6. Delete the leftover GitHub branch `feature/document-downloads` (Claude's GitHub proxy can't delete branches).
+6. Delete the merged GitHub branches `feature/document-downloads` and `feature/safeworks-2.0` (both fully contained in `main`; Claude's GitHub proxy can't delete branches). Say what to do with the three unmerged branches listed in section 9.
 7. Translations are drafts — have site staff review Hindi, Tamil and Kannada.
 
 ---
@@ -122,21 +117,22 @@ QR form for a site area: `https://<server>/q/<token>` (tokens are printed on the
 
 ### Step 1 — Start the session
 1. Open **https://claude.ai/code** and start a new session (cloud environment).
-2. Connect GitHub if asked, and choose the repository **Julyraj/safeworks-india**.
-3. If you can pick a branch, pick **`feature/safeworks-2.0`**. If not, the prompt below tells Claude to switch.
+2. Connect GitHub if asked, and choose the repository **Julyraj/claude-safeworks-india** (this copy; the original is `Julyraj/safeworks-india`).
+3. If you can pick a branch, pick **`main`**.
 4. Optional but helpful: start it from the **"EHS Safety"** project so the briefs are available, or attach these files to the first message: `SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brief.md` (or Parts 1–3). The essentials are already in the repo (`HANDOVER.md`, `portal/docs/API.md`, `DECISIONS.md`, `VERIFY.md`), so the session can work without them.
 
 ### Step 2 — Paste this first message (copy everything inside the box)
 
 ```
-You are continuing the SafeWorks project in the repo Julyraj/safeworks-india (branch main).
-Library 4.0 and Portal 2.0 are merged, live on Render and green in CI.
+You are continuing the SafeWorks project in the repo Julyraj/claude-safeworks-india (branch main),
+a copy of Julyraj/safeworks-india. Library 4.0 and Portal 2.0 are merged. GitHub Actions is disabled in this copy,
+so "green" means the checks in step 2 pass on your machine. The Render test server is down (expired database).
 1. Read HANDOVER.md fully, then portal/README.md, portal/docs/API.md, portal/docs/DECISIONS.md, VERIFY.md.
 2. Set up the environment as HANDOVER.md section 7 says and confirm everything is still green:
    pyflakes + pytest (disk and STORAGE_DRIVER=db) in portal/server; npm run typecheck && npm run build in portal/web;
    python3 build.py; node portal/e2e/e2e-real.cjs (wipes the local database it points at).
 3. Then do the next item I ask for (examples: apply my answers to HANDOVER.md section 5; Phase 2 incidents with
-   statutory timers; equipment registers; production hosting). Work on a feature branch, keep CI green, merge to main.
+   statutory timers; equipment registers; production hosting). Work on a feature branch, keep the step-2 checks green, merge to main.
 4. Commit and push after every finished step (stop hook requires it). Never put passwords in chat or in the repo.
 5. Explain results to me briefly, mentor-style, in plain words. Ask me only for decisions listed in HANDOVER.md section 5.
 ```
@@ -145,13 +141,13 @@ Library 4.0 and Portal 2.0 are merged, live on Render and green in CI.
 - Watch the task list on the right. If the session stops (limits), open it again and type **"Continue from HANDOVER.md where you stopped; check git log first."**
 - Do not paste passwords. If Claude needs to sign in to test, it uses the demo password it sets itself on its own local database.
 
-### Step 4 — After the merge, check it yourself (10 minutes)
-1. Open **https://github.com/Julyraj/safeworks-india/actions** — "SafeWorks Portal", "Build Android app" and "Check document links" should be green.
-2. Wait for Render to redeploy (Render dashboard → safeworks-portal → Events → "Deploy live"), then open **https://safeworks-portal.onrender.com** (first load may take ~1 minute while it wakes).
-3. Because 2.0 creates a new schema, the 1.x data is archived (schema `v1_archive`) and the demo company is re-seeded. Sign in as `WORKER-TN1-1` → tap **Report** → pick a type → take a photo → **Submit**. Then sign in as `SO-TN1` → **Triage** → tap a matrix cell → **Assign**. Then `OWN-TN1-1` → the action → after-photo → **Complete**. Then `VER-TN1` → **Verify** → **Effective**. The report should show **Closed**.
-4. Admin console: **https://safeworks-portal.onrender.com/admin/** → `ADMIN01` → scan the MFA QR with an authenticator app → Dashboard; Sites → New site → pick an industry → Create → print a QR poster.
-5. Library: **https://safeworks-portal.onrender.com/library/** (and GitHub Pages) → pick an industry → a task → the pack.
-6. Android: GitHub → Releases → newest `portal-v2.0.N` → download `SafeWorks-Portal.apk` → install → enter the server address `https://safeworks-portal.onrender.com` → sign in.
+### Step 4 — Check a running server yourself (10 minutes)
+`<server>` is the server's address: the production server once it exists (`portal/docs/HOSTING.md`), or the Render test server if it is brought back (§4.6 there). CI results are only on the original repository (https://github.com/Julyraj/safeworks-india/actions); this copy has Actions disabled.
+1. Open **https://&lt;server&gt;/api/v1/health**. It should answer within a minute.
+2. On a demo server (Render or `install.sh --demo`): sign in as `WORKER-TN1-1` → tap **Report** → pick a type → take a photo → **Submit**. Then sign in as `SO-TN1` → **Triage** → tap a matrix cell → **Assign**. Then `OWN-TN1-1` → the action → after-photo → **Complete**. Then `VER-TN1` → **Verify** → **Effective**. The report should show **Closed**.
+3. Admin console: **https://&lt;server&gt;/admin/** → `ADMIN01` → scan the MFA QR with an authenticator app → Dashboard; Sites → New site → pick an industry → Create → print a QR poster.
+4. Library: **https://&lt;server&gt;/library/** (and GitHub Pages) → pick an industry → a task → the pack.
+5. Android: original repository → Releases → newest `portal-v2.0.N` → download `SafeWorks-Portal.apk` → install → enter the server address → sign in.
 
 ---
 
@@ -224,15 +220,18 @@ render.yaml               Render Blueprint (test server)
 .github/workflows/        portal.yml (tests, docker, arm install, APK), android.yml (library APK), links.yml (weekly link check)
 ```
 
-Branches: `main` = library 3.3 + portal 1.1 (live). `feature/safeworks-2.0` = library 4.0 + portal 2.0 (in progress, last commit `81ae381` or later). `feature/document-downloads` = old, can be deleted.
+Branches (checked 2 Dec 2026):
+- `main` = library 4.0 + portal 2.0, plus the hosting plan and the colleague pack (`docs/colleague-pack/`).
+- `feature/safeworks-2.0`, `feature/document-downloads`: fully merged into `main`; can be deleted.
+- **Not merged, not described in this file** (made by other sessions; read their `git log` before using them): `feature/ehs-pilot-workflows` (27 commits ahead of `main`, last 1 Dec, "Run the private SafeWorks pilot directly from a Codespaces checkout"), `v2-ui-redesign` (21 ahead, last 5 Nov, "Enablement suite … guide deck, reference"), `main-d2jizp` (15 ahead, last 4 Nov, "Version 1 test results after F27 and the Firefox fixes").
 
-Releases: library APK `v3.3.N` (latest `v3.3.7`), portal APK `portal-v1.0.N`; after the merge `portal-v2.0.N`.
+Releases (on the original repository only; releases were not copied): library APK `v4.0.9` (earlier `v3.3.N`), portal APK `portal-v2.0.10` (earlier `portal-v1.0.N`).
 
 ---
 
 ## 10. Lessons learned (save time)
 
-- **Stop hook**: the session requires every change to be committed and pushed before ending a turn. Use a feature branch for work in progress so `main` (which auto-deploys to Render after CI) isn't touched.
+- **Stop hook**: the session requires every change to be committed and pushed before ending a turn. Use a feature branch for work in progress so `main` isn't touched (in the original repository `main` auto-deploys to Render after CI; this copy has neither).
 - **GitHub from Claude**: `gh` works for runs, issues, releases; the proxy blocks GraphQL (`gh issue view` fails → use `gh api repos/...`), blocks deleting branches, and blocks downloading Actions logs (use run annotations or issue comments to read results).
 - **Web fetching** is rate-limited per hour; Karnataka government sites and eGazette block or time out from abroad (GitHub runners and Claude's tools). Use the link checker's by-hand mode on GitHub to probe URLs.
 - **Docker Hub** is blocked in the Claude sandbox; container builds are verified in CI (`docker` and `install-arm` jobs).
