@@ -238,7 +238,8 @@ async def ladder_job(c) -> None:
                 for o in late_esc:
                     await c.execute("insert into escalations (org_id, record_type, record_id, level, reason, target_user_ids) values ($1,'observation',$2,1,'triage_sla',$3) on conflict do nothing",
                                     org["id"], o["id"], heads)
-        # verification SLA: the safety officers, again the safety officers, then the site head
+        # verification SLA: the safety officers, again the safety officers, then the site head (who is told and cannot
+        # approve) together with the EHS Head (who can)
         completed = await db.q(
             """select a.*, s.code as site_code, r.verify_within_hours from actions a join sites s on s.id = a.site_id
                  left join due_date_rules r on r.org_id = a.org_id and r.band = a.band and (r.site_id = a.site_id or r.site_id is null)
@@ -254,7 +255,7 @@ async def ladder_job(c) -> None:
             level = 1 if overdue_h < hours * 2 else 2 if overdue_h < hours * 3 else 3
             if not await _once(c, f"verify_sla:{a['id']}:{level}"):
                 continue
-            roles = {1: ["site_safety_officer"], 2: ["site_safety_officer"], 3: ["site_head"]}[level]
+            roles = {1: ["site_safety_officer"], 2: ["site_safety_officer"], 3: ["site_head", "hse_manager"]}[level]
             recipients = await users_with_roles(c, a["site_id"], roles, org["id"])
             await notify(c, org_id=org["id"], recipients=[r for r in recipients if r not in (a["owner_user_id"], a["completed_by"])], event_type="verification_sla", record_type="action",
                          record_id=a["id"], key="verification_sla", params={"caseNo": a["case_no"], "completed": fmt_dt(a["completed_at"]), "hours": hours}, link=link_for("action", a["id"]))

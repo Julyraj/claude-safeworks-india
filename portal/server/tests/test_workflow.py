@@ -81,6 +81,9 @@ def test_verifier_separation_and_close_loop(ctx):
     denied = ctx.verify(aid, "VER1")  # the separate verifier role no longer approves closures
     assert denied.status_code == 403 and "safety officer" in denied.json()["error"]
     assert ctx.get("VER1", f"/api/v1/actions/{aid}").json()["can"]["verify"] is False
+    assert ctx.verify(aid, "SH1").status_code == 403  # nor does the plant or project head
+    assert ctx.get("SH1", f"/api/v1/actions/{aid}").json()["can"]["verify"] is False
+    assert ctx.get("HSE", f"/api/v1/actions/{aid}").json()["can"]["verify"] is True  # the EHS Head may, at any site
     r = ctx.verify(aid, "SO3")
     assert r.status_code == 200 and r.json()["status"] == "verified" and r.json()["verifierName"] == "Officer Three"
     o = ctx.get("SO1", f"/api/v1/observations/{oid}").json()

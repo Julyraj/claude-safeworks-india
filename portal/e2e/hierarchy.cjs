@@ -217,8 +217,10 @@ const shot = (s, name) => s.page.screenshot({ path: path.join(out, name + ".png"
     check("the audit report downloads as a CSV file", typeof csv === "string" && csv.includes("Scaffold tags out of date"));
     for (const pt of shared.points) {
       await complete(own1, pt.action_id, "Done " + tag);
+      await approveClosure(sh1, pt.action_id, 403);
       await approveClosure(so1, pt.action_id);
     }
+    check("the project head cannot approve a closure");
     check("when the safety officer approves the last closure the audit closes", (await call(hse.token, "GET", aurl)).status === "closed");
 
     // ---------------------------------------------------------------- 5. the site dashboard and the EHS Head dashboard

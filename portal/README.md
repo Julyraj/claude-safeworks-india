@@ -19,7 +19,7 @@ The API contract is `docs/API.md` (types in `web/src/shared/types.ts`), the desi
 | Action owner | start and complete assigned actions (completion note, cause addressed, after-photo), ask for a date change, dispute | verify their own action |
 | Verifier | read their site's records | verify an action (since 4 Dec 2026 closures are approved by safety officers only) |
 | Site safety officer | verify completed actions they neither own nor completed (effective / not effective), triage, assign, reassign, comment, run inspections, issue enrolment codes, site areas/QR/schedules | approve a template they wrote |
-| Site head | as officer, plus approvals (3rd date change, cancellations), stop-work acknowledgement | — |
+| Site head | as officer, plus approvals (3rd date change, cancellations), stop-work acknowledgement | verify an action (since 4 Dec 2026) |
 | HSE manager (all sites) | safety configuration: templates, categories, risk matrix, due dates, ladders, rule sets | — |
 | Admin (all sites) | people, sites, users, settings, privacy, retention | triage, assign, verify, see medical data or an anonymous reporter |
 | Auditor (all sites, time-limited) | read everything in scope | change anything |

@@ -11,7 +11,7 @@ works for a company with a head office, construction sites and industrial plants
 | Safety officer of a site or plant (often 4–5) | Safety officer (`site_safety_officer`) | Everything at their location | Approve reports, name the person, department and due date, approve closures, approve and stop permits, fill checklists, audit when assigned |
 | Site in-charge (construction) / Department in-charge (plant) | `site_incharge` | The site group, the site's audits and dashboard | Give the first permit approval where named; stop work with a reason |
 | Site manager (construction) / Department head (plant) | `department_head` | The same | The same |
-| Head of the whole plant or project | Plant head / Project head (`site_head`) | Everything at their location | Name the permit approvers; may always give the first permit approval; stop work |
+| Head of the whole plant or project | Plant head / Project head (`site_head`) | Everything at their location | Name the permit approvers; may always give the first permit approval; stop work. Does not approve the closure of an action |
 | Head-office safety officer | `ho_safety_officer` | Every site, like the EHS Head, with reporter names | Nothing: read only |
 | EHS Head | `hse_manager` | Every site | Everything a safety officer can, at any site; assign and review safety audits; set the rules |
 | CEO | `ceo` | Every site, without reporter names | Nothing: read only |
@@ -130,11 +130,13 @@ The browser test `portal/e2e/hierarchy.cjs` runs all of this.
 ## Limits to know
 
 - "PDF" is the browser's Save as PDF on the printed page. The server writes CSV only; no PDF library was added.
-- Closures are approved by safety officers only: a safety officer of the location, its plant or project head, or the
-  EHS Head, and never the person who owns or completed the work. The separate **Verifier** role from earlier versions
-  no longer approves a closure; it still reads its site's records and nobody needs to be given it. For a spill, a drill
-  or an environmental exception the closing officer must not be the one who reported, investigated or coordinated it,
-  so a location needs a second safety officer or its head for those (the demo has `SO2-<site>`).
+- The closure of an action is approved by safety officers only: a safety officer of the location or the EHS Head, and
+  never the person who owns or completed the work. The plant or project head and the separate **Verifier** role from
+  earlier versions no longer approve it; both still read the records. A location with one safety officer who is also
+  the responsible person for an action needs the EHS Head to approve that closure.
+- A spill, a drill or an environmental exception is closed by a safety officer or the plant or project head who did
+  not report, investigate or coordinate it (the demo has a second officer, `SO2-<site>`). The head's part in these
+  three registers is unchanged and open for the owner.
 - The first permit approval applies only where approvers are named. A plant permit from a requester with no department
   goes to the whole-plant approver or the plant head.
 - The dashboard lists show the first 500 rows of each kind; the CSV files hold up to 2,000.

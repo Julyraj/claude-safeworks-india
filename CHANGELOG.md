@@ -7,7 +7,7 @@
 - **Checklists and inspections** are started and filled by safety officers only.
 - **Permit approvers**: named when a site or department is set up. A permit goes to the head of the location or department first, then to the safety officer. Either can stop the work; the reason and the person are recorded.
 - **Safety audits**: assigned by the EHS Head to a safety officer for a site and a date, kept apart from observations, reviewed once by the EHS Head and shared with the site with a responsible person and a due date for each point.
-- **Closures are approved by safety officers only**: the separate Verifier role can no longer approve the closure of an action or close a spill, drill or environmental exception. A safety officer of the location, its plant or project head or the EHS Head does, and never the person who owns or completed the work. Every demo site has a second safety officer (`SO2-<site>`).
+- **Closures are approved by safety officers only**: the separate Verifier role can no longer approve the closure of an action or close a spill, drill or environmental exception. The plant or project head no longer approves the closure of an action either. A safety officer of the location or the EHS Head does, and never the person who owns or completed the work. Spill, drill and exception records are still closed by a safety officer or the head who took no part. Every demo site has a second safety officer (`SO2-<site>`).
 - **Dashboards**: a site dashboard and an EHS Head dashboard with filters for site, location, safety officer, open or closed and day, week, month or chosen dates; reports as CSV or a printed page.
 
 ## Portal — what is due, and reminders (branch `feature/ehs-environment-ims`, 3 Dec 2026, not released)
