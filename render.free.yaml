@@ -1,0 +1,61 @@
+# Free TEST server for the SafeWorks pilot build: the app on Render's free plan, the database on Neon's free plan.
+# Render's own free database expires 30 days after it is created; Neon's free plan has no expiry date.
+# Steps for both dashboards are in portal/docs/HOSTING.md, section "Free test server: Render + Neon".
+#
+# Render → New → Blueprint → this repository → Blueprint Path: render.free.yaml → fill in the three values → Apply.
+#
+# Free-plan limits (fine for showing the app, not for a pilot with real workers):
+#  - the server sleeps after 15 minutes without use; the next request wakes it in about a minute
+#  - while it sleeps nothing runs: no morning reminders, no escalations, no digests
+#  - the database is 1 GB and has no backups
+#  - hosted in Singapore; use only the demo company, never real worker or health data
+# Photos and documents are stored inside the database (STORAGE_DRIVER=db) because free servers have no permanent disk.
+
+services:
+  - type: web
+    name: safeworks-pilot
+    runtime: docker
+    plan: free
+    region: singapore
+    # The pilot work is on this branch until pull request #1 is merged; change it to main afterwards.
+    branch: feature/ehs-environment-ims
+    dockerfilePath: ./portal/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    # GitHub Actions is disabled in this repository, so there are no checks to wait for: deploy each push.
+    autoDeployTrigger: commit
+    envVars:
+      # Neon's connection string, copied with "Connection pooling" switched OFF. You'll be asked for it.
+      - key: DATABASE_URL
+        sync: false
+      - key: FILE_SIGNING_SECRET
+        generateValue: true
+      # Encrypts phone numbers, reporter contacts, health findings and MFA secrets at rest.
+      # Deleting and recreating this service makes a new key, and data encrypted with the old one cannot be read.
+      - key: FIELD_ENCRYPTION_KEY
+        generateValue: true
+      - key: STORAGE_DRIVER
+        value: db
+      - key: TRUST_PROXY
+        value: "true"
+      - key: RUN_JOBS
+        value: "true"
+      - key: SEED_ON_START
+        value: "true"
+      - key: SEED_DEMO
+        value: "true"
+      - key: SEED_COMPANY
+        value: SafeWorks Test Company
+      - key: SEED_ADMIN_ID
+        value: ADMIN01
+      # Password for the ADMIN01 login (8+ characters with letters and numbers). You'll be asked for it.
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+      # Password for the sample users (SO-TN1, OWN-TN1-1, VER-TN1, HSE01 …). Leave empty to use the admin password.
+      - key: DEMO_PASSWORD
+        sync: false
+      # Neon's free plan allows few connections at once; the free server is one small process.
+      - key: DB_POOL_MAX
+        value: "8"
+      - key: WEB_CONCURRENCY
+        value: "1"

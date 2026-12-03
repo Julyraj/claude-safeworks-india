@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 SERVER_ROOT = Path(__file__).resolve().parent.parent  # portal/server
 PORTAL_ROOT = SERVER_ROOT.parent  # portal/
@@ -20,6 +21,21 @@ def env(name: str, default: str | None = None) -> str:
     return value
 
 
+# Settings some hosted PostgreSQL providers add to the connection string that this driver cannot use.
+LIBPQ_ONLY = {"channel_binding"}
+
+
+def database_dsn(url: str) -> str:
+    """Drop connection-string settings that only the libpq client understands (Neon adds channel_binding=require).
+
+    The driver would send an unknown one to the server as a session setting and the server would refuse the
+    connection. Encryption is not affected: sslmode in the same string still requires TLS.
+    """
+    parts = urlsplit(url)
+    kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in LIBPQ_ONLY]
+    return urlunsplit(parts._replace(query=urlencode(kept)))
+
+
 IS_PROD = os.environ.get("APP_ENV", os.environ.get("NODE_ENV", "")) == "production"
 
 # Dev-only defaults; production refuses to start without real values (see app.lifespan).
@@ -32,7 +48,7 @@ class Config:
     version = VERSION
     port = int(env("PORT", "8080"))
     host = env("HOST", "0.0.0.0")
-    database_url = env("DATABASE_URL", "postgres://safeworks:safeworks@127.0.0.1:5432/safeworks")
+    database_url = database_dsn(env("DATABASE_URL", "postgres://safeworks:safeworks@127.0.0.1:5432/safeworks"))
     db_pool_max = int(env("DB_POOL_MAX", "20"))
     storage_dir = Path(env("STORAGE_DIR", str(SERVER_ROOT / "storage"))).resolve()
     # "disk" (default) keeps files in STORAGE_DIR; "db" keeps them in PostgreSQL (hosts without a persistent disk)
