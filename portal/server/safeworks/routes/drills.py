@@ -573,7 +573,7 @@ async def decide(did: str, operation: Literal["review", "close", "cancel"], body
             if row["status"] != "reviewed":
                 raise conflict("Complete the review of the drill first.")
             if not can_close(user, row):
-                raise forbidden("Closure is an independent check by a verifier or site head who did not coordinate or record the drill.")
+                raise forbidden("Closure is an independent check by a safety officer or site head who did not coordinate or record the drill.")
             gaps = await db.q(
                 """select f.number,(select count(*) from actions a where a.source_type='drill_finding' and a.source_id=f.id and a.status<>'cancelled')::int as actions,
                           (select count(*) from actions a where a.source_type='drill_finding' and a.source_id=f.id and a.status not in ('cancelled','verified','closed'))::int as open

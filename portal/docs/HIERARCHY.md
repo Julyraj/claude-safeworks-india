@@ -33,7 +33,8 @@ Roles are given under **Users** in the console. A person's department is set und
    a plant's group sees the whole plant and can narrow the list to one department; the list marks "my department".
 4. The responsible person closes the action with a note and an after-photo. The group sees it as **Waiting for the
    safety officer**.
-5. A safety officer approves the closure. The post moves to **Closed** and the group is told.
+5. A safety officer approves the closure (not the responsible person, and not the old Verifier role). The post moves to
+   **Closed** and the group is told.
 
 The group reads; it does not approve. The reporter's name is not shown to the group.
 
@@ -129,8 +130,11 @@ The browser test `portal/e2e/hierarchy.cjs` runs all of this.
 ## Limits to know
 
 - "PDF" is the browser's Save as PDF on the printed page. The server writes CSV only; no PDF library was added.
-- The separate **Verifier** role from earlier versions can still approve a closure, alongside safety officers. If only
-  safety officers should, do not give that role to anyone.
+- Closures are approved by safety officers only: a safety officer of the location, its plant or project head, or the
+  EHS Head, and never the person who owns or completed the work. The separate **Verifier** role from earlier versions
+  no longer approves a closure; it still reads its site's records and nobody needs to be given it. For a spill, a drill
+  or an environmental exception the closing officer must not be the one who reported, investigated or coordinated it,
+  so a location needs a second safety officer or its head for those (the demo has `SO2-<site>`).
 - The first permit approval applies only where approvers are named. A plant permit from a requester with no department
   goes to the whole-plant approver or the plant head.
 - The dashboard lists show the first 500 rows of each kind; the CSV files hold up to 2,000.

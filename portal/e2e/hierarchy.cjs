@@ -32,7 +32,7 @@ const shot = (s, name) => s.page.screenshot({ path: path.join(out, name + ".png"
 (async () => {
   const so1 = await login("SO-KA1"), sh1 = await login("SH-KA1"), si1 = await login("SI-KA1"), own1 = await login("OWN-KA1-1"), w1 = await login("WORKER-KA1-1");
   const so2 = await login("SO-KA2"), dh2 = await login("DH-KA2"), own2 = await login("OWN-KA2-3"), w2 = await login("WORKER-KA2-1");
-  const hse = await login("HSE01"), ceo = await login("CEO01", "admin"), hoso = await login("HOSO01", "admin");
+  const hse = await login("HSE01"), ceo = await login("CEO01", "admin"), hoso = await login("HOSO01", "admin"), ver2 = await login("VER-KA2");
   const ka1 = so1.me.sites.find((s) => s.code === "KA1").id, ka2 = so2.me.sites.find((s) => s.code === "KA2").id;
   const setup1 = await call(so1.token, "GET", "/permits/setup/" + ka1), setup2 = await call(so2.token, "GET", "/permits/setup/" + ka2);
   const report = (who, site, setup, description, extra = {}, expected) => call(who.token, "POST", "/observations", {
@@ -86,6 +86,8 @@ const shot = (s, name) => s.page.screenshot({ path: path.join(out, name + ".png"
     await post.waitFor();
     check("after the responsible person closes it, the group sees it waiting for the safety officer", (await post.innerText()).includes("waiting for the safety officer"));
     await approveClosure(own2, action.id, 403);
+    await approveClosure(ver2, action.id, 403);
+    check("the old Verifier role cannot approve a closure");
     await approveClosure(so2, action.id);
     await head.go("/site-group");
     await head.page.getByTestId("grp-closed").click();

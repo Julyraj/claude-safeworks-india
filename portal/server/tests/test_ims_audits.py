@@ -44,7 +44,7 @@ def test_concern_audit_review_transition_and_evidence_pack(ctx):
     # ---------------------------------------------------------------- I. a worker's concern, traced from the control
     obs = ctx.create_obs("W1", description="Guard missing on the bar-bending machine")
     act = ctx.triage_assign(obs["id"], owner="own2")["actions"][0]["id"]
-    assert ctx.complete(act, who="OWN2").status_code == 200 and ctx.verify(act, "VER1").status_code == 200
+    assert ctx.complete(act, who="OWN2").status_code == 200 and ctx.verify(act, "SO3").status_code == 200
     assert ok(ctx.post("SO1", f"{IMS}/controls/{k1}/evidence", {"recordType": "observation", "caseNo": obs["caseNo"], "note": "Guarding concern"}))["linked"] is True
     seen = ok(ctx.get("AUD-admin", f"{IMS}/controls/{k1}"))
     link = seen["links"][0]
@@ -91,7 +91,7 @@ def test_concern_audit_review_transition_and_evidence_pack(ctx):
     assert ctx.get("OWN1", f"/api/v1/actions/{action['id']}").json()["sourceCaseNo"] == f"{made['case_no']} / 1"
     closing = lambda: {"revision": ok(ctx.get("SO2", furl))["revision"], "note": "Programme and owner seen"}
     assert ctx.post("SO2", furl + "/close", closing()).status_code == 409  # the action is not verified
-    assert ctx.complete(action["id"], who="OWN1").status_code == 200 and ctx.verify(action["id"], "VER1").status_code == 200
+    assert ctx.complete(action["id"], who="OWN1").status_code == 200 and ctx.verify(action["id"], "SO3").status_code == 200
     assert ctx.post("OWN2", furl + "/close", closing()).status_code == 403  # never its owner
     assert ok(ctx.post("SO2", furl + "/close", closing()))["status"] == "closed"
     assert ok(ctx.post("SO2", furl + "/reopen", closing()))["reopen_count"] == 1

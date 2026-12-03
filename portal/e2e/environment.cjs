@@ -24,7 +24,7 @@ const at = (day, hm = "09:30") => period + "-" + String(day).padStart(2, "0") + 
 
 (async () => {
   // ---------------------------------------------------------------- set-up through the API (each step by its proper role)
-  const so = await login("SO-TN3"), sh = await login("SH-TN3"), hse = await login("HSE01"), ver = await login("VER-TN3");
+  const so = await login("SO-TN3"), sh = await login("SH-TN3"), hse = await login("HSE01"), ver = await login("VER-TN3"), so2 = await login("SO2-TN3");
   const own1 = await login("OWN-TN3-1"), own2 = await login("OWN-TN3-2"), op = await login("WORKER-TN3-1");
   const site = so.me.sites.find((s) => s.code === "TN3").id;
   const plant = (await call(so.token, "GET", "/environment/plants")).plants.find((p) => p.code === "ETP-1" && p.site_code === "TN3");
@@ -122,10 +122,10 @@ const at = (day, hm = "09:30") => period + "-" + String(day).padStart(2, "0") + 
     const done = await call(own2.token, "POST", `/actions/${action.id}/complete`, { clientUuid: crypto.randomUUID(), completionNote: "Interlock repaired and tested", causeAddressed: "Trip relay was bypassed", media: [ref], capturedAt: new Date().toISOString() });
     for (const u of done.uploads || []) assert((await fetch(base + u.url, { method: "PUT", headers: { Authorization: "Bearer " + own2.token, "Content-Type": "image/jpeg" }, body: fs.readFileSync(photo) })).ok);
     const closing = async (token, expected) => call(token, "POST", `/environment/exceptions/${eid}/close`, { revision: (await call(so.token, "GET", "/environment/exceptions/" + eid)).revision, note: "Checked" }, expected);
-    await closing(ver.token, 409);
+    await closing(so2.token, 409);
     check("closure is refused while the action is unverified");
-    await call(ver.token, "POST", `/actions/${action.id}/verify`, { clientUuid: crypto.randomUUID(), result: "effective", method: "re_inspection", reason: "", capturedAt: new Date().toISOString() });
-    await closing(ver.token, 409);
+    await call(so2.token, "POST", `/actions/${action.id}/verify`, { clientUuid: crypto.randomUUID(), result: "effective", method: "re_inspection", reason: "", capturedAt: new Date().toISOString() });
+    await closing(so2.token, 409);
     check("closure is refused until a resample is within the limit");
 
     // ---------------------------------------------------------------- 5. the resample is a second result
@@ -142,10 +142,10 @@ const at = (day, hm = "09:30") => period + "-" + String(day).padStart(2, "0") + 
     // ---------------------------------------------------------------- 6. independent closure
     await closing(own1.token, 403);
     check("the owner cannot close their own exception");
-    const verifier = await open(browser, "VER-TN3");
+    const verifier = await open(browser, "SO2-TN3");
     await verifier.go("/environment/exceptions/" + eid);
     res = await save(verifier.page, "decision-form", { note: "Interlock test witnessed; resample report checked" }, "/close");
-    check("an independent verifier closed the exception", res.ok());
+    check("an independent safety officer closed the exception", res.ok());
     await verifier.page.getByText("Closed").first().waitFor();
     await verifier.page.screenshot({ path: path.join(out, "env-exception-closed.png"), fullPage: true });
     const original = await call(so.token, "GET", "/environment/results/" + firstId);

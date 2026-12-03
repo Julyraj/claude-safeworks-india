@@ -107,7 +107,7 @@
   "drl.notReviewed": "The review is not recorded yet.",
   "drl.debrief": "What the debrief concluded",
   "drl.reviewSave": "Complete the review",
-  "drl.closureHelp": "A verifier or site head who did not coordinate or record the drill closes it, after every gap has a corrective action and every action is verified.",
+  "drl.closureHelp": "A safety officer or site head who did not coordinate or record the drill closes it, after every gap has a corrective action and every action is verified.",
   "drl.close": "Close the drill record",
   "drl.cancel": "Cancel this drill",
   "drl.event.planned": "Planned",

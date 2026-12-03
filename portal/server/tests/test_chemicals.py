@@ -169,7 +169,7 @@ def test_register_change_control_and_spill(ctx):
     taken = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
     ok(post("SO1", "/samples", takenAt=taken, location="SD-3 outfall to the nallah", medium="water", parameter="Oil and grease"))
     ok(post("SO1", "/wastes", description="Oily sand and absorbent pads", quantity=35, unit="kg", storedAt="Hazardous waste shed"))
-    assert post("VER1", "/close", note="x").status_code == 409  # not investigated
+    assert post("SO3", "/close", note="x").status_code == 409  # not investigated
     ok(post("SO1", "/investigation", cause="Drum punctured by the forklift"))
     draft = {"clientUuid": str(uuid.uuid4()), "title": "Fit drum racks with forklift guards", "actionType": "corrective", "controlLevel": "engineering",
              "ownerUserId": ctx.ids["own1"], "band": "moderate"}
@@ -177,17 +177,17 @@ def test_register_change_control_and_spill(ctx):
     record = ok(post("SO1", "/actions", action=draft))
     action = record["actions"][0]
     assert ctx.get("OWN1", f"/api/v1/actions/{action['id']}").json()["sourceCaseNo"] == s["case_no"]
-    assert post("VER1", "/close", note="x").status_code == 409  # the sample has no result yet
+    assert post("SO3", "/close", note="x").status_code == 409  # the sample has no result yet
     sample, waste = record["samples"][0]["id"], record["wastes"][0]["id"]
     ok(post("SO1", f"/samples/{sample}/result", result="Below 10 mg/L at the outfall", report=DOC))
     assert post("SO1", f"/samples/{sample}/result", result="again").status_code == 409
-    assert "disposal receipt" in post("VER1", "/close", note="x").json()["error"]  # the waste has not been disposed of with a receipt
+    assert "disposal receipt" in post("SO3", "/close", note="x").json()["error"]  # the waste has not been disposed of with a receipt
     assert post("SO1", f"/wastes/{waste}/disposal", disposedOn=TODAY.isoformat(), facility="Synthetic TSDF", manifestRef="MAN-77").status_code == 400
     ok(post("SO1", f"/wastes/{waste}/disposal", disposedOn=TODAY.isoformat(), facility="Synthetic TSDF", manifestRef="MAN-77", receipt=DOC2))
-    assert post("VER1", "/close", note="x").status_code == 409  # the action is not verified
-    assert ctx.complete(action["id"], who="OWN1").status_code == 200 and ctx.verify(action["id"], "VER1").status_code == 200
+    assert post("SO3", "/close", note="x").status_code == 409  # the action is not verified
+    assert ctx.complete(action["id"], who="OWN1").status_code == 200 and ctx.verify(action["id"], "SO3").status_code == 200
     assert post("SO1", "/close", note="x").status_code == 403  # the investigator does not close their own record
-    closed = ok(post("VER1", "/close", note="Racks seen; outfall result and manifest checked"))
+    closed = ok(post("SO3", "/close", note="Racks seen; outfall result and manifest checked"))
     assert closed["status"] == "closed" and closed["substance"] == spill["substance"] and closed["chemical_code"] == "DSL-1"
     assert closed["incident_case"] == incident_case and closed["drain_ref"] == "Storm drain SD-3" and closed["wastes"][0]["manifest_ref"] == "MAN-77"
     assert [e["kind"] for e in closed["events"]] == ["reported", "identified", "incident_linked", "sample_taken", "waste_recorded", "investigated", "action_assigned",

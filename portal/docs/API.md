@@ -59,12 +59,12 @@ Triage rules (brief §5.2, §6.1): `accept_assign` needs `categoryCodes` (≥1),
 
 | Method, path | Who | Body → response |
 |---|---|---|
-| GET `/actions?siteId=&status=&band=&ownerId=&departmentId=&mine=1&verify=1&department=1&overdue=1&q=&page=` | owner (mine), verifier (`verify=1` = completed actions at my sites not mine), department members (`department=1` = actions assigned to my department at my sites; empty when I have none), officer+ | → `Paged<ActionSummary>` (each carries `departmentId`, the owner's department when it was assigned) |
+| GET `/actions?siteId=&status=&band=&ownerId=&departmentId=&mine=1&verify=1&department=1&overdue=1&q=&page=` | owner (mine), closure approvers (`verify=1` = completed actions at my sites not mine), department members (`department=1` = actions assigned to my department at my sites; empty when I have none), officer+ | → `Paged<ActionSummary>` (each carries `departmentId`, the owner's department when it was assigned) |
 | GET `/actions/{id}` | owner, verifier, officer+, members of the action's department (read-only: `can` stays false) | → `ActionDetail` |
 | POST `/actions` | officer+ | `ActionCreateRequest` → `ActionDetail` |
 | POST `/actions/{id}/start` | owner | → `ActionDetail` |
 | POST `/actions/{id}/complete` | owner | `ActionCompleteRequest` → `ActionDetail` (+uploads). Rejected without `completionNote`, `causeAddressed` and ≥1 `purpose:"after"` photo. |
-| POST `/actions/{id}/verify` | a user with `verifier` or officer+ role at the site who is neither owner nor completer | `ActionVerifyRequest` → `ActionDetail`. Owner/completer get **403**. `not_effective` → `reopened`, same owner, new `dueAt` from the band rule, `reopenCount+1`. |
+| POST `/actions/{id}/verify` | a safety officer, the site head or the HSE manager for the site who is neither owner nor completer (the `verifier` role gets **403** since 4 Dec 2026) | `ActionVerifyRequest` → `ActionDetail`. Owner/completer get **403**. `not_effective` → `reopened`, same owner, new `dueAt` from the band rule, `reopenCount+1`. |
 | POST `/actions/{id}/requests` | owner | `ActionRequestCreate` → `ActionDetail`. A dispute sets status `disputed` and pauses the ladder `disputePauseDays`. The 3rd date-change request needs the site head. A date change's `proposedDueAt` must be in the future (400). |
 | POST `/actions/{id}/requests/{rid}/decide` | officer (site head when the officer is the owner), site_head, hse_manager | `ActionRequestDecide` → `ActionDetail`. Approved date change moves `dueAt` (to `newDueAt`, else the proposed date), never `originalDueAt`. Rejected dispute → `open`, same owner. Reassigned → new owner, `open`. **An approved dispute requires `newOwnerUserId` (400 "Choose the new owner." without it) and acts as a reassignment**: the action goes to the new owner, status `open`. |
 | POST `/actions/{id}/cancel` | officer+ with `approvedByUserId` = a site head/HSE manager of the site | `ActionCancelRequest` → `ActionDetail` |
@@ -212,7 +212,7 @@ How to use these screens: `docs/ENVIRONMENT.md`. "Operator" = a site user assign
 | POST `/environment/plants/{id}/exceptions` | operator | `{kind: bypass\|abnormal_discharge\|equipment_failure, summary, detectedAt}` | Routed to the plant's owner |
 | POST `/environment/exceptions/{id}/investigation` | owner or officer+ | `{revision, cause, containment}` | Stale revision → 409 |
 | POST `…/actions` | officer+ | `{revision, action: ActionDraft}` | Creates an action with `sourceType: environmental_exception` in the shared register |
-| POST `…/close` · POST `…/reopen` | verifier or site head who neither owns nor investigated it · officer+ | `{revision, note}` | Close needs every action verified and, for an exceedance, a validated resample within the limit |
+| POST `…/close` · POST `…/reopen` | safety officer or site head who neither owns nor investigated it · officer+ | `{revision, note}` | Close needs every action verified and, for an exceedance, a validated resample within the limit |
 | POST `/environment/plants/{id}/missed-check` | officer+ | → `{opened: [caseNo]}` | Same check as the nightly job |
 | GET `/environment/plants/{id}/monthly?period=YYYY-MM&export=` | reader | → live report with submitted revisions, or CSV | Exceptions detected in the month stay listed whatever their status |
 | POST `…/monthly` · GET `/environment/reports/{id}` | officer+ · reader | `{period, previousRevision}` → `{id, revision}` · the frozen copy | Only after the month has ended |
@@ -308,7 +308,7 @@ How to use: `docs/CHEMICALS.md`. "Register roles" are officer, site head, HSE ma
 | POST `/spills` | anyone in scope who can write | `{clientId, siteId, areaId, chemicalId, substance, reached, drainRef, quantity, unit, occurredAt, immediateAction}` → `{id, case_no}` | `drainRef` required when `reached` has `drain`. Notifies officers and site heads |
 | GET `/spills/{id}` | the reporter; officer+, verifier, auditor of the site | → spill with samples, wastes, actions, events, `can*` flags | |
 | POST `/spills/{id}/chemical` · `/incident` · `/samples` · `/samples/{sampleId}/result` · `/wastes` · `/wastes/{wasteId}/disposal` · `/investigation` · `/actions` | officer+ | `{revision, …}`: `chemicalId` · `caseNo` · `takenAt, location, medium, parameter` · `result, report` · `description, quantity, unit, storedAt` · `disposedOn, facility, manifestRef, receipt` · `cause` · `action: ActionDraft` | Actions use `sourceType: chemical_spill` in the shared register |
-| POST `/spills/{id}/close` · `/reopen` | verifier or site head who neither reported nor investigated · officer+ | `{revision, note}` | Close needs the investigation, every sample result, every disposal receipt, and at least one action with all verified |
+| POST `/spills/{id}/close` · `/reopen` | safety officer or site head who neither reported nor investigated · officer+ | `{revision, note}` | Close needs the investigation, every sample result, every disposal receipt, and at least one action with all verified |
 | GET `/spills/{id}/documents/{sample\|waste}/{itemId}` | officer+, verifier, auditor | → the laboratory report or disposal receipt | |
 | GET `/changes?siteId=&status=open\|all&export=` · GET `/changes/setup/{siteId}` | proposer, reviewers, register roles · store roles | → `{changes, proposerSites}` or CSV · `{areas, people}` | |
 | POST `/changes` | store roles | `{clientId, siteId, kind, title, description, targetOn, chemical?, reviews: [{topic, reviewerUserId, dueOn}]}` → `{id, case_no, chemicalId}` | A chemical change creates a proposed chemical and needs the five topics |
@@ -371,7 +371,7 @@ How to use: `docs/DRILLS.md`. "Wide" readers of a drill are its coordinator and 
 | POST `/drills/{id}/held` | coordinator or officer+ | `{revision, startedAt, endedAt, expectedCount, accountedCount, minutesToAccount, headcountSource, unaccountedNote, summary, attendees: [{userId} \| {name, employer}]}` | 400 when accounted exceeds expected, or falls short without `unaccountedNote` |
 | POST `/drills/{id}/attendance` · `/findings` · `/review` | coordinator or officer+ | `{revision, attendees, reason}` · `{revision, kind: gap\|worked_well, description}` · `{revision, note}` | Review needs a finding |
 | POST `/drills/findings/{findingId}/actions` | officer+ | `{revision, action: ActionDraft}` | Only on a gap; `sourceType: drill_finding` in the shared register |
-| POST `/drills/{id}/close` · `/cancel` | verifier or site head who did not coordinate or record it · officer+ | `{revision, note}` | Close needs the review, an action for every gap and every action verified; cancel only while planned |
+| POST `/drills/{id}/close` · `/cancel` | safety officer or site head who did not coordinate or record it · officer+ | `{revision, note}` | Close needs the review, an action for every gap and every action verified; cancel only while planned |
 
 Evidence links also accept `drill` (once held) by case number.
 

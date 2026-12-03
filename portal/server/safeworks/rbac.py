@@ -24,7 +24,9 @@ GROUP_ROLES = {"site_incharge", "department_head"}  # the site group: sees what 
 STAFF_ROLES = {"site_safety_officer", "site_head", "hse_manager", "admin"} | OVERSIGHT_ROLES | GROUP_ROLES
 ALL_SITES_ROLES = {"hse_manager", "admin"} | OVERSIGHT_ROLES
 OFFICER_PLUS = {"site_safety_officer", "site_head", "hse_manager"}
-VERIFY_ROLES = {"verifier", "site_safety_officer", "site_head", "hse_manager"}
+# Who approves a closure: the safety officers of the location, its plant or project head, and the EHS Head.
+# The separate "verifier" role no longer does (owner decision, 4 December 2026); it still reads the site's records.
+VERIFY_ROLES = {"site_safety_officer", "site_head", "hse_manager"}
 SITE_VIEW_ROLES = {"verifier", "site_safety_officer", "site_head", "hse_manager", "admin"} | OVERSIGHT_ROLES
 IDENTITY_ROLES = {"site_safety_officer", "site_head", "hse_manager", "ho_safety_officer"}  # see named reporters
 CONSOLE_ROLES = {"admin", "hse_manager", "site_head", "site_safety_officer"} | OVERSIGHT_ROLES

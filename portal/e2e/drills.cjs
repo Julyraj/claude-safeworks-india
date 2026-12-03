@@ -2,7 +2,7 @@
    An officer writes a plan and the contact list; workers see neither until a site head approves them. A drill is
    planned against the approved plan, recorded on a phone by its coordinator with attendance and headcount, and two
    people who were not accounted for have to be explained. A gap becomes a corrective action in the shared register.
-   The drill is closed by a verifier, not by its coordinator, after the action is verified. A worker sees the drill and
+   The drill is closed by a second safety officer, not by its coordinator, after the action is verified. A worker sees the drill and
    their own attendance, not the list of names.
 
      DEMO_PASSWORD=$(docker compose exec -T app cat /run/pilot-app/demo-password) node portal/e2e/drills.cjs
@@ -25,7 +25,7 @@ const now = () => new Date().toISOString();
 const text = (page) => page.locator("main.sw-register").innerText();
 
 (async () => {
-  const so = await login("SO-KA2"), sh = await login("SH-KA2"), ver = await login("VER-KA2"), lead = await login("OWN-KA2-1"), own2 = await login("OWN-KA2-2");
+  const so = await login("SO-KA2"), sh = await login("SH-KA2"), ver = await login("SO2-KA2") /* a second safety officer: closes and verifies */, lead = await login("OWN-KA2-1"), own2 = await login("OWN-KA2-2");
   const worker = await login("WORKER-KA2-1"), worker2 = await login("WORKER-KA2-2"), aud = await login("AUD01", "admin"), outsider = await login("SO-TN1");
   const site = so.me.sites.find((s) => s.code === "KA2").id;
   const areas = (await call(so.token, "GET", "/drills/setup/" + site)).areas;
@@ -144,11 +144,11 @@ const text = (page) => page.locator("main.sw-register").innerText();
     await call(ver.token, "POST", `/actions/${action.id}/verify`, { clientUuid: crypto.randomUUID(), result: "effective", method: "re_inspection", reason: "", capturedAt: now() });
     await post(lead, "/close", { note: "x" }, 403);
     check("the coordinator cannot close their own drill");
-    const verifier = await open(browser, "VER-KA2");
+    const verifier = await open(browser, "SO2-KA2");
     await verifier.go(durl);
     res = await save(verifier.page, "close-form", { note: "Sounder heard in the pump house; muster sheets checked" }, "/close");
     await verifier.page.getByTestId("drill-status").filter({ hasText: "Closed" }).waitFor();
-    check("the verifier closed the drill after the action was verified", res.ok());
+    check("a second safety officer closed the drill after the action was verified", res.ok());
 
     const auditor = await open(browser, "AUD01", "admin");
     await auditor.go(durl);

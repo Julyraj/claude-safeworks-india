@@ -17,8 +17,8 @@ The API contract is `docs/API.md` (types in `web/src/shared/types.ts`), the desi
 |---|---|---|
 | Reporter (worker) | report, see own reports (also anonymous ones), reply to a question | see who reported anything else |
 | Action owner | start and complete assigned actions (completion note, cause addressed, after-photo), ask for a date change, dispute | verify their own action |
-| Verifier | verify completed actions at their site (effective / not effective) | verify an action they own or completed |
-| Site safety officer | triage, assign, reassign, comment, run inspections, issue enrolment codes, site areas/QR/schedules | approve a template they wrote |
+| Verifier | read their site's records | verify an action (since 4 Dec 2026 closures are approved by safety officers only) |
+| Site safety officer | verify completed actions they neither own nor completed (effective / not effective), triage, assign, reassign, comment, run inspections, issue enrolment codes, site areas/QR/schedules | approve a template they wrote |
 | Site head | as officer, plus approvals (3rd date change, cancellations), stop-work acknowledgement | — |
 | HSE manager (all sites) | safety configuration: templates, categories, risk matrix, due dates, ladders, rule sets | — |
 | Admin (all sites) | people, sites, users, settings, privacy, retention | triage, assign, verify, see medical data or an anonymous reporter |
@@ -30,7 +30,7 @@ A record outside your sites answers **404**, never 403, so ids cannot be probed.
 
 1. **Report** — field app: tap *Report* → pick the type (category pre-selected), take a photo → *Submit*. It is saved on the phone first, shows a case number like `TN1-OBS-2026-00041` as soon as it syncs, and works with no signal (outbox, photos upload after the text, SHA-256 checked on the server). QR poster: scan → choose language → type + photo → *Submit* → case number and a status link.
 2. **Triage** — officer: open the report → tap a matrix cell → *Assign* (the action is pre-filled: owner from the area, due date from the band rule). Extreme band or *danger now* asks for an interim control and sends the stop-work alert to the site head and HSE manager.
-3. **Close** — owner: *Complete* with an after-photo (refused without one). Verifier: compare before/after → *Effective*. The last verified action closes the report and the reporter is told (also anonymous reporters, through the seal).
+3. **Close** — owner: *Complete* with an after-photo (refused without one). Safety officer: compare before/after → *Effective*. The last verified action closes the report and the reporter is told (also anonymous reporters, through the seal).
 4. **Inspect** — *Start inspection* → template → answer (a Fail asks for photo, note and a draft action; submit is blocked until every failed item has an action) → sign → *Submit*. Score, any-Fail result, repeat findings and a locked printable report.
 5. **Set up a site** — console: *Sites → New site* → name/code → pick the industry → *Create*. Default areas, categories, templates and a QR poster per area are ready to print.
 
@@ -98,7 +98,7 @@ python -m safeworks                          # http://localhost:8080   field app
 | `AUD01` | Auditor (all sites, read only, time-limited) | |
 | `SO-TN1` | Site safety officer, TN1 | same pattern for TN2, TN3, KA1, KA2 |
 | `SH-TN1` | Site head, TN1 | MFA |
-| `VER-TN1` | Verifier, TN1 | |
+| `VER-TN1` | Verifier, TN1 | reads only; closures are approved by safety officers (`SO-TN1`, `SO2-TN1`) since 4 Dec 2026 |
 | `OWN-TN1-1` … `OWN-TN1-3` | Action owners, TN1 | |
 | `WORKER-TN1-1` … `WORKER-TN1-5` | Reporters (workers), TN1 | |
 

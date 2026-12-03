@@ -75,7 +75,7 @@ Rebuilt to the owner's Portal Build Brief (Parts 1–3) and the request: "3 step
 | `AUD01` | Auditor (all sites, read only, time-limited) | |
 | `SO-TN1` | Site safety officer, TN1 | same pattern for TN2, TN3, KA1, KA2 |
 | `SH-TN1` | Site head, TN1 | MFA required |
-| `VER-TN1` | Verifier, TN1 | |
+| `VER-TN1` | Verifier, TN1 | reads only; closures are approved by safety officers (`SO-TN1`, `SO2-TN1`) since 4 Dec 2026 |
 | `OWN-TN1-1` … `OWN-TN1-3` | Action owners, TN1 | |
 | `WORKER-TN1-1` … `WORKER-TN1-5` | Reporters (workers), TN1 | |
 

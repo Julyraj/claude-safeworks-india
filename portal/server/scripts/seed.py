@@ -379,7 +379,7 @@ async def seed_demo(c, org_id: str, sites: dict[str, str], demo_pw: str) -> None
                     if arefs:
                         await upload(arefs, [after])
                 if plan in ("action_verified", "action_reopened"):
-                    ver = await _actor(c, u["VER"])
+                    ver = await _actor(c, u["SO"])  # closures are approved by a safety officer, never by the owner or completer
                     await actions_wf.verify(c, ver, aid, ActionVerifyRequest(clientUuid=str(uuid.uuid4()), result="effective" if plan == "action_verified" else "not_effective", method="re_inspection",
                                                                            reason="" if plan == "action_verified" else "Rail fitted on one side only.", capturedAt=captured + timedelta(days=3)))
                 if plan == "action_disputed":
@@ -430,7 +430,7 @@ def _example_pdf(title: str) -> dict:
 async def seed_hierarchy_demo(c, org_id: str, sites: dict[str, str], demo_pw: str) -> None:
     """Demo logins for the company hierarchy. Runs on every start and only adds what is missing, so a preview that
     already holds demo data gets them too. Fixed names: nothing here draws from the random sequence of seed_demo."""
-    wanted = ["CEO01", "HOSO01"] + [f"{k}-{code}" for code in sites for k in ("SI", "DH")]
+    wanted = ["CEO01", "HOSO01"] + [f"{k}-{code}" for code in sites for k in ("SI", "DH", "SO2")]
     have = await c.fetchval("select count(*) from users where org_id = $1 and employee_code = any($2::text[])", org_id, wanted)
     if have == len(wanted):
         return
@@ -446,6 +446,8 @@ async def seed_hierarchy_demo(c, org_id: str, sites: dict[str, str], demo_pw: st
             "SI": await ensure_user(c, org_id, f"SI-{code}", f"Karthik Raja (In-charge {code})", pw, [("site_incharge", sid)], email=f"si-{code.lower()}@safeworks.local", login_type="email"),
             "DH": await ensure_user(c, org_id, f"DH-{code}", f"Shalini Menon (Department head {code})", pw, [("department_head", sid)], email=f"dh-{code.lower()}@safeworks.local", login_type="email"),
         }
+        # a second safety officer: closures and independent checks are done by an officer who took no part in the work
+        await ensure_user(c, org_id, f"SO2-{code}", f"Anitha Rao (Safety officer 2 {code})", pw, [("site_safety_officer", sid)], email=f"so2-{code.lower()}@safeworks.local", login_type="email")
         for key, dept in (("SI", "CIVIL"), ("DH", "MAINT")):
             if dept in depts:
                 await c.execute("update people set department_id = $2 where id = (select person_id from users where id = $1) and department_id is null", made[code][key], depts[dept])
@@ -459,7 +461,7 @@ async def seed_hierarchy_demo(c, org_id: str, sites: dict[str, str], demo_pw: st
                 """insert into permit_approvers (org_id, site_id, department_id, user_id, assigned_by)
                    select $1, $2, $3, $4, $5 where not exists (select 1 from permit_approvers where site_id = $2 and user_id = $4)""",
                 org_id, sites[code], depts[dept] if dept else None, made[code][key], hse_id)
-    say("demo logins for the hierarchy ready: SI-<site>, DH-<site>, CEO01, HOSO01")
+    say("demo logins for the hierarchy ready: SI-<site>, DH-<site>, SO2-<site>, CEO01, HOSO01")
 
 
 async def seed_environment_demo(c, org_id: str, sites: dict[str, str]) -> None:
@@ -526,7 +528,7 @@ async def main() -> None:
                 await seed_hierarchy_demo(c, org_id, sites, demo_pw)
             async with db.tx() as c:
                 await seed_environment_demo(c, org_id, sites)
-            say("demo users: SO-TN1, SH-TN1, VER-TN1, OWN-TN1-1..3, WORKER-TN1-1..5 (same pattern for TN2, TN3, KA1, KA2), SI-TN1, DH-TN1, HSE01, AUD01, CEO01, HOSO01")
+            say("demo users: SO-TN1, SO2-TN1, SH-TN1, VER-TN1, OWN-TN1-1..3, WORKER-TN1-1..5 (same pattern for TN2, TN3, KA1, KA2), SI-TN1, DH-TN1, HSE01, AUD01, CEO01, HOSO01")
     finally:
         await db.close_pool()
 

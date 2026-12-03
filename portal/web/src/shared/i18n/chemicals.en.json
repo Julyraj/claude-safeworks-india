@@ -127,7 +127,7 @@
   "spill.facility": "Receiving facility",
   "spill.manifest": "Manifest or receipt number",
   "spill.receipt": "Disposal receipt",
-  "spill.closureHelp": "A verifier or site head who neither reported nor investigated the spill closes it, after every sample has its result, all clean-up waste has its disposal receipt and every action is verified.",
+  "spill.closureHelp": "A safety officer or site head who neither reported nor investigated the spill closes it, after every sample has its result, all clean-up waste has its disposal receipt and every action is verified.",
   "spill.close": "Close spill record",
   "spill.reopen": "Reopen spill record",
   "spill.event.reported": "Reported",

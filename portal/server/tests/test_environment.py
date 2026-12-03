@@ -133,7 +133,7 @@ def test_etp_exceedance_to_verified_closure_and_monthly_report(ctx):
     assert case["kind"] == "exceedance" and case["status"] == "open" and "SYN/CTO/0001" in case["limitText"]
     assert case["controls"][0]["standard"] == "ISO 14001" and case["controls"][0]["edition"] == "2026"
     assert ctx.get("SOB", eurl).status_code == 404 and ctx.get("W2", eurl).status_code == 404
-    assert ctx.post("VER1", eurl + "/close", {"revision": case["revision"], "note": "Too early"}).status_code == 409
+    assert ctx.post("SO3", eurl + "/close", {"revision": case["revision"], "note": "Too early"}).status_code == 409
     case = ok(ctx.post("OWN1", eurl + "/investigation", {"revision": case["revision"], "cause": "Aeration blower tripped", "containment": "Outlet diverted to the holding tank"}))
     assert ctx.post("OWN1", eurl + "/investigation", {"revision": 1, "cause": "x", "containment": "y"}).status_code == 409  # stale tab
     draft_action = {"clientUuid": str(uuid.uuid4()), "title": "Repair the blower interlock", "problem": "Blower trip went unnoticed",
@@ -145,10 +145,10 @@ def test_etp_exceedance_to_verified_closure_and_monthly_report(ctx):
     assigned = ctx.get("OWN2", f"/api/v1/actions/{action}").json()
     assert assigned["sourceType"] == "environmental_exception" and assigned["sourceCaseNo"] == case["case_no"]
     closing = {"revision": case["revision"], "note": "Blower interlock tested; resample within the limit"}
-    assert ctx.post("VER1", eurl + "/close", closing).status_code == 409  # the action is not verified
+    assert ctx.post("SO3", eurl + "/close", closing).status_code == 409  # the action is not verified
     assert ctx.complete(action, who="OWN2").status_code == 200
-    assert ctx.verify(action, who="VER1").status_code == 200
-    assert ctx.post("VER1", eurl + "/close", closing).status_code == 409  # no passing resample yet
+    assert ctx.verify(action, who="SO3").status_code == 200
+    assert ctx.post("SO3", eurl + "/close", closing).status_code == 409  # no passing resample yet
 
     # --- the resample is a second result; the first one is untouched
     assert ctx.post("W1", purl + "/results", lab(item="ph_out", value=7, day=14, resampleOf=first, report=None, laboratory="")).status_code == 400
@@ -159,7 +159,7 @@ def test_etp_exceedance_to_verified_closure_and_monthly_report(ctx):
     closing["revision"] = case["revision"]
     assert ctx.post("OWN1", eurl + "/close", closing).status_code == 403  # the owner cannot close their own exception
     assert ctx.post("AUD-admin", eurl + "/close", closing).status_code == 403
-    case = ok(ctx.post("VER1", eurl + "/close", closing))
+    case = ok(ctx.post("SO3", eurl + "/close", closing))
     assert case["status"] == "closed"
     original = ok(ctx.get("AUD-admin", f"{ENV}/results/{first}"))
     assert original["evaluation"] == "exceeded" and float(original["value"]) == 310 and original["exception_case"] == case["case_no"]

@@ -23,7 +23,7 @@ const iso = (days) => {
 const now = () => new Date().toISOString();
 
 (async () => {
-  const so = await login("SO-TN2"), sh = await login("SH-TN2"), hse = await login("HSE01"), ver = await login("VER-TN2"), worker = await login("WORKER-TN2-1");
+  const so = await login("SO-TN2"), sh = await login("SH-TN2"), hse = await login("HSE01"), ver = await login("VER-TN2"), so2 = await login("SO2-TN2"), worker = await login("WORKER-TN2-1");
   const own1 = await login("OWN-TN2-1"), own2 = await login("OWN-TN2-2"), lead = await login("OWN-TN2-3"), aud = await login("AUD01", "admin");
   const site = so.me.sites.find((s) => s.code === "TN2").id;
   const setup = await call(so.token, "GET", "/permits/setup/" + site);
@@ -57,7 +57,7 @@ const now = () => new Date().toISOString();
     const done = await call(who.token, "POST", `/actions/${actionId}/complete`, { clientUuid: crypto.randomUUID(), completionNote: note, causeAddressed: "Guard removed for cleaning and not refitted", media: [ref], capturedAt: now() });
     for (const u of done.uploads || []) await fetch(base + u.url, { method: "PUT", headers: { Authorization: "Bearer " + who.token, "Content-Type": "image/jpeg" }, body: fs.readFileSync(photo) });
   };
-  const verify = (actionId) => call(ver.token, "POST", `/actions/${actionId}/verify`, { clientUuid: crypto.randomUUID(), result: "effective", method: "re_inspection", reason: "", capturedAt: now() });
+  const verify = (actionId) => call(so2.token, "POST", `/actions/${actionId}/verify`, { clientUuid: crypto.randomUUID(), result: "effective", method: "re_inspection", reason: "", capturedAt: now() });
   await complete(own2, fix.id, "Guard refitted and interlock tested");
   await verify(fix.id);
   check("the worker's concern was fixed and independently verified", (await call(so.token, "GET", "/observations/" + obs.id)).status === "closed");

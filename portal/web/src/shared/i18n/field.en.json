@@ -270,7 +270,7 @@
   "action.started": "Marked in progress",
   "action.complete": "Complete",
   "action.markComplete": "Mark complete",
-  "action.completedSaved": "Completion saved — the verifier is notified on sync",
+  "action.completedSaved": "Completion saved — the safety officer is notified on sync",
   "action.needNote": "Write a completion note.",
   "action.needCause": "Say which cause was addressed.",
   "action.needAfterPhoto": "An after-photo is required — the server rejects a completion without one.",

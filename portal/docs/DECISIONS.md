@@ -19,7 +19,7 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 | 11 | Legal reviewer | Not named. `rule_sets.reviewed_by` is empty; the admin screen shows which packs are unreviewed. | Needed before Gate C (Phase 2 incidents). |
 | 12 | Data retention | 5 years after closure for observations, actions, inspections (design default); registers per statute; audit log ≥ 1 year. 2.0 only **reports** what retention would erase (dry run); nothing is deleted automatically. | Needs legal review first. |
 | 13 | Anonymity | As brief §8.9: the anonymous reporter's id is stored only in an encrypted seal; no role sees it; "My reports" and the closure notice work through an HMAC. Break-glass database access is not built; it would be a logged manual query under a written legal requirement. | — |
-| 14 | Who verifies | Anyone with the `verifier`, `site_safety_officer`, `site_head` or `hse_manager` role at the site who is neither the owner nor the completer (server returns 403 otherwise). | — |
+| 14 | Who verifies | Anyone with the `site_safety_officer`, `site_head` or `hse_manager` role at the site (the separate `verifier` role no longer does, owner decision of 4 Dec 2026) who is neither the owner nor the completer (server returns 403 otherwise). | — |
 | 15 | Pilot site and budget | Not decided. No paid service is enabled in 2.0 (push is Web Push/VAPID, free; email through the company SMTP). | — |
 
 ## Decisions made while building
@@ -42,7 +42,7 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 - **A limit is never a number in code.** It is a condition row of a recorded approval, confirmed by a second person, selected by the sampling date. A result with no effective condition is "not judged", never a pass.
 - **A plan line points at the approval series and condition number,** not at one revision, so a revised consent applies from its own effective date without rewriting the plan.
 - **Volumes and results are append-only.** A correction supersedes the earlier row; a resample is a second result linked to the first. Reports read the current rows; submitted reports are frozen copies.
-- **Closure is a review, not a status change by the owner:** verifier or site head, not the owner or investigator, after verified actions and (for an exceedance) a passing resample.
+- **Closure is a review, not a status change by the owner:** safety officer or site head, not the owner or investigator, after verified actions and (for an exceedance) a passing resample.
 - **Standards are references.** Code, edition, amendment, status and a catalogue link; never the text. Seeded editions are Unverified and cannot be adopted until a named reviewer verifies them. Controls are written in the site's own words against a clause number.
 - **Evidence links carry no copy of the record.** They hold type, id, label and date; opening a linked record goes through that record's own permission check, so confidential records stay protected.
 - **Language packs for these screens are separate files** (`env.<lang>.json`) merged into the shared pack, so site reviewers get one file per language to check.
@@ -81,7 +81,7 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 - **Accountability is two numbers and an explanation:** people expected, people accounted for, and for any shortfall who was missing and how each was found. The record is refused without it.
 - **Attendance names are personal data.** They are shown to the coordinator and the register roles. A worker sees the drill and whether they themselves are listed. The CSV export carries counts, not names.
 - **Findings are gaps or things that worked well.** Only a gap takes a corrective action, and it goes into the shared action register as `drill_finding`.
-- **Closure is independent:** a verifier or site head who neither coordinated nor recorded the drill, after every gap has an action and every action is verified.
+- **Closure is independent:** a safety officer or site head who neither coordinated nor recorded the drill, after every gap has an action and every action is verified.
 - **No drill frequency is built in.** The site decides; each plan shows when it was last exercised.
 - **The pages are not for use during an emergency** and say so; the short approved emergency instructions on report forms are unchanged.
 
@@ -108,7 +108,7 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 - **Reviews belong to named people, one per topic.** Five topics are mandatory for a chemical. The request shows the site's own consent conditions, permit procedures, competencies and emergency instructions instead of copying them.
 - **A spill record keeps the reporter's words** and adds the identified chemical beside them. Any worker can report without knowing the chemical.
 - **Samples and clean-up waste are on the spill record,** each with a result or a disposal receipt that closure waits for. Waste manifests as a register of their own come with scenario H.
-- **Spill closure is independent:** a verifier or site head who neither reported nor investigated it, as for environmental exceptions.
+- **Spill closure is independent:** a safety officer or site head who neither reported nor investigated it, as for environmental exceptions.
 - **No new role.** Receipts and issues use the action-owner role (supervisors and storekeepers); disposals and corrections are the officer's. The owner decides whether a storekeeper role is wanted.
 
 ## Decisions for audits, management review and standards transition (2 Dec 2026)
@@ -157,7 +157,7 @@ Asked for by the owner. His four answers: a department head sees the whole plant
 - **The head-office safety officer sees reporter names, the CEO does not.** The first does the EHS Head's reading work; the second needs the picture, not the person. (Our choice; the owner did not say.)
 - **A report is posted to the site group at the moment a safety officer accepts and assigns it** (`observations.shared_at`). Before that only the reporter and the safety team see it. The group reads and does not approve. It does not see the reporter's name.
 - **The department responsible is stored on the action.** It follows the responsible person's own department unless the safety officer names another.
-- **The separate `verifier` role still approves closures alongside safety officers.** Removing it would break existing sites and tests that rely on it. A company that wants only safety officers to approve does not give that role to anyone. Open for the owner to confirm.
+- **Closures are approved by safety officers only** (owner decision, 4 Dec 2026). The separate `verifier` role no longer approves the closure of an action, and no longer closes a spill, a drill or an environmental exception. Those who do: a safety officer of the location, its plant or project head, and the EHS Head; never the owner or the person who completed the work, and for a spill, drill or exception never the person who reported, investigated or coordinated it. The `verifier` role still exists and still reads its site's records; nobody needs to be given it. A step in a reminder ladder that names "verifier" now reaches the safety officers, and the first reminder for a closure waiting too long goes to the safety officers. The demo has a second safety officer at every site (`SO2-<site>`) so an independent officer is always available. Open for the owner: whether the plant or project head should also lose this power, and whether the `verifier` role should be removed from the list of roles.
 - **Origin is officer-only and has three values**: general, safety walk, checklist. A worker's report is always general; the server refuses the others from anyone who is not a safety officer of that site.
 - **Checklists are officer-only as a hard rule** on the server (safety officer, plant or project head, EHS Head). This changes earlier behaviour, where any assigned person could start one.
 - **The first permit approval exists only where approvers are named for the location**, and is fixed on the permit when it is submitted, so naming approvers later does not change a permit already with the safety officer. Without named approvers the permit goes straight to the safety officer and the page says so.

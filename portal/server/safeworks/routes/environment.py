@@ -906,7 +906,7 @@ async def decide(eid: str, operation: Literal["close", "reopen"], body: Decision
         if row["status"] != "investigated":
             raise conflict("Record the investigation first.")
         if not can_close(user, row):
-            raise forbidden("Closure is an independent review by a verifier or site head who neither owns nor investigated the exception.")
+            raise forbidden("Closure is an independent review by a safety officer or site head who neither owns nor investigated the exception.")
         linked = await c.fetch("select status from actions where source_type='environmental_exception' and source_id=$1 for share", row["id"])
         live = [a["status"] for a in linked if a["status"] != "cancelled"]
         if not live or any(s != "verified" for s in live):

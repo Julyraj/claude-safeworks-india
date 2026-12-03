@@ -29,7 +29,7 @@ const now = () => new Date().toISOString();
 const text = (page) => page.locator("main.sw-register").innerText();
 
 (async () => {
-  const so = await login("SO-TN3"), sh = await login("SH-TN3"), ver = await login("VER-TN3"), worker = await login("WORKER-TN3-1"), other = await login("WORKER-TN3-2");
+  const so = await login("SO-TN3"), sh = await login("SH-TN3"), ver = await login("SO2-TN3") /* a second safety officer: closes and verifies */, worker = await login("WORKER-TN3-1"), other = await login("WORKER-TN3-2");
   const store = await login("OWN-TN3-1"), own2 = await login("OWN-TN3-2"), own3 = await login("OWN-TN3-3"), aud = await login("AUD01", "admin");
   const site = so.me.sites.find((s) => s.code === "TN3").id;
   const setup = await call(so.token, "GET", "/chemicals/setup/" + site);
@@ -243,11 +243,11 @@ const text = (page) => page.locator("main.sw-register").innerText();
     check("the officer who investigated cannot close the record");
     check("the officer's page has no closure form", (await officer.go(surl), await officer.page.getByTestId("spill-status").waitFor(), await officer.page.getByTestId("spill-decision-form").count()) === 0);
 
-    const verifier = await open(browser, "VER-TN3");
+    const verifier = await open(browser, "SO2-TN3");
     await verifier.go(surl);
     res = await save(verifier.page, "spill-decision-form", { note: "Racks seen; outfall result and manifest checked" }, "/close");
     await verifier.page.getByText("Racks seen; outfall result and manifest checked").first().waitFor();
-    check("the verifier closed the record on a phone", res.ok() && (await verifier.page.getByTestId("spill-status").innerText()) === "Closed");
+    check("a second safety officer closed the record on a phone", res.ok() && (await verifier.page.getByTestId("spill-status").innerText()) === "Closed");
     await verifier.page.screenshot({ path: path.join(out, "spill-closed-phone.png"), fullPage: true });
 
     const auditor = await open(browser, "AUD01", "admin");

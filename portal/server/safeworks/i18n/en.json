@@ -54,7 +54,7 @@
   "err.wrong_status": "This cannot be done while the record is {status}.",
   "err.not_owner": "Only the action owner can do this.",
   "err.verifier_separation": "The owner or completer of an action cannot verify it.",
-  "err.not_verifier": "Only a verifier or safety officer of this site can verify.",
+  "err.not_verifier": "Only a safety officer of this site can verify.",
   "err.after_photo_required": "At least one after-photo is required.",
   "err.completion_note_required": "Write what was done.",
   "err.cause_required": "Record the cause addressed.",

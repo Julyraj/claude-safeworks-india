@@ -110,10 +110,10 @@ def test_plan_contacts_and_drill(ctx):
     assert post("SO1", "/close", note="x").status_code == 409  # the review comes first
     assert ok(post("OWN1", "/review", note="Sounder coverage is the main lesson; repeat the drill on the night shift"))["status"] == "reviewed"
     assert post("OWN1", "/findings", kind="gap", description="late").status_code == 409
-    assert "verified" in post("VER1", "/close", note="x").json()["error"]
-    assert ctx.complete(linked["id"], who="OWN2").status_code == 200 and ctx.verify(linked["id"], "VER1").status_code == 200
+    assert "verified" in post("SO3", "/close", note="x").json()["error"]
+    assert ctx.complete(linked["id"], who="OWN2").status_code == 200 and ctx.verify(linked["id"], "SO3").status_code == 200
     assert post("OWN1", "/close", note="x").status_code == 403  # the coordinator does not close their own drill
-    closed = ok(post("VER1", "/close", note="Sounder heard in the pump house; muster sheets checked"))
+    closed = ok(post("SO3", "/close", note="Sounder heard in the pump house; muster sheets checked"))
     assert closed["status"] == "closed" and [e["kind"] for e in closed["events"]] == [
         "planned", "held", "finding_gap", "finding_worked_well", "action_assigned", "attendance_corrected", "reviewed", "closed"]
 

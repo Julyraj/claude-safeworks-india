@@ -167,7 +167,8 @@ export function hasRole(me: Me | null, roles: string[], siteId?: string | null):
 }
 export const OFFICER_ROLES = ["site_safety_officer", "site_head", "hse_manager"];
 export function isOfficer(me: Me | null, siteId?: string | null) { return hasRole(me, OFFICER_ROLES, siteId); }
-export function isVerifier(me: Me | null, siteId?: string | null) { return hasRole(me, ["verifier", ...OFFICER_ROLES], siteId); }
+/** May approve a closure: safety officers, the plant or project head and the EHS Head. The separate "verifier" role no longer does. */
+export function isVerifier(me: Me | null, siteId?: string | null) { return hasRole(me, OFFICER_ROLES, siteId); }
 export function isInspector(me: Me | null) { return !!me && me.roles.length > 0; }
 export function isSiteHead(me: Me | null, siteId?: string | null) { return hasRole(me, ["site_head", "hse_manager"], siteId); }
 /** Auditor, CEO, head-office safety officer: reads every record of the site, changes nothing. */

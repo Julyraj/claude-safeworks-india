@@ -63,6 +63,9 @@ async def _prepare(ids: dict) -> None:
             a, b = sites["TN1"], sites["TN2"]
             ids["so1"] = await seed.ensure_user(c, org_id, "SO1", "Officer One", pw, [("site_safety_officer", a)], email="so1@test.local", login_type="email")
             ids["so2"] = await seed.ensure_user(c, org_id, "SO2", "Officer Two", pw, [("site_safety_officer", a)])
+            # a third officer who takes no part in the work under test: closures are approved by safety officers, not by the
+            # separate "verifier" role (owner decision, 4 December 2026)
+            ids["so3"] = await seed.ensure_user(c, org_id, "SO3", "Officer Three", pw, [("site_safety_officer", a)])
             ids["sh1"] = await seed.ensure_user(c, org_id, "SH1", "Site Head One", pw, [("site_head", a)])
             ids["ver1"] = await seed.ensure_user(c, org_id, "VER1", "Verifier One", pw, [("verifier", a)])
             ids["own1"] = await seed.ensure_user(c, org_id, "OWN1", "Owner One", pw, [("action_owner", a)], employer_id=own["id"])
@@ -164,7 +167,7 @@ class Ctx:
                 assert self.upload(who, u["url"], PHOTO2).status_code == 200
         return r
 
-    def verify(self, action_id: str, who="VER1", result="effective", reason=""):
+    def verify(self, action_id: str, who="SO3", result="effective", reason=""):
         return self.post(who, f"/api/v1/actions/{action_id}/verify", {"clientUuid": str(uuid.uuid4()), "result": result, "method": "re_inspection", "reason": reason, "capturedAt": now_iso()})
 
 
@@ -204,7 +207,7 @@ def ctx():
 
     with TestClient(app) as client:
         c = Ctx(client, ids)
-        for u in ["SO1", "SO2", "SH1", "VER1", "OWN1", "OWN2", "OWN3", "W1", "W2", "SOB", "HSE", "DH1", "SI1", "CEO", "HOSO"]:
+        for u in ["SO1", "SO2", "SO3", "SH1", "VER1", "OWN1", "OWN2", "OWN3", "W1", "W2", "SOB", "HSE", "DH1", "SI1", "CEO", "HOSO"]:
             r = c.login(u)
             assert r.status_code == 200, f"login {u}: {r.text}"
             c.tokens[u] = r.json()["token"]

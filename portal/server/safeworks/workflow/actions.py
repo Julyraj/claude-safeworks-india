@@ -184,7 +184,7 @@ async def complete(conn, actor: AuthUser, action_id: str, payload: ActionComplet
     await touch(conn, "actions", a["id"])
     await audit(conn, org_id=a["org_id"], actor=actor, action="transition", record_type="action", record_id=a["id"], site_id=a["site_id"],
                 changes={"status": [a["status"], "completed"], "completionNote": payload.completion_note, "causeAddressed": payload.cause_addressed, "afterPhotos": len(rows)})
-    verifiers = await users_with_roles(conn, a["site_id"], ["verifier", "site_safety_officer"], a["org_id"])
+    verifiers = await users_with_roles(conn, a["site_id"], ["site_safety_officer"], a["org_id"])
     await notify(conn, org_id=a["org_id"], recipients=verifiers, event_type="action_completed", record_type="action", record_id=a["id"], key="action_completed",
                  params=_params(a, note=payload.completion_note[:200]), link=link_for("action", a["id"]), exclude=[actor.id])
     out = await detail(conn, actor, action_id)
@@ -200,7 +200,7 @@ async def verify(conn, actor: AuthUser, action_id: str, payload: ActionVerifyReq
     if actor.id in (a["owner_user_id"], a["completed_by"]):
         raise forbidden("The owner or completer of an action cannot verify it.", key="err.verifier_separation")
     if not actor.can_verify(a["site_id"]):
-        raise forbidden("Only a verifier or safety officer of this site can verify.", key="err.not_verifier")
+        raise forbidden("Only a safety officer of this site can verify.", key="err.not_verifier")
     ensure_status(a, ("completed",))
     if payload.result == "not_effective" and not payload.reason.strip():
         raise bad_request("Give the reason the action was not effective.", key="err.verification_reason_required")

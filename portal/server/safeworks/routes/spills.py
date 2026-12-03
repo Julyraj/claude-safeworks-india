@@ -367,7 +367,7 @@ async def decide(sid: str, operation: Literal["close", "reopen"], body: Decision
         if row["status"] != "investigated":
             raise conflict("Record the investigation first.")
         if not can_close(user, row):
-            raise forbidden("Closure is an independent check by a verifier or site head who neither reported nor investigated the spill.")
+            raise forbidden("Closure is an independent check by a safety officer or site head who neither reported nor investigated the spill.")
         if await c.fetchval("select 1 from spill_samples where spill_id=$1 and result='' limit 1", row["id"]):
             raise conflict("A sample is still waiting for its result.")
         if await c.fetchval("select 1 from spill_wastes where spill_id=$1 and receipt is null limit 1", row["id"]):
