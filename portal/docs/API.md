@@ -353,3 +353,24 @@ How to use: `docs/SUSTAINABILITY.md`. "Register roles" and "store roles" as in t
 | POST `/esg/periods/{id}/approve` · `/restate` | site head who neither entered nor reviewed · officer+ | `{revision}` · `{revision, reason}` | Approve needs every figure entered and reviewed; a restatement must change a figure |
 
 Evidence links also accept `waste_manifest` and (once approved) `esg_period` by case number.
+
+## Emergency plans, contacts and drills (Stage D, migration 016)
+
+How to use: `docs/DRILLS.md`. "Wide" readers of a drill are its coordinator and the register roles (officer, site head, HSE manager, action owner, verifier, auditor).
+
+| Method, path | Who | Body → response | Notes |
+|---|---|---|---|
+| GET `/emergency-plans?siteId=` | anyone in scope | → `{plans, contacts, waitingContacts, sites, officerSites}` | Plans without an approved revision and waiting contact lists only for officers of the site |
+| POST `/emergency-plans` | officer+ | `{siteId, code, title, scenario, summary, roles, assemblyPoint, procedureRef, reviewDue, document}` → `{id}` | Creates revision 1, unapproved |
+| GET `/emergency-plans/{id}` | anyone in scope once approved; officer+, auditor before | → plan with `approved`, `drills`, `can*` flags; `revisions` for officer+ and auditor | |
+| POST `/emergency-plans/{id}/revisions` · POST `…/revisions/{n}/approve` · GET `…/revisions/{n}/document` | officer+ · site head, not the author · anyone in scope for an approved revision | `{previousRevision, summary, roles, assemblyPoint, procedureRef, reviewDue, document}` · — | 409 on a stale `previousRevision`; only the latest revision can be approved |
+| POST `/emergency-plans/contacts` · POST `/emergency-plans/contacts/{id}/approve` | officer+ · site head, not the author | `{siteId, previousRevision, contacts: [{role, name, phone, kind: internal\|external}]}` · — | The list is replaced as a whole |
+| GET `/drills?siteId=&status=open\|all&export=` · GET `/drills/setup/{siteId}` | anyone in scope (CSV: register roles) · officer+ | → `{drills}` with `overdue`, `mine`, `i_attended`, or CSV without names · `{plans, areas, people}` | |
+| POST `/drills` | officer+ | `{clientId, siteId, planId, kind: evacuation\|tabletop\|functional, scenario, plannedAt, areaIds, coordinatorUserId}` → `{id, case_no}` | 409 unless the plan has an approved revision; stores `plan_revision`; notifies the coordinator |
+| GET `/drills/{id}` | anyone in scope | → drill with `iAttended`, `attended`, `can*` flags; `attendance`, `findings`, `events`, the unaccounted note and the debrief only for wide readers | |
+| POST `/drills/{id}/held` | coordinator or officer+ | `{revision, startedAt, endedAt, expectedCount, accountedCount, minutesToAccount, headcountSource, unaccountedNote, summary, attendees: [{userId} \| {name, employer}]}` | 400 when accounted exceeds expected, or falls short without `unaccountedNote` |
+| POST `/drills/{id}/attendance` · `/findings` · `/review` | coordinator or officer+ | `{revision, attendees, reason}` · `{revision, kind: gap\|worked_well, description}` · `{revision, note}` | Review needs a finding |
+| POST `/drills/findings/{findingId}/actions` | officer+ | `{revision, action: ActionDraft}` | Only on a gap; `sourceType: drill_finding` in the shared register |
+| POST `/drills/{id}/close` · `/cancel` | verifier or site head who did not coordinate or record it · officer+ | `{revision, note}` | Close needs the review, an action for every gap and every action verified; cancel only while planned |
+
+Evidence links also accept `drill` (once held) by case number.

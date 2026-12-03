@@ -51,8 +51,8 @@ example), and a different site head approves it. For permits of such a category:
 
 ## Not built yet
 
-- Emergency plans, drills with attendance and findings, and the fire-watch roster as records of their own (drills are
-  a configurable Site form today).
+- The fire-watch roster as a record of its own. Emergency plans, contacts and drills were added on 3 December
+  (`DRILLS.md`).
 - Automatic reminders when the expected restoration time passes.
 - Impairment reporting from the offline queue. It needs a connection, because other people act on it at once.
 

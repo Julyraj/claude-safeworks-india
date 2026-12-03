@@ -30,6 +30,8 @@ export default function More({ onLogout }: { onLogout: () => void }) {
         {isOfficer(me)||me?.roles.some(r=>r.role==="auditor")?<Link to="/investigations"><IconClipboard /> {t("nav.investigations")}</Link>:null}
         {isOfficer(me)||me?.roles.some(r=>r.role==="auditor")?<Link to="/examinations"><IconClipboard /> {t("nav.examinations")}</Link>:null}
         <Link to="/fire"><IconClipboard /> {t("nav.fire")}</Link>
+        <Link to="/emergency-plans"><IconClipboard /> {t("nav.emergencyPlans")}</Link>
+        <Link to="/drills"><IconClipboard /> {t("nav.drills")}</Link>
         <Link to="/chemicals"><IconClipboard /> {t("nav.chemicals")}</Link>
         <Link to="/spills"><IconClipboard /> {t("nav.spills")}</Link>
         <Link to="/changes"><IconClipboard /> {t("nav.changes")}</Link>

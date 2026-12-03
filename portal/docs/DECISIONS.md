@@ -48,6 +48,18 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 - **Language packs for these screens are separate files** (`env.<lang>.json`) merged into the shared pack, so site reviewers get one file per language to check.
 - **STP/ETP entry is online-only for now.** Putting it on the offline command queue is the next usability step for operators.
 
+## Decisions for emergency plans and drills (3 Dec 2026)
+
+- **Plans and contacts follow the rule already used for emergency instructions:** an officer writes, a site head who did not write approves, and the site sees only the approved revision. The earlier revision stays in force until then.
+- **The contact list is one approved document,** replaced as a whole, so nobody reads a half-updated list.
+- **A drill names the plan revision it exercised.** A later revision of the plan does not change what an earlier drill tested.
+- **Accountability is two numbers and an explanation:** people expected, people accounted for, and for any shortfall who was missing and how each was found. The record is refused without it.
+- **Attendance names are personal data.** They are shown to the coordinator and the register roles. A worker sees the drill and whether they themselves are listed. The CSV export carries counts, not names.
+- **Findings are gaps or things that worked well.** Only a gap takes a corrective action, and it goes into the shared action register as `drill_finding`.
+- **Closure is independent:** a verifier or site head who neither coordinated nor recorded the drill, after every gap has an action and every action is verified.
+- **No drill frequency is built in.** The site decides; each plan shows when it was last exercised.
+- **The pages are not for use during an emergency** and say so; the short approved emergency instructions on report forms are unchanged.
+
 ## Decisions for water, waste, trees and ESG (2 Dec 2026)
 
 - **Totals are computed, never stored.** A water volume, a waste stock, a tree count and a survival rate are added up from their entries on every read. A late or voided entry therefore changes the figure by itself, and the only stored totals are the frozen versions of an approved ESG period.

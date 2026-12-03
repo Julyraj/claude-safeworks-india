@@ -1,5 +1,10 @@
 # Changelog
 
+## Portal — emergency plans, contacts and drills (branch `feature/ehs-environment-ims`, 3 Dec 2026, not released)
+- **Emergency plans**: revisions with steps, roles, assembly point and document, approved by a site head who did not write them; every worker can open the approved revision.
+- **Emergency contacts**: one approved list per site with tap-to-call numbers.
+- **Drills**: planned against an approved plan with a named coordinator; recorded with attendance and a headcount that must explain anyone not accounted for; findings, corrective actions in the shared register, a review, and closure by someone who did not run the drill. A worker sees their own attendance, not the list of names.
+
 ## Portal — water balance, waste register, tree register and ESG figures (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
 - **Water meters and balance**: borewells, purchased supply, consumption points, discharge points and tanks; readings with starting reading, rollover, labelled estimates and voids; a balance for any period that keeps recycled water apart from fresh withdrawal and names incomplete meters.
 - **Waste register**: streams, what was generated, dispatches with their manifest followed to the facility's receipt; more cannot leave than is stored; a short receipt is explained and accepted by a second person.
