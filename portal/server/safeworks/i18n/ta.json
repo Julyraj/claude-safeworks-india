@@ -126,6 +126,8 @@
   "ntf.esg_review.body": "{from} முதல் {to} வரையிலான எண்ணிக்கைகள் அவற்றின் மூலங்களுடன் சரிபார்க்கப்பட வேண்டும்.",
   "ntf.esg_returned.title": "ESG எண்ணிக்கை திருப்பி அனுப்பப்பட்டது: {metric}",
   "ntf.esg_returned.body": "{caseNo}: {note}",
+  "ntf.drill_planned.title": "ஒத்திகை {caseNo}-ஐ நீங்கள் ஒருங்கிணைக்கிறீர்கள்",
+  "ntf.drill_planned.body": "{on} அன்று திட்டமிடப்பட்டுள்ளது. எந்தத் திட்டத்துக்கான ஒத்திகை என்பதைப் பார்க்கவும், பின்னர் பதிவு செய்யவும் இதைத் திறக்கவும்.",
   "ntf.action_due_soon.title": "நடவடிக்கை {caseNo} {due} காலக்கெடு",
   "ntf.action_due_soon.body": "{site}-இல் {title} {due}-க்கு முடிக்க வேண்டும்.",
   "ntf.action_due_today.title": "நடவடிக்கை {caseNo} இன்று முடிய வேண்டும்",

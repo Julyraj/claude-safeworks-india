@@ -30,7 +30,7 @@ router = APIRouter(prefix="/api/v1/ims")
 
 NAME = "coalesce(nullif(p.full_name,''),nullif(u.employee_code,''),u.email)"
 RECORD = Literal["observation", "action", "incident", "inspection_run", "examination", "permit", "site_form",
-                 "env_result", "env_exception", "plant_report", "audit", "management_review", "spill", "change_request", "waste_manifest", "esg_period"]
+                 "env_result", "env_exception", "plant_report", "audit", "management_review", "spill", "change_request", "waste_manifest", "esg_period", "drill"]
 # record type -> a query returning (site_id, label, record_date) for one id
 LOOKUP = {
     "observation": "select site_id,case_no as label,(captured_at at time zone 'UTC')::date as on_date from observations where id=$1",
@@ -50,6 +50,7 @@ LOOKUP = {
     "management_review": "select site_id,case_no as label,held_on as on_date from management_reviews where id=$1 and status='approved'",
     "waste_manifest": "select site_id,case_no as label,dispatched_on as on_date from waste_manifests where id=$1",
     "esg_period": "select site_id,case_no as label,period_to as on_date from esg_periods where id=$1 and version>0",
+    "drill": "select site_id,case_no as label,(started_at at time zone 'UTC')::date as on_date from drills where id=$1 and status in ('held','reviewed','closed')",
     "plant_report": """select t.site_id,t.code||' '||r.period||' rev '||r.revision as label,(r.submitted_at at time zone 'UTC')::date as on_date
                          from plant_reports r join treatment_plants t on t.id=r.plant_id where r.id=$1""",
 }
@@ -120,7 +121,7 @@ BY_CASE_NO = {"observation": "observations", "action": "actions", "incident": "i
               "permit": "work_permits", "site_form": "site_forms", "env_exception": "env_exceptions",
               "audit": "ims_audits", "management_review": "management_reviews",
               "spill": "chemical_spills", "change_request": "change_requests",
-              "waste_manifest": "waste_manifests", "esg_period": "esg_periods"}
+              "waste_manifest": "waste_manifests", "esg_period": "esg_periods", "drill": "drills"}
 
 
 def require_view(user: AuthUser, site_id: str) -> None:

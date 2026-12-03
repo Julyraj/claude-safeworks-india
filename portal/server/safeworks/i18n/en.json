@@ -126,6 +126,8 @@
   "ntf.esg_review.body": "Figures for {from} to {to} are waiting to be checked against their sources.",
   "ntf.esg_returned.title": "ESG figure returned: {metric}",
   "ntf.esg_returned.body": "{caseNo}: {note}",
+  "ntf.drill_planned.title": "You coordinate drill {caseNo}",
+  "ntf.drill_planned.body": "Planned for {on}. Open it to see the plan it exercises and to record it afterwards.",
   "ntf.action_due_soon.title": "Action {caseNo} due {due}",
   "ntf.action_due_soon.body": "{title} at {site} is due {due}.",
   "ntf.action_due_today.title": "Action {caseNo} is due today",
