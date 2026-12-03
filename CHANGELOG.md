@@ -1,5 +1,10 @@
 # Changelog
 
+## Portal — what is due, and reminders (branch `feature/ehs-environment-ims`, 3 Dec 2026, not released)
+- **What is due**: one list worked out from the registers: expiring approvals, renewals, SDS and emergency plan reviews, planned drills, fire systems to restore, waste dispatches without a receipt, water meters without a reading and health examinations. An item leaves when the work is recorded.
+- **Reminders**: a morning job tells each responsible person once when an item comes due and once when it is overdue, and again while overdue if the rule repeats. Health reminders go to the person and the custodian only.
+- **Rules**: the HSE manager sets how early each reminder starts and how often it repeats. None is a legal deadline.
+
 ## Portal — occupational-health records with restricted access (branch `feature/ehs-environment-ims`, 3 Dec 2026, not released)
 - **Health custodian**: named for a site by a site head or HSE manager, never by themselves; an administrator role gives no access.
 - **Programmes and fitness register**: the site's own programmes and intervals, approved by a second person; supervisors and officers see who is fit, any restriction in work terms and the next due date.

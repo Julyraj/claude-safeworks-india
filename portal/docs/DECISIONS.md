@@ -48,6 +48,16 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 - **Language packs for these screens are separate files** (`env.<lang>.json`) merged into the shared pack, so site reviewers get one file per language to check.
 - **STP/ETP entry is online-only for now.** Putting it on the offline command queue is the next usability step for operators.
 
+## Decisions for the due list and reminders (3 Dec 2026)
+
+- **The due list is computed, not stored.** It reads the registers each time, so it cannot disagree with them and nothing has to be ticked off: an item disappears when the work is recorded where it belongs.
+- **Only what was sent is stored,** keyed by kind, record, person, stage and due date. That makes the daily job safe to run twice and gives a new cycle (the next examination, the next review) its own reminders.
+- **Two stages, soon and overdue,** each sent once; overdue repeats only if the rule says so. Reminders use the existing in-app notification with the existing daily push limit.
+- **Lead times are organisation settings with defaults in code,** changed by the HSE manager and audited. They are never legal deadlines; a legal date belongs on the approval's condition.
+- **Recipients are the people already responsible in each register** (responsible person, coordinator, officers, custodian). Officers are added to a named person's item only once it is late.
+- **Health examinations keep their privacy on this list too:** the custodian's item names the person, the person's item names only the programme, and neither appears on an officer's, site head's or auditor's list.
+- **Registers that already notified are left alone** (action due dates, inspections, permits, investigation clocks), so nobody gets two reminders for one thing.
+
 ## Decisions for occupational-health records (3 Dec 2026)
 
 - **Access follows a named appointment, not a role.** A site head or HSE manager names the health custodian for a site and can end the appointment. Nobody can name themselves. The `admin` role gives no access and cannot name anyone, so IT administration never reaches medical records.

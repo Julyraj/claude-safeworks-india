@@ -33,6 +33,7 @@ export default function More({ onLogout }: { onLogout: () => void }) {
         <Link to="/emergency-plans"><IconClipboard /> {t("nav.emergencyPlans")}</Link>
         <Link to="/drills"><IconClipboard /> {t("nav.drills")}</Link>
         <Link to="/health-records"><IconClipboard /> {t("nav.healthRecords")}</Link>
+        <Link to="/due"><IconClipboard /> {t("nav.due")}</Link>
         <Link to="/chemicals"><IconClipboard /> {t("nav.chemicals")}</Link>
         <Link to="/spills"><IconClipboard /> {t("nav.spills")}</Link>
         <Link to="/changes"><IconClipboard /> {t("nav.changes")}</Link>

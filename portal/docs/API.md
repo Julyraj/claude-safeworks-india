@@ -393,3 +393,15 @@ How to use: `docs/HEALTH.md`. The prefix is `/health-records`; `/health` remains
 | POST `/health-records/exposures` · POST `…/exposures/{id}/void` · GET `…/exposures/{id}/document` | custodian · custodian · custodian or the person | `{clientId, siteId, userId, agent, chemicalId, measuredOn, value, unit, duration, method, sampledBy, referenceValue, note, document}` · `{reason}` | The measurement is stored encrypted |
 
 Health records are not an evidence-link type and never appear in an evidence pack.
+
+## The due list and reminders (Stage D, migration 018)
+
+How to use: `docs/REMINDERS.md`. The due list is computed from the registers on each request; only what was sent is stored.
+
+| Method, path | Who | Body → response | Notes |
+|---|---|---|---|
+| GET `/reminders?siteId=` | anyone in scope | → `{items: [{kind, site_code, record_id, label, due_on, days, stage: soon\|overdue, link, mine}], rules, canEdit}` | Items the caller is a recipient of; officers, site heads and auditors also get the other items of their sites, except `health_exam` and `health_exam_self`. `rules` for those readers and the HSE manager |
+| PUT `/reminders/rules/{kind}` | HSE manager | `{leadDays, repeatDays, enabled}` → the rule | Per organisation; audited as `config_change` with before and after |
+| POST `/reminders/run` | HSE manager | → `{sent}` | Runs today's reminders now; a repeat sends nothing new |
+
+Kinds: consent_expiry, renewal_submit, renewal_step, sds_review, plan_review, drill_planned, fire_restore, waste_receipt, meter_reading, health_exam, health_exam_self. The daily job `register_reminders` runs at 06:00 local time and records each notification in `reminders_sent` (kind, record, user, stage, due date).
