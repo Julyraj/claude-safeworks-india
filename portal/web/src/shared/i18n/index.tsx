@@ -39,6 +39,10 @@ import drlEn from "./drills.en.json";
 import drlHi from "./drills.hi.json";
 import drlTa from "./drills.ta.json";
 import drlKn from "./drills.kn.json";
+import hltEn from "./health.en.json";
+import hltHi from "./health.hi.json";
+import hltTa from "./health.ta.json";
+import hltKn from "./health.kn.json";
 
 export type Pack = Record<string, string>;
 export type Packs = Record<Lang, Pack>;
@@ -52,8 +56,8 @@ export const LANG_KEY = "sw.lang";
 // env.<lang>.json: STP/ETP, consents and the standards register (kept apart so each pack stays reviewable)
 // fire.<lang>.json: fire equipment and impairments
 const SHARED: Packs = {
-  en: { ...sharedEn, ...envEn, ...fireEn, ...rnwEn, ...audEn, ...chemEn, ...susEn, ...drlEn }, hi: { ...sharedHi, ...envHi, ...fireHi, ...rnwHi, ...audHi, ...chemHi, ...susHi, ...drlHi },
-  ta: { ...sharedTa, ...envTa, ...fireTa, ...rnwTa, ...audTa, ...chemTa, ...susTa, ...drlTa }, kn: { ...sharedKn, ...envKn, ...fireKn, ...rnwKn, ...audKn, ...chemKn, ...susKn, ...drlKn },
+  en: { ...sharedEn, ...envEn, ...fireEn, ...rnwEn, ...audEn, ...chemEn, ...susEn, ...drlEn, ...hltEn }, hi: { ...sharedHi, ...envHi, ...fireHi, ...rnwHi, ...audHi, ...chemHi, ...susHi, ...drlHi, ...hltHi },
+  ta: { ...sharedTa, ...envTa, ...fireTa, ...rnwTa, ...audTa, ...chemTa, ...susTa, ...drlTa, ...hltTa }, kn: { ...sharedKn, ...envKn, ...fireKn, ...rnwKn, ...audKn, ...chemKn, ...susKn, ...drlKn, ...hltKn },
 };
 
 const missing = new Set<string>();

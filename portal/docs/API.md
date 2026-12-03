@@ -374,3 +374,22 @@ How to use: `docs/DRILLS.md`. "Wide" readers of a drill are its coordinator and 
 | POST `/drills/{id}/close` · `/cancel` | verifier or site head who did not coordinate or record it · officer+ | `{revision, note}` | Close needs the review, an action for every gap and every action verified; cancel only while planned |
 
 Evidence links also accept `drill` (once held) by case number.
+
+## Occupational-health records (Stage D, migration 017)
+
+How to use: `docs/HEALTH.md`. The prefix is `/health-records`; `/health` remains the server's liveness check. "Register roles" as in the chemicals section (an administrator role is not one of them). A custodian is a user with an open row in `health_custodians` for the site.
+
+| Method, path | Who | Body → response | Notes |
+|---|---|---|---|
+| GET `/health-records?siteId=&export=` | anyone in scope | → `{custodians, programmes, register, mine, registerSites, custodianSites, headSites, officerSites}` or CSV | `register` only for register roles and custodians; `mine` is the caller's own enrolments; CSV has no medical content |
+| GET `/health-records/mine` | anyone | → `{exams, exposures}` of the caller | Exposure values are decrypted for their owner and the read is logged |
+| GET `/health-records/setup/{siteId}` | officer+ or custodian | → `{people}` | |
+| POST `/health-records/custodians` · POST `…/custodians/{id}/end` | site head or HSE manager, never for themselves | `{siteId, userId, reason}` · `{reason}` | Audited as `permission_change` |
+| POST `/health-records/programmes` · POST `…/programmes/{id}/approve` | officer+ or custodian · site head, not the author | `{siteId, code, name, hazard, intervalMonths, basis}` · — | |
+| POST `…/programmes/{id}/enrolments` · POST `/health-records/enrolments/{id}/end` | officer+ or custodian | `{userId, reason}` · `{reason}` | Only into an approved programme |
+| POST `/health-records/exams` | custodian, not for themselves | `{clientId, programmeId, userId, examOn, examiner, examinerReg, outcome: fit\|fit_with_restrictions\|temporarily_unfit\|unfit_for_task, restrictions, nextDue, findings, advice, document, correctsId, correctionReason}` → `{id}` | 400 unless "fit" has no restriction and any other outcome has one; a correction supersedes the current record |
+| GET `/health-records/exams/{id}` · GET `…/exams/{id}/document` | custodian or the person concerned; everyone else 404 | → examination; `clinical` only for the custodian · the report | Each read of `clinical` or the report is audited as `view_sensitive` |
+| GET `/health-records/people/{userId}?siteId=` | custodian | → `{person, exams, exposures, canRecord}` | Audited as `view_sensitive` |
+| POST `/health-records/exposures` · POST `…/exposures/{id}/void` · GET `…/exposures/{id}/document` | custodian · custodian · custodian or the person | `{clientId, siteId, userId, agent, chemicalId, measuredOn, value, unit, duration, method, sampledBy, referenceValue, note, document}` · `{reason}` | The measurement is stored encrypted |
+
+Health records are not an evidence-link type and never appear in an evidence pack.

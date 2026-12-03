@@ -1,5 +1,11 @@
 # Changelog
 
+## Portal — occupational-health records with restricted access (branch `feature/ehs-environment-ims`, 3 Dec 2026, not released)
+- **Health custodian**: named for a site by a site head or HSE manager, never by themselves; an administrator role gives no access.
+- **Programmes and fitness register**: the site's own programmes and intervals, approved by a second person; supervisors and officers see who is fit, any restriction in work terms and the next due date.
+- **Examinations and exposure measurements**: recorded by the custodian; findings, reports and measured values are encrypted, readable only by the custodian and the person concerned, and every read is logged. Corrections keep the earlier record.
+- **My health records**: each person sees and downloads their own results, reports and exposure measurements.
+
 ## Portal — emergency plans, contacts and drills (branch `feature/ehs-environment-ims`, 3 Dec 2026, not released)
 - **Emergency plans**: revisions with steps, roles, assembly point and document, approved by a site head who did not write them; every worker can open the approved revision.
 - **Emergency contacts**: one approved list per site with tap-to-call numbers.

@@ -48,6 +48,21 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 - **Language packs for these screens are separate files** (`env.<lang>.json`) merged into the shared pack, so site reviewers get one file per language to check.
 - **STP/ETP entry is online-only for now.** Putting it on the offline command queue is the next usability step for operators.
 
+## Decisions for occupational-health records (3 Dec 2026)
+
+- **Access follows a named appointment, not a role.** A site head or HSE manager names the health custodian for a site and can end the appointment. Nobody can name themselves. The `admin` role gives no access and cannot name anyone, so IT administration never reaches medical records.
+- **The employer's view is fitness, not medicine.** Supervisors, officers, verifiers, site heads and auditors see the result, the restriction in work terms and the next due date. Findings, advice, reports and exposure values go to the custodian and the person concerned only.
+- **Sensitive content is encrypted at rest** with the existing field key, and every read is audited as `view_sensitive`, including a person reading their own.
+- **The audit trail and notifications carry no medical content:** only that a result exists, whether it restricts work, and for officers the work restriction itself.
+- **A person outside the three circles gets 404,** not 403, so the reply does not confirm that a record exists.
+- **"Fit" and a restriction cannot be combined;** every other result must say what the person must not do. The form tells the custodian not to write a diagnosis in the restriction.
+- **Corrections are new records.** The corrected one stays and points to its successor. Exposure measurements are voided with a reason.
+- **Health records are not evidence-link types,** so they cannot enter an evidence pack. There is no export of clinical data.
+- **A custodian does not record their own examination or exposure.**
+- **Subjects are site users,** as for competencies. People without a login are not covered yet.
+- **The API lives at `/health-records`** because `/health` is the server's liveness check; a test caught the clash.
+- **No interval, limit or legal statement is built in.** Privacy notice, retention and erasure need a named legal reviewer.
+
 ## Decisions for emergency plans and drills (3 Dec 2026)
 
 - **Plans and contacts follow the rule already used for emergency instructions:** an officer writes, a site head who did not write approves, and the site sees only the approved revision. The earlier revision stays in force until then.
