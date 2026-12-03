@@ -47,6 +47,10 @@ import dueEn from "./due.en.json";
 import dueHi from "./due.hi.json";
 import dueTa from "./due.ta.json";
 import dueKn from "./due.kn.json";
+import hierEn from "./hier.en.json";
+import hierHi from "./hier.hi.json";
+import hierTa from "./hier.ta.json";
+import hierKn from "./hier.kn.json";
 
 export type Pack = Record<string, string>;
 export type Packs = Record<Lang, Pack>;
@@ -59,9 +63,10 @@ export const LANG_KEY = "sw.lang";
 
 // env.<lang>.json: STP/ETP, consents and the standards register (kept apart so each pack stays reviewable)
 // fire.<lang>.json: fire equipment and impairments
+// hier.<lang>.json: the company hierarchy (role names), site group, permit approvers, safety audits and dashboards; merged last so its role names win
 const SHARED: Packs = {
-  en: { ...sharedEn, ...envEn, ...fireEn, ...rnwEn, ...audEn, ...chemEn, ...susEn, ...drlEn, ...hltEn, ...dueEn }, hi: { ...sharedHi, ...envHi, ...fireHi, ...rnwHi, ...audHi, ...chemHi, ...susHi, ...drlHi, ...hltHi, ...dueHi },
-  ta: { ...sharedTa, ...envTa, ...fireTa, ...rnwTa, ...audTa, ...chemTa, ...susTa, ...drlTa, ...hltTa, ...dueTa }, kn: { ...sharedKn, ...envKn, ...fireKn, ...rnwKn, ...audKn, ...chemKn, ...susKn, ...drlKn, ...hltKn, ...dueKn },
+  en: { ...sharedEn, ...envEn, ...fireEn, ...rnwEn, ...audEn, ...chemEn, ...susEn, ...drlEn, ...hltEn, ...dueEn, ...hierEn }, hi: { ...sharedHi, ...envHi, ...fireHi, ...rnwHi, ...audHi, ...chemHi, ...susHi, ...drlHi, ...hltHi, ...dueHi, ...hierHi },
+  ta: { ...sharedTa, ...envTa, ...fireTa, ...rnwTa, ...audTa, ...chemTa, ...susTa, ...drlTa, ...hltTa, ...dueTa, ...hierTa }, kn: { ...sharedKn, ...envKn, ...fireKn, ...rnwKn, ...audKn, ...chemKn, ...susKn, ...drlKn, ...hltKn, ...dueKn, ...hierKn },
 };
 
 const missing = new Set<string>();

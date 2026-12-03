@@ -13,6 +13,7 @@ import { api } from "../api";
 import { useRefData } from "../offline/store";
 import { SubHead } from "../components/common";
 import { StartSheet } from "./Inspections";
+import { useSession, isOfficer } from "../session";
 import { fmtDate } from "../../shared/format";
 
 type Detector = { detect: (src: ImageBitmapSource) => Promise<{ rawValue: string }[]> };
@@ -87,6 +88,8 @@ export default function Scan() {
 }
 
 function Resolve({ token }: { token: string }) {
+  const { me } = useSession();
+  const officer = isOfficer(me); // only safety officers fill checklists
   const { t, pick } = useI18n();
   const nav = useNavigate();
   const ref = useRefData();
@@ -126,7 +129,7 @@ function Resolve({ token }: { token: string }) {
           {asset.status === "do_not_use" ? <div className="banner critical" style={{ marginTop: 10 }}><IconAlert size={18} /><span>{t("scan.doNotUse")}{asset.statusReason ? ` — ${asset.statusReason}` : ""}</span></div> : null}
           {asset.nextExamDue ? <p className="small" style={{ marginTop: 8 }}>{t("scan.nextExam", { date: fmtDate(asset.nextExamDue) })}{new Date(asset.nextExamDue).getTime() < Date.now() ? <b style={{ color: "var(--red)" }}> · {t("scan.examOverdue")}</b> : null}</p> : null}
           <div className="btn-group" style={{ marginTop: 12 }}>
-            <Button variant="primary" onClick={() => setStart(true)}><IconClipboard size={18} /> {t("scan.startChecklist")}</Button>
+            {officer ? <Button variant="primary" onClick={() => setStart(true)}><IconClipboard size={18} /> {t("scan.startChecklist")}</Button> : null}
             <Button onClick={() => nav(`/report?site=${asset.siteId}&area=${asset.areaId ?? ""}&asset=${asset.id}`)}><IconPlus size={18} /> {t("nav.report")}</Button>
           </div>
         </Card>
@@ -135,7 +138,7 @@ function Resolve({ token }: { token: string }) {
           <p>{t("scan.areaFound", { area: area ? pick(area.name) : pick(info?.area?.name) || pick(info?.site.name) })}</p>
           <div className="btn-group">
             <Button variant="primary" onClick={() => nav(`/report?site=${siteId}&area=${areaId ?? ""}`)}><IconPlus size={18} /> {t("nav.report")}</Button>
-            <Button onClick={() => setStart(true)}><IconClipboard size={18} /> {t("insp.start")}</Button>
+            {officer ? <Button onClick={() => setStart(true)}><IconClipboard size={18} /> {t("insp.start")}</Button> : null}
           </div>
         </Card>
       )}

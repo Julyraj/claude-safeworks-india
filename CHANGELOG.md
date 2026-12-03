@@ -1,5 +1,14 @@
 # Changelog
 
+## Portal — company hierarchy, site group, permit approvers, safety audits and dashboards (branch `feature/ehs-environment-ims`, 4 Dec 2026, not released)
+- **Roles for the whole company**: site or department in-charge, department head or site manager, head-office safety officer and CEO, beside the safety officer, the plant or project head and the EHS Head. The CEO and the head-office safety officer see every site and can change nothing.
+- **Site group**: a report is seen first by the safety officers of the same location. When one approves it and names the responsible person, the department and the due date, it is posted to the site group. The responsible person closes it; a safety officer approves the closure.
+- **Where a point came from**: safety officers tag their points as general observation, safety walk or safety checklist, with a comment.
+- **Checklists and inspections** are started and filled by safety officers only.
+- **Permit approvers**: named when a site or department is set up. A permit goes to the head of the location or department first, then to the safety officer. Either can stop the work; the reason and the person are recorded.
+- **Safety audits**: assigned by the EHS Head to a safety officer for a site and a date, kept apart from observations, reviewed once by the EHS Head and shared with the site with a responsible person and a due date for each point.
+- **Dashboards**: a site dashboard and an EHS Head dashboard with filters for site, location, safety officer, open or closed and day, week, month or chosen dates; reports as CSV or a printed page.
+
 ## Portal — what is due, and reminders (branch `feature/ehs-environment-ims`, 3 Dec 2026, not released)
 - **What is due**: one list worked out from the registers: expiring approvals, renewals, SDS and emergency plan reviews, planned drills, fire systems to restore, waste dispatches without a receipt, water meters without a reading and health examinations. An item leaves when the work is recorded.
 - **Reminders**: a morning job tells each responsible person once when an item comes due and once when it is overdue, and again while overdue if the rule repeats. Health reminders go to the person and the custodian only.

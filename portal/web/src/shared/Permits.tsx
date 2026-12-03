@@ -7,6 +7,7 @@ import { getDraft, putDraft, offlineReady } from "../field/offline/db";
 import { saveBlob } from "./Investigations";
 import PermitEditor from "./PermitEditor";
 import PermitSetup from "./PermitSetup";
+import PermitApprovers from "./PermitApprovers";
 import PermitLive, { ScanCode } from "./PermitLive";
 import type { Permit, SessionMeta, Setup, Template } from "./PermitTypes";
 import "./registers.css";
@@ -300,6 +301,7 @@ export default function Permits({
                 </label>
                 {editor && editForm}
               </section>
+              <PermitApprovers api={api} site={site} />
               {(setup.canConfigure ||
                 setup.canApprove ||
                 setup.canReadRegisters) && (
@@ -429,6 +431,22 @@ export default function Permits({
                 </button>
               )}
             {editor && editForm}
+            {record.approvalChain && record.approvalChain.length > 0 && (
+              <p data-testid="approval-chain">
+                {t("pa.chain")}: {record.approvalChain.map((r) => t("role." + r)).join(" → ")}
+                {record.nextApproval ? (
+                  <>
+                    {" · "}
+                    <b>
+                      {t("pa.waitingFor", { role: t("role." + record.nextApproval) })}
+                      {record.nextApproval === "line_approver" && record.lineApprovers?.length
+                        ? ": " + record.lineApprovers.map((p) => record.names?.[p] || "").filter(Boolean).join(", ")
+                        : ""}
+                    </b>
+                  </>
+                ) : null}
+              </p>
+            )}
             {record.allowedOperations.length > 0 && (
               <section>
                 <label>
@@ -477,8 +495,9 @@ export default function Permits({
               {record.events.map((e) => (
                 <li key={e.version}>
                   {t("op." + e.operation)} · {new Date(e.at).toLocaleString()} ·{" "}
-                  {setup?.people.find((p) => p.id === e.actor_id)?.name || "—"}{" "}
+                  {setup?.people.find((p) => p.id === e.actor_id)?.name || record.names?.[e.actor_id || ""] || e.detail?.by || "—"}{" "}
                   · {t("reg.revision")} {e.revision}
+                  {e.detail?.reason ? " · " + t("ptw.reason") + ": " + e.detail.reason : ""}
                 </li>
               ))}
             </ol>
@@ -556,6 +575,7 @@ export default function Permits({
                     <li key={a.person_id}>
                       {t("role." + a.approving_role)} ·{" "}
                       {setup?.people.find((p) => p.id === a.person_id)?.name ||
+                        record.names?.[a.person_id] ||
                         a.person_id}{" "}
                       · {fmtDateTime(a.at, lang)}
                     </li>

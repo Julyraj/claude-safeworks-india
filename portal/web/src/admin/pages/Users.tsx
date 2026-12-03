@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useI18n } from "../../shared/i18n";
-import type { ImportResult, Lang, Me, Role, SiteRole, UserAdmin, UserCreate } from "../../shared/types";
+import { ALL_ROLES, ALL_SITES_ROLES, type ImportResult, type Lang, type Me, type Role, type SiteRole, type UserAdmin, type UserCreate } from "../../shared/types";
 import { Button, DataTable, EmptyState, ErrorCard, Field, Input, Pagination, Pill, SearchEmpty, Select, Sheet, Skeleton, Toggle, useToast, type Column } from "../../shared/ui";
 import { useLoad } from "../../shared/hooks";
 import { fmtDate, fmtDateTime, relative } from "../../shared/format";
@@ -15,8 +15,8 @@ import { useDepartments } from "./Departments";
 import { useAuth } from "../auth";
 import { CountLine, CsvImport, Drawer, ExportButton, FilterSelect, KV, PageHead, RegisterSearch, SavedFilters, SecretOnce, langOptions, useRegister, useRowNav, useUrlFilters, AsyncButton } from "../components";
 
-const ROLES: Role[] = ["reporter", "action_owner", "verifier", "site_safety_officer", "site_head", "hse_manager", "admin", "auditor"];
-const ALL_SITES: Role[] = ["hse_manager", "admin", "auditor"];
+const ROLES: Role[] = ALL_ROLES;
+const ALL_SITES: Role[] = ALL_SITES_ROLES;
 const STATUSES: UserAdmin["status"][] = ["active", "suspended", "deactivated"];
 
 export default function Users() {
@@ -127,7 +127,7 @@ function UserSheet({ user, onClose, onSaved }: { user?: UserAdmin; onClose: () =
   if (f.roles.some((r) => !ALL_SITES.includes(r.role) && !r.siteId)) problems.push("roleSite");
   const auditor = f.roles.some((r) => r.role === "auditor");
   useEffect(() => { if (auditor && !f.expiresAt) setF((x) => ({ ...x, expiresAt: defaultExpiry() })); }, [auditor, f.expiresAt]);
-  const staffRoles = f.roles.some((r) => ["admin", "hse_manager", "site_head", "site_safety_officer", "auditor"].includes(r.role));
+  const staffRoles = f.roles.some((r) => !["reporter", "action_owner", "verifier"].includes(r.role));
   if (secret) {
     return (
       <Sheet title={t("users.createdTitle", { name: secret.user.name })} onClose={() => { onSaved(secret.user); onClose(); }} footer={<Button variant="primary" onClick={() => { onSaved(secret.user); onClose(); }}>{t("common.done")}</Button>}>

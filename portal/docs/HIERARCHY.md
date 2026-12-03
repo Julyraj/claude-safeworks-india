@@ -1,0 +1,139 @@
+# Company hierarchy, site group, permit approvers, safety audits and dashboards
+
+Branch `feature/ehs-environment-ims` (4 December 2026, migrations 019–021). This changes how the existing product
+works for a company with a head office, construction sites and industrial plants. Everything in the demo is synthetic.
+
+## Who is who
+
+| In the company | Role in SafeWorks | Sees | Can do |
+|---|---|---|---|
+| Worker, employee, supervisor | Worker / employee (`reporter`), Responsible person (`action_owner`) | Their own reports and the actions given to them | Report a hazard, fill a permit form, close their own action |
+| Safety officer of a site or plant (often 4–5) | Safety officer (`site_safety_officer`) | Everything at their location | Approve reports, name the person, department and due date, approve closures, approve and stop permits, fill checklists, audit when assigned |
+| Site in-charge (construction) / Department in-charge (plant) | `site_incharge` | The site group, the site's audits and dashboard | Give the first permit approval where named; stop work with a reason |
+| Site manager (construction) / Department head (plant) | `department_head` | The same | The same |
+| Head of the whole plant or project | Plant head / Project head (`site_head`) | Everything at their location | Name the permit approvers; may always give the first permit approval; stop work |
+| Head-office safety officer | `ho_safety_officer` | Every site, like the EHS Head, with reporter names | Nothing: read only |
+| EHS Head | `hse_manager` | Every site | Everything a safety officer can, at any site; assign and review safety audits; set the rules |
+| CEO | `ceo` | Every site, without reporter names | Nothing: read only |
+
+One account can hold several roles at one site. The read-only rule is enforced in one place on the server: an account
+whose roles are all read-only (CEO, head-office safety officer, auditor) is refused on every request that changes a
+record, whatever the screen shows. Its own sign-in, language and notification settings still work.
+
+Roles are given under **Users** in the console. A person's department is set under **People**.
+
+## Observations: report → safety officer → site group → closure
+
+1. A worker, employee or supervisor reports a hazard from their own site or plant (as before, also offline and by QR).
+2. Only the safety officers of the **same location** see it. One of them approves it (**Accept and assign**) and names
+   the **responsible person**, the **department responsible** and the **due date**. The department is the person's own
+   unless the officer chooses another.
+3. At that moment it is **posted to the site group** (More → **Site group**): the in-charges, the department heads or
+   site manager, the plant or project head, and the safety team. Workers outside the group do not see it. Everyone in
+   a plant's group sees the whole plant and can narrow the list to one department; the list marks "my department".
+4. The responsible person closes the action with a note and an after-photo. The group sees it as **Waiting for the
+   safety officer**.
+5. A safety officer approves the closure. The post moves to **Closed** and the group is told.
+
+The group reads; it does not approve. The reporter's name is not shown to the group.
+
+**Where a point came from.** A safety officer's own point carries a tag and a comment: **General observation**,
+**Safety walk** or **Safety checklist** (with the checklist's number when posted from one). Workers' reports are always
+general; the server refuses the other tags from anyone who is not a safety officer of that site.
+
+## Checklists and inspections: safety officers only
+
+PPE, machinery, vehicle and every other checklist is started and filled by a safety officer (or the plant or project
+head, or the EHS Head). Others can read the ones done at their site. From a checklist the officer presses **Post an
+observation point from this checklist**; the point goes through the same route as any observation and is tagged with
+the checklist. The server refuses a checklist started by anyone else.
+
+## Permits: head of the location first, then the safety officer
+
+**Set-up.** When a site or plant is set up, the plant or project head (or the EHS Head, or an administrator) names who
+gives the first approval: console → Sites → the site → **Permit approvers**, or the same block on the Work permits page.
+
+- Construction site: the site in-charge or site manager, for the whole site.
+- Plant: a department head (or in-charge) for each department. An approver named for "the whole plant" covers every
+  department.
+- The plant or project head may always give this approval.
+
+**Flow.** The worker or supervisor fills the permit form and submits it. It waits for the named approver of the
+requester's department (or the whole-site approver). After that approval it reaches the safety officer. After the
+safety officer's approval the work can be accepted and started. The permit shows the approval order and who it is
+waiting for; each person is told when it is their turn.
+
+**Stopping work.** A safety officer, the named approver or the plant or project head can **suspend** running work or
+**cancel** a permit that has not started. A reason is required; the reason and the person's name are on the permit's
+timeline and the requester and crew are told.
+
+Where no approver is named for a location, permits go straight to the safety officer and the page says so.
+
+## Safety audits (separate from observations, and from the ISO-style internal audits)
+
+More → **Safety audits**.
+
+1. The **EHS Head** assigns an audit: the site or plant, the date, a title, what to look at, and the safety officer who
+   audits (from any site). The auditor and the site's head and safety officers are told.
+2. From the audit date onward the **auditor** records points on the phone: what, where, risk, recommendation, photo.
+   Only points of this audit; they are not in the observation list. The site knows an audit is planned but does not
+   see the points.
+3. The auditor **sends** the audit to the EHS Head with a short summary.
+4. The EHS Head **reviews it once**: corrects wording, drops a point with a reason, or returns the audit to the
+   auditor. Then names a responsible person and a due date for every point and **shares it with the site**.
+5. The shared audit is the site's **audit group** page: the plant or project head, safety officers, in-charges,
+   department heads and each responsible person see the points, who has each one and by when.
+6. Each point is an action in the normal register (source "Safety audit"): reminders, the after-photo and the safety
+   officer's approval of the closure work as for an observation. The auditor is not given their own points. When the
+   last point is closed the audit closes itself.
+
+The audit report is a CSV file or the printed page.
+
+## Dashboards
+
+One screen with two faces (console menu and More on the phone):
+
+- **Site dashboard** — for the people of one site or plant (safety officers, in-charges, department heads, plant or
+  project head): observation points, safety walk points, checklist points, permits, checklists and inspections, and
+  safety audits.
+- **EHS Head dashboard** — the same for every site and plant with a by-site table, for the EHS Head, the head-office
+  safety officers and the CEO.
+
+Filters: one day, a week, a month or chosen dates; site; location (after choosing a site); safety officer; open or
+closed. Reports: **Print / Save as PDF** prints what is on the screen with the period and filters in the heading;
+five CSV files (observations, permits, checklists, audit list, audit points) hold every row of the period. Each
+download is rate-limited and written to the audit log.
+
+In-charges and department heads see on the dashboard only the observations already posted to the site group.
+
+## Try it (demo users; KA1 is a construction site, KA2 a factory)
+
+| Step | Sign in as | Do | Result |
+|---|---|---|---|
+| 1 | `WORKER-KA2-1` (phone) | Report a hazard | Case number |
+| 2 | `DH-KA2` (phone) | More → Site group | The report is not there |
+| 3 | `SO-KA2` | Reports → the case → Triage → Accept and assign: owner `OWN-KA2-3`, department MAINT, a due date | Posted |
+| 4 | `DH-KA2` | Site group | The post with the person, MAINT and the date; filter by department |
+| 5 | `OWN-KA2-3` | Actions → complete with an after-photo | Group shows "Waiting for the safety officer" |
+| 6 | `SO-KA2` | Actions → verify | Group shows it under Closed |
+| 7 | `SH-KA1` (console) | Sites → KA1 → Permit approvers | `SI-KA1` is named for the whole site |
+| 8 | `OWN-KA1-1`, then `SI-KA1`, then `SO-KA1` | Submit a permit; in-charge authorises; officer authorises | Approval order on the permit; work can start |
+| 9 | `SI-KA1` | The running permit → reason → Suspend work | Reason and name on the timeline |
+| 10 | `HSE01` (console) | Safety audits → assign KA1 to `SO-KA2` for today | Audit number |
+| 11 | `SO-KA2` (phone) | Safety audits → the audit → record points → Send | With the EHS Head |
+| 12 | `HSE01` | The audit → person and due date for each point → Share with the site | `SI-KA1` sees the points |
+| 13 | `SH-KA1`, `HSE01`, `CEO01` | Site dashboard / EHS Head dashboard | Counts, lists, CSV, print |
+
+The browser test `portal/e2e/hierarchy.cjs` runs all of this.
+
+## Limits to know
+
+- "PDF" is the browser's Save as PDF on the printed page. The server writes CSV only; no PDF library was added.
+- The separate **Verifier** role from earlier versions can still approve a closure, alongside safety officers. If only
+  safety officers should, do not give that role to anyone.
+- The first permit approval applies only where approvers are named. A plant permit from a requester with no department
+  goes to the whole-plant approver or the plant head.
+- The dashboard lists show the first 500 rows of each kind; the CSV files hold up to 2,000.
+- Site group and dashboards need a connection. Reporting still works offline.
+- Notifications for the new steps are in English, Hindi, Tamil and Kannada; the translations have been checked
+  mechanically (keys and placeholders), not by a native reviewer.

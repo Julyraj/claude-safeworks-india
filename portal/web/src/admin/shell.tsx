@@ -58,6 +58,9 @@ export function Shell() {
     { key: "overview", items: [
       { to: "/", key: "dashboard", icon: <IconChart />, show: true },
       { to: "/attention", key: "attention", icon: <IconFlag />, show: true, badge: attention.urgent || undefined, badgeTone: "red" },
+      { to: "/overview", key: perms.isAdmin || perms.isHse || perms.isAuditor ? "overviewAll" : "overview", icon: <IconChart />, show: true },
+      { to: "/site-group", key: "siteGroup", icon: <IconUsers />, show: officer || perms.isAuditor },
+      { to: "/safety-audits", key: "safetyAudits", icon: <IconList />, show: officer || perms.isAuditor },
     ] },
     { key: "registers", items: [
       { to: "/permits", key: "permits", icon: <IconClipboard />, show: officer || perms.isAuditor },
@@ -233,7 +236,7 @@ function AccountSheet({ onClose, onSignOut, onLang }: { onClose: () => void; onS
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const staff = perms.roles.some((r) => ["admin", "hse_manager", "site_head", "site_safety_officer", "auditor"].includes(r));
+  const staff = perms.roles.some((r) => !["reporter", "action_owner", "verifier"].includes(r));
   const minLen = staff ? 12 : 8;
   const problem = next && (next.length < minLen || !/[a-zA-Z]/.test(next) || !/\d/.test(next)) ? t("login.passwordRule", { min: minLen }) : next && again && next !== again ? t("login.passwordMismatch") : "";
   return (

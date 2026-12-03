@@ -6,6 +6,8 @@ import type { GasRule, Setup } from "./PermitTypes";
 const roles = [
   "action_owner",
   "verifier",
+  "site_incharge",
+  "department_head",
   "site_safety_officer",
   "site_head",
   "hse_manager",

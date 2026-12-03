@@ -154,3 +154,49 @@
   padding: 0.65rem;
   border-inline-start: 4px solid #b24b29;
 }
+
+/* Dashboards: a wider page, a row of counts, and a print that fits the page. */
+.sw-register.ov-page {
+  max-width: 82rem;
+}
+.ov-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+}
+.ov-tile {
+  border: 1px solid var(--border, #d6d9d8);
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.75rem;
+}
+.ov-tile b {
+  display: block;
+  font-size: 1.6rem;
+  line-height: 1.2;
+}
+.ov-tile span {
+  display: block;
+  font-weight: 600;
+}
+.ov-tile small {
+  display: block;
+  margin-top: 0.2rem;
+}
+.sw-register .reg-table .btn {
+  min-height: 0;
+  margin: 0;
+  padding: 0.1rem 0.5rem;
+}
+@media print {
+  .reg-table {
+    font-size: 0.78rem;
+  }
+  .ov-tiles {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .reg-print a {
+    color: inherit;
+    text-decoration: none;
+  }
+}

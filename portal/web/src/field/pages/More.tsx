@@ -2,7 +2,7 @@
 import { Link } from "react-router-dom";
 import { useI18n } from "../../shared/i18n";
 import { IconClipboard, IconQr, IconBell, IconInbox, IconSettings, IconBook, IconLogout, IconWalk, IconKeyboard, IconChart } from "../../shared/icons";
-import { useSession, isOfficer, isVerifier } from "../session";
+import { useSession, isOfficer, isVerifier, isOverseer, inSiteGroup } from "../session";
 import { useSync } from "../offline/sync";
 import { useNotifications, useObservations, useActions } from "../offline/store";
 import { SyncBanner } from "../components/common";
@@ -27,8 +27,11 @@ export default function More({ onLogout }: { onLogout: () => void }) {
       <div className="more-grid">
         {triage ? <Link to="/reports?tab=triage"><IconInbox /> {t("nav.triage")}<span className="cnt">{triage}</span></Link> : null}
         {verify ? <Link to="/actions?tab=verify"><IconWalk /> {t("nav.verify")}<span className="cnt">{verify}</span></Link> : null}
-        {isOfficer(me)||me?.roles.some(r=>r.role==="auditor")?<Link to="/investigations"><IconClipboard /> {t("nav.investigations")}</Link>:null}
-        {isOfficer(me)||me?.roles.some(r=>r.role==="auditor")?<Link to="/examinations"><IconClipboard /> {t("nav.examinations")}</Link>:null}
+        {isOfficer(me)||isOverseer(me)||inSiteGroup(me)?<Link to="/overview"><IconChart /> {t(isOverseer(me)||me?.roles.some((r)=>r.role==="hse_manager")?"nav.overviewAll":"nav.overview")}</Link>:null}
+        {isOfficer(me)||isOverseer(me)||inSiteGroup(me)?<Link to="/site-group"><IconInbox /> {t("nav.siteGroup")}</Link>:null}
+        <Link to="/safety-audits"><IconClipboard /> {t("nav.safetyAudits")}</Link>
+        {isOfficer(me)||isOverseer(me)?<Link to="/investigations"><IconClipboard /> {t("nav.investigations")}</Link>:null}
+        {isOfficer(me)||isOverseer(me)?<Link to="/examinations"><IconClipboard /> {t("nav.examinations")}</Link>:null}
         <Link to="/fire"><IconClipboard /> {t("nav.fire")}</Link>
         <Link to="/emergency-plans"><IconClipboard /> {t("nav.emergencyPlans")}</Link>
         <Link to="/drills"><IconClipboard /> {t("nav.drills")}</Link>
@@ -42,11 +45,11 @@ export default function More({ onLogout }: { onLogout: () => void }) {
         <Link to="/trees"><IconClipboard /> {t("nav.trees")}</Link>
         <Link to="/esg"><IconClipboard /> {t("nav.esg")}</Link>
         <Link to="/environment"><IconClipboard /> {t("nav.environment")}</Link>
-        {isOfficer(me)||me?.roles.some(r=>r.role==="auditor")?<Link to="/standards"><IconClipboard /> {t("nav.standards")}</Link>:null}
+        {isOfficer(me)||isOverseer(me)?<Link to="/standards"><IconClipboard /> {t("nav.standards")}</Link>:null}
         <Link to="/audits"><IconClipboard /> {t("nav.audits")}</Link>
-        {isOfficer(me)||me?.roles.some(r=>r.role==="auditor")?<Link to="/management-reviews"><IconClipboard /> {t("nav.reviews")}</Link>:null}
+        {isOfficer(me)||isOverseer(me)?<Link to="/management-reviews"><IconClipboard /> {t("nav.reviews")}</Link>:null}
         <Link to="/site-forms"><IconClipboard /> {t("nav.forms")}</Link>
-        {isOfficer(me)||me?.roles.some(r=>r.role==="auditor")?<Link to="/shift-reports"><IconChart /> {t("nav.shifts")}</Link>:null}
+        {isOfficer(me)||isOverseer(me)?<Link to="/shift-reports"><IconChart /> {t("nav.shifts")}</Link>:null}
         <Link to="/permits"><IconClipboard /> {t("nav.permits")}</Link>
         <Link to="/toolbox"><IconClipboard /> {t("nav.toolbox")}</Link>
         <Link to="/insights"><IconChart /> {t("nav.charts")}</Link>

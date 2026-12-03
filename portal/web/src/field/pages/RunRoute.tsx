@@ -392,6 +392,7 @@ function RunDetailView({ run, detail, loading, error, reload, update }: { run: N
           {canCancel ? <Button variant="ghost" disabled={!online} onClick={() => setCancel(true)}>{t("run.cancel")}</Button> : null}
         </div>
       ) : null}
+      {officer && !("local" in run && run.local) && run.status !== "scheduled" && run.status !== "cancelled" ? <div style={{ marginTop: 12 }}><Button onClick={() => nav(`/report?site=${run.siteId}&area=${run.areaId ?? ""}&run=${run.id}`)} data-testid="point-from-checklist">{t("origin.fromChecklist")}</Button></div> : null}
       {canReopen && (run.status === "completed" || run.status === "closed") ? <div style={{ marginTop: 12 }}><Button variant="ghost" disabled={!online} title={online ? undefined : t("common.needsConnection")} onClick={() => setReopen(true)}>{t("run.reopen")}</Button></div> : null}
       {loading && !detail ? <Skeleton lines={6} className="card" /> : detail ? (
         <section style={{ marginTop: 14 }}>

@@ -5,7 +5,7 @@ import {api as emergencyApi} from "../api";
    pending number; the case number appears when sync returns it. Drafts autosave and survive a crash. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import type { ObservationCreate, ObservationType, ReporterType } from "../../shared/types";
+import type { ObservationCreate, ObservationOrigin, ObservationType, ReporterType } from "../../shared/types";
 import { useI18n } from "../../shared/i18n";
 import { Button, Chip, ChipBar, Field, Input, Pill, Select, Sheet, Textarea, Toggle, useToast, SuccessMark, Skeleton } from "../../shared/ui";
 import { IconThumbUp, IconHand, IconHazard, IconNearMiss, IconMapPin, IconClock, IconStop, IconEyeOff, IconForward, IconCheck } from "../../shared/icons";
@@ -61,6 +61,10 @@ export default function QuickReport() {
   const { data: actions } = useActions();
   const geo = useGeo(true);
   const fixId = params.get("fix");
+  // safety officers say where their point came from; a link from a checklist carries the run
+  const originRun = params.get("run");
+  const [origin, setOrigin] = useState<ObservationOrigin>(() => (originRun ? "checklist" : params.get("origin") === "safety_walk" ? "safety_walk" : "general"));
+  const [originNote, setOriginNote] = useState("");
   const { value: d, set, ready, restored, clear, dirty } = useDraft<ReportDraft>(fixId ? `quickreport:fix:${fixId}` : "quickreport", fresh());
   const [submitted, setSubmitted] = useState<{ clientUuid: string; title: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -171,6 +175,7 @@ export default function QuickReport() {
         channel: isNative ? "app" : "web", reporterType, anonymous: d.anonymous, type: d.type!, categoryCodes: d.categoryCodes, description: d.description.trim(), descriptionLang: lang,
         fixedOnSpot: d.fixedOnSpot, immediateAction: d.fixedOnSpot ? d.immediateAction.trim() : undefined, imminentDanger: d.imminentDanger, employerInvolvedId: d.employerInvolvedId, trade: d.trade || undefined,
         extra: Object.keys(d.extra).length ? d.extra : undefined, media: [...d.photos.map((p) => p.ref), ...(d.voice ? [d.voice.ref] : [])],
+        ...(isOfficer(me, d.siteId) && origin !== "general" ? { origin, originRunId: origin === "checklist" ? originRun : null, originNote: originNote.trim() } : {}),
       };
       const title = obsTitle(create, ref, t, pick);
       const bytes = [...d.photos.map(photoBytes), ...(d.voice ? [{ ref: d.voice.ref, blob: d.voice.blob }] : [])];
@@ -287,6 +292,17 @@ export default function QuickReport() {
         {d.imminentDanger&&d.siteId&&<FieldEmergency api={emergencyApi} site={d.siteId} fallback={me?.approvedEmergencyInstructions?.[d.siteId]}/>}
         <Toggle danger label={<span className="row" style={{ gap: 6 }}><IconStop size={18} /> {t("report.dangerNow")}</span>} hint={t("report.dangerHint")} checked={d.imminentDanger} onChange={(v) => set((p) => ({ ...p, imminentDanger: v }))} />
       </div>
+      ) : null}
+
+      {isOfficer(me, d.siteId) ? (
+        <div className="card" style={{ marginTop: 8 }} data-testid="origin-box">
+          <Field label={t("origin.label")} hint={t("origin.hint")}>
+            <Select value={origin} onChange={(e) => setOrigin(e.target.value as ObservationOrigin)} data-testid="origin">
+              {(["general", "safety_walk", "checklist"] as ObservationOrigin[]).map((o) => <option key={o} value={o}>{t("origin." + o)}</option>)}
+            </Select>
+          </Field>
+          {origin !== "general" ? <Field label={t("origin.note")}><Input maxLength={200} value={originNote} onChange={(e) => setOriginNote(e.target.value)} placeholder={t("origin.notePlaceholder")} data-testid="origin-note" /></Field> : null}
+        </div>
       ) : null}
 
       {/* 8. anonymous */}

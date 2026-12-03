@@ -405,3 +405,31 @@ How to use: `docs/REMINDERS.md`. The due list is computed from the registers on 
 | POST `/reminders/run` | HSE manager | → `{sent}` | Runs today's reminders now; a repeat sends nothing new |
 
 Kinds: consent_expiry, renewal_submit, renewal_step, sds_review, plan_review, drill_planned, fire_restore, waste_receipt, meter_reading, health_exam, health_exam_self. The daily job `register_reminders` runs at 06:00 local time and records each notification in `reminders_sent` (kind, record, user, stage, due date).
+
+## Company hierarchy, site group, permit approvers, safety audits and dashboards (migrations 019–021)
+
+How to use: `docs/HIERARCHY.md`. Roles added: `site_incharge`, `department_head`, `ho_safety_officer`, `ceo`. An account whose roles are all `ceo`, `ho_safety_officer` or `auditor` gets 403 (`err.read_only`) on every POST, PUT, PATCH and DELETE outside `/auth`, `/me` and `/sync`.
+
+| Method, path | Who | Body → response | Notes |
+|---|---|---|---|
+| POST `/observations` | as before | adds `origin` (general \| safety_walk \| checklist), `originRunId`, `originNote` | Non-general origins: safety officer of the site only (403 `err.origin_officer_only`) |
+| POST `/observations/{id}/triage` | safety officer of the site | each action draft may carry `departmentId` | `accept_assign` sets `sharedAt` and tells the site group |
+| GET `/site-group?siteId=&departmentId=&state=&origin=&from=&to=` | group members, safety team, plant or project head, all-sites roles | → `{sites, departments, myDepartmentId, counts{open,awaiting,closed}, posts[{caseNo, origin, postedAt, approvedBy, actions[{ownerName, departmentId, dueAt, status, closureApprovedBy, overdue, mine}], state}]}` | 404 for a site the caller is not in the group of |
+| POST `/inspections/runs` | safety officer, plant or project head, EHS Head | as before | 403 `err.inspection_officer_only` for anyone else |
+| GET `/permits/approvers/{siteId}` | anyone in scope | → `{establishmentType, approvers, siteHeads, candidates, departments, canAssign}` | |
+| POST `/permits/approvers` | plant or project head, EHS Head, administrator | `{siteId, userId, departmentId?}` | The person must be an in-charge, department head or plant or project head of the site; 409 if already named |
+| POST `/permits/approvers/{id}/end` | the same | | Ends the naming; history is kept |
+| GET `/permits/{id}` | as before | adds `approvalChain`, `nextApproval`, `lineApprovers`, `names` | `line_approver` comes first where the site has named approvers |
+| POST `/permits/{id}/transition/{op}` | as before; `authorize` by the named approver first; `suspend` and `cancel` also by the named approver and the plant or project head | `{version, reason}` | The event keeps `detail.reason` and `detail.by` |
+| GET `/safety-audits?siteId=&status=&from=&to=&export=csv` | auditor, site people, all-sites roles | → `{audits, canAssign}` | Point counts are null until the audit is shared |
+| GET `/safety-audits/setup` | EHS Head | → `{canAssign, sites, auditors}` | |
+| POST `/safety-audits` | EHS Head | `{clientId, siteId, title, scope, auditOn, auditorId}` → 201 | The auditor is a safety officer of any site; the date is today or later |
+| GET `/safety-audits/{id}` | as the list | → the audit with `points`, `pointsHidden`, `counts`, `events`, `canRecord`, `canSubmit`, `canReview`, `canCancel` | |
+| POST `/safety-audits/{id}/points` | the auditor | `{clientId, areaId?, location, description, recommendation, band, photo?}` → 201 | From the audit date onward, until sent |
+| PUT `/safety-audits/{id}/points/{pid}`, POST `…/drop` | the auditor before sending; the EHS Head in review | `drop`: `{revision, reason}` | |
+| POST `/safety-audits/{id}/submit` | the auditor | `{revision, summary}` | |
+| POST `/safety-audits/{id}/return`, `/cancel` | EHS Head | `{revision, reason}` | |
+| POST `/safety-audits/{id}/share` | EHS Head | `{revision, reviewNote, points: [{id, ownerUserId, departmentId?, dueOn}]}` | Every point gets a person and a date; each becomes an action |
+| GET `/safety-audits/{id}/report.csv`, `…/points/{pid}/photo` | whoever sees the points | | |
+| GET `/overview?siteId=&from=&to=&areaId=&officerId=&state=open\|closed` | site people for their sites; all-sites roles for every site | → `{wide, sites, totals, bySite, officers, areas, observations, permits, inspections, audits}` | Up to 13 months; lists capped at 500 rows |
+| GET `/overview/report.csv?what=observations\|permits\|inspections\|audits\|audit_points` + the same filters | the same | CSV | Rate-limited and audited as an export |

@@ -10,6 +10,7 @@ import { uuid } from "../../shared/storage";
 import { fmtDateTime } from "../../shared/format";
 import { api, asList, datetimeLocalValue, errMessage, fromDatetimeLocal } from "../api";
 import { useDueRules, useScope } from "../scope";
+import { useDepartments } from "../pages/Departments";
 import { UserPicker } from "./index";
 
 const DECISIONS: TriageDecision[] = ["accept_assign", "accept_fixed_on_spot", "return_to_reporter", "reviewed_no_action", "merge_duplicate", "discard", "escalate_incident"];
@@ -27,6 +28,7 @@ export function newDraft(band: Band | undefined, dueAt: string | undefined, titl
 export function ActionDraftEditor({ draft, onChange, onRemove, siteId, defaultBand, employerId, errors }: { draft: DraftRow; onChange: (d: DraftRow) => void; onRemove?: () => void; siteId: string; defaultBand: Band | null; employerId: string | null | undefined; errors?: Partial<Record<keyof DraftRow, string>> }) {
   const { t } = useI18n();
   const { contractors, sites } = useScope();
+  const departments = useDepartments();
   const rules = useDueRules();
   const band = draft.band ?? defaultBand ?? "moderate";
   const rule = ruleFor(rules, band, siteId);
@@ -50,6 +52,12 @@ export function ActionDraftEditor({ draft, onChange, onRemove, siteId, defaultBa
         <Field label={t("triage.controlLevel")} hint={t("triage.controlHint")}><Select value={draft.controlLevel} onChange={(e) => onChange({ ...draft, controlLevel: e.target.value as ControlLevel })}>{CONTROLS.map((c) => <option key={c} value={c}>{t(`control.${c}`)}</option>)}</Select></Field>
         <UserPicker label={t("common.owner")} required value={draft.ownerUserId} valueName={draft.ownerName} siteId={siteId} roleHint="action_owner" error={errors?.ownerUserId}
           onChange={(id, u) => onChange({ ...draft, ownerUserId: id, ownerName: u?.name ?? draft.ownerName, responsibleEmployerId: draft.responsibleEmployerId ?? u?.employerId ?? null })} />
+        <Field label={t("triage.department")} hint={t("triage.departmentHint")}>
+          <Select value={draft.departmentId ?? ""} onChange={(e) => onChange({ ...draft, departmentId: e.target.value || null })}>
+            <option value="">{t("triage.departmentOfPerson")}</option>
+            {(departments.data ?? []).filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name.en}</option>)}
+          </Select>
+        </Field>
         <Field label={t("triage.responsibleEmployer")}>
           <Select value={draft.responsibleEmployerId ?? employerId ?? ""} onChange={(e) => onChange({ ...draft, responsibleEmployerId: e.target.value || null })}>
             <option value="">{t("common.ownCompany")}</option>

@@ -47,7 +47,8 @@ function permsFor(me: Me | null): Perms {
   const has = (r: Role, siteId?: string | null) => roles.some((x) => x.role === r && (x.siteId === null || !siteId || x.siteId === siteId));
   const isHse = has("hse_manager");
   const isAdmin = has("admin");
-  const isAuditor = has("auditor") && !isAdmin && !isHse;
+  // auditor, CEO and head-office safety officer: every menu an auditor has, and nothing can be changed
+  const isAuditor = (has("auditor") || has("ceo") || has("ho_safety_officer")) && !isAdmin && !isHse;
   const officer = (siteId?: string | null) => has("site_safety_officer", siteId) || has("site_head", siteId) || isHse;
   return {
     roles: [...new Set(roles.map((r) => r.role))],
@@ -60,7 +61,7 @@ function permsFor(me: Me | null): Perms {
     canConfigurePeople: isAdmin,
     canConfigureSafety: isHse,
     canSiteConfig: (siteId) => isAdmin || officer(siteId),
-    readOnly: isAuditor,
+    readOnly: isAuditor && roles.every((r) => r.role === "auditor" || r.role === "ceo" || r.role === "ho_safety_officer"),
     auditorExpiresAt: roles.find((r) => r.role === "auditor")?.expiresAt ?? null,
     medicalData: roles.some((r) => r.medicalData),
   };

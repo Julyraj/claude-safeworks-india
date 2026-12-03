@@ -9,7 +9,7 @@ import { useAuth } from "../auth";
 import type { OrgSettingsAdmin } from "../types";
 import { ChipsSelect, PageHead, StatusTag } from "../components";
 
-const MFA_ROLES: Role[] = ["admin", "hse_manager", "site_head", "site_safety_officer", "auditor", "verifier", "action_owner"];
+const MFA_ROLES: Role[] = ["admin", "ceo", "hse_manager", "ho_safety_officer", "site_head", "department_head", "site_incharge", "site_safety_officer", "auditor", "verifier", "action_owner"];
 
 export default function Settings() {
   const { t } = useI18n();

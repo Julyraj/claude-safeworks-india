@@ -35,7 +35,7 @@ const Ctx = createContext<ScopeCtx | null>(null);
 
 /** Sites the console can show as a whole: all for company-wide roles, else those where the person is verifier, officer or
     site head (a site where they only report or own actions is not viewable as a whole; the server answers 404). */
-const VIEW_ROLES = new Set(["verifier", "site_safety_officer", "site_head", "hse_manager", "admin", "auditor"]);
+const VIEW_ROLES = new Set(["verifier", "site_safety_officer", "site_head", "hse_manager", "admin", "auditor", "ceo", "ho_safety_officer"]);
 function viewableSites(me: ReturnType<typeof useAuth>["me"]): Site[] {
   const all = me?.sites ?? [];
   if (!me) return all;

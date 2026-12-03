@@ -13,6 +13,7 @@ import { useAuth } from "../auth";
 import type { SiteSetupResult } from "../types";
 import { CsvImport, I18nInput, KV, PageHead, ReasonSheet, StatusTag, UserPicker, ChipsSelect } from "../components";
 import { AssetsRegister } from "./Assets";
+import PermitApprovers from "../../shared/PermitApprovers";
 
 const EST_TYPES: EstablishmentType[] = ["factory", "hazardous_process_factory", "construction_site", "mine", "port", "plantation", "office", "other"];
 const AREA_TYPES: AreaType[] = ["production", "utilities", "store", "yard", "scaffold_zone", "excavation_zone", "substation", "office", "canteen", "gate", "labour_camp", "loading_bay", "other"];
@@ -26,7 +27,7 @@ export default function Sites() {
   const nav = useNavigate();
   const loc = useLocation();
   if (loc.pathname.endsWith("/sites/new")) return <SiteWizard onDone={(sid) => nav(`/sites/${sid}`)} />;
-  if (id) return <SiteDetail id={id} tab={(tab as "details" | "areas" | "equipment" | "qr") ?? "details"} />;
+  if (id) return <SiteDetail id={id} tab={(tab as "details" | "areas" | "approvers" | "equipment" | "qr") ?? "details"} />;
   return <SiteList />;
 }
 
@@ -202,7 +203,7 @@ function SiteWizard({ onDone }: { onDone: (siteId: string) => void }) {
 }
 
 /* ------------------------------------------------------------------ detail */
-function SiteDetail({ id, tab }: { id: string; tab: "details" | "areas" | "equipment" | "qr" }) {
+function SiteDetail({ id, tab }: { id: string; tab: "details" | "areas" | "approvers" | "equipment" | "qr" }) {
   const { t, pick } = useI18n();
   const nav = useNavigate();
   const { sites, reloadSites } = useScope();
@@ -215,10 +216,11 @@ function SiteDetail({ id, tab }: { id: string; tab: "details" | "areas" | "equip
   return (
     <>
       <PageHead title={pick(s.name)} sub={`${s.code} · ${t(`est.${s.establishmentType}`)} · ${s.district}, ${s.state}`} tools={<Link className="btn sm" to="/sites">{t("sites.allSites")}</Link>} />
-      <Tabs value={tab} onChange={(v) => nav(`/sites/${id}/${v}`)} tabs={[{ value: "details", label: t("sites.tab.details") }, { value: "areas", label: t("sites.tab.areas") }, { value: "equipment", label: t("nav.equipment") }, { value: "qr", label: t("nav.qr") }]} />
+      <Tabs value={tab} onChange={(v) => nav(`/sites/${id}/${v}`)} tabs={[{ value: "details", label: t("sites.tab.details") }, { value: "areas", label: t("sites.tab.areas") }, { value: "approvers", label: t("sites.tab.approvers") }, { value: "equipment", label: t("nav.equipment") }, { value: "qr", label: t("nav.qr") }]} />
       <div style={{ marginTop: 14 }}>
         {tab === "details" ? <SiteForm site={s} onSaved={(ns) => { state.setData(ns); void reloadSites(); }} /> : null}
         {tab === "areas" ? <AreasTab siteId={id} /> : null}
+        {tab === "approvers" ? <div className="sw-register" style={{ margin: 0, padding: 0 }}><PermitApprovers api={api} site={id} /></div> : null}
         {tab === "equipment" ? <AssetsRegister siteId={id} /> : null}
       </div>
     </>

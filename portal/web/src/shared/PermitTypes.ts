@@ -89,6 +89,10 @@ export type Permit = {
   isResponsible: boolean;
   isIncoming: boolean;
   allowedOperations: string[];
+  approvalChain?: string[]; // "line_approver" first where the site has named approvers, then the safety roles
+  nextApproval?: string | null;
+  lineApprovers?: string[];
+  names?: Record<string, string>;
   handover_to?: string;
   revisions: { revision: number }[];
   events: {
@@ -97,6 +101,7 @@ export type Permit = {
     operation: string;
     at: string;
     actor_id?: string;
+    detail?: { reason?: string; by?: string } | null;
   }[];
   approvals: {
     ordinal: number;
