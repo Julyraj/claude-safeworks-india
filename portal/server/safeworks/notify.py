@@ -15,7 +15,7 @@ from .config import config
 from .i18n import t
 from .settings import org_settings
 
-REMINDER_EVENTS = {"action_due_soon", "action_due_today", "action_overdue", "triage_sla", "verification_sla", "inspection_due"}
+REMINDER_EVENTS = {"action_due_soon", "action_due_today", "action_overdue", "triage_sla", "verification_sla", "inspection_due", "register_reminder"}
 
 
 def _parse_hm(s: str, default: dtime) -> dtime:

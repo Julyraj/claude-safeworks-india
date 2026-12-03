@@ -436,6 +436,13 @@ async def missed_samples_job(c) -> None:
     await run(c)
 
 
+async def register_reminders_job(c) -> None:
+    """Tell the people responsible about what is due soon or overdue in the registers (once per stage)."""
+    from .reminders import reminders_job as run
+
+    await run(c)
+
+
 async def tick_minute() -> None:
     await _run_guarded("expire_permits", timedelta(seconds=50), expire_permits)
     await _run_guarded("critical_ack_watcher", timedelta(seconds=50), critical_ack_watcher)
@@ -443,6 +450,8 @@ async def tick_minute() -> None:
         await _run_guarded("inspection_scheduler", timedelta(minutes=5), inspection_scheduler)
     if _due_daily(await _last("missed_samples"), dtime(1, 0)):
         await _run_guarded("missed_samples", timedelta(minutes=30), missed_samples_job)
+    if _due_daily(await _last("register_reminders"), dtime(6, 0)):
+        await _run_guarded("register_reminders", timedelta(minutes=30), register_reminders_job)
     if _due_daily(await _last("digest_daily"), dtime(7, 30)):
         await _run_guarded("digest_daily", timedelta(hours=1), digests, False)
     if _due_daily(await _last("digest_weekly"), dtime(7, 0), weekday=0):
