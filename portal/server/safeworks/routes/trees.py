@@ -152,7 +152,7 @@ async def detail(conn, user: AuthUser, tid: str) -> dict:
               left join areas f on f.id=e.from_area_id left join areas g on g.id=e.to_area_id where e.tree_id=$1 order by e.on_date desc,e.id desc""", [row["id"]], conn)
     row["replaces"] = await db.one("select id,tag,status,status_on from trees where id=$1", [row["replaces_tree_id"]], conn) if row["replaces_tree_id"] else None
     row["replacedBy"] = await db.one("select id,tag,registered_on from trees where replaces_tree_id=$1", [row["id"]], conn)
-    site, writer = row["site_id"], user.role_set() != {"auditor"}
+    site, writer = row["site_id"], not user.is_read_only
     is_officer = writer and user.is_officer_plus(site)
     row["canCare"] = writer and can_store(user, site) and row["status"] == "alive"
     row["canManage"] = is_officer and row["status"] == "alive"

@@ -15,7 +15,7 @@ from ..xlsx import Sheet, xlsx_response
 from .insights import insights_data, period
 from ..i18n import pick, t
 from ..ratelimit import Limiter
-from ..rbac import AuthUser
+from ..rbac import OVERSIGHT_ROLES, AuthUser
 from ..settings import org_settings
 from .actions import action_filters
 from .observations import observation_filters
@@ -155,7 +155,7 @@ async def dashboard(request: Request, user: AuthUser = Depends(require_user())):
 # Every list exports as CSV (UTF-8 with BOM) or as a real Excel workbook (.xlsx); /exports/report.xlsx puts a summary, the
 # reports, the actions and the department table in one workbook. One export = one audit row and one unit of the hourly limit.
 
-EXPORT_ROLES = {"site_safety_officer", "site_head", "hse_manager", "admin", "auditor"}
+EXPORT_ROLES = {"site_safety_officer", "site_head", "hse_manager", "admin"} | OVERSIGHT_ROLES
 
 
 def export_sites(user: AuthUser) -> list[str]:

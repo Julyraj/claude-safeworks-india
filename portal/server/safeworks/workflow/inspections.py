@@ -91,6 +91,9 @@ async def start(conn, actor: AuthUser, payload: RunStartRequest) -> dict:
         raise DuplicateRecord(existing["id"], existing["case_no"], "inspection_run")
     site = await get_site(conn, payload.site_id)
     require_scope(actor, site["id"])
+    if not actor.is_officer_plus(site["id"]):
+        # PPE, machinery, vehicle and other checklists are the safety officers' own inspections (company rule, December 2026)
+        raise forbidden("Checklists and inspections are filled in by the safety officers of the site.", key="err.inspection_officer_only")
     version = await db.one("select v.*, t.org_id, t.code from inspection_template_versions v join inspection_templates t on t.id = v.template_id where v.id = $1",
                            [payload.template_version_id], conn)
     if not version or version["org_id"] != actor.org_id:

@@ -150,7 +150,7 @@ async def overview(siteId: str | None = None, export: bool = False, user: AuthUs
             await audit(c, org_id=user.org_id, actor=user, action="export", record_type="health_register", changes={"rows": len(register)})
         cols = ["site_code", "code", "programme", "name", "exam_on", "outcome", "restrictions", "next_due", "overdue"]
         return csv_response([cols] + [[r[k] for k in cols] for r in register], "fitness-register.csv")
-    writer = user.role_set() != {"auditor"}
+    writer = not user.is_read_only
     return JSON({
         "sites": chosen, "registerSites": wide, "custodianSites": mine_as_custodian if writer else [],
         "headSites": [s for s in chosen if writer and user.is_site_head(s)],
@@ -194,7 +194,7 @@ async def setup(site_id: str, user: AuthUser = Depends(require_user())):
     return JSON({"people": await db.q(
         f"""select u.id,{NAME} as name from users u left join people p on p.id=u.person_id join user_site_roles r on r.user_id=u.id
              where u.org_id=$1 and u.status='active' and r.site_id=$2 and (r.expires_at is null or r.expires_at>now())
-               and r.role::text not in ('admin','auditor') group by u.id,p.full_name order by name""", [user.org_id, site_id])}, headers=PRIVATE)
+               and r.role::text not in ('admin','auditor','ceo','ho_safety_officer') group by u.id,p.full_name order by name""", [user.org_id, site_id])}, headers=PRIVATE)
 
 
 # ---------------------------------------------------------------- custodians
@@ -396,7 +396,7 @@ async def exam(eid: str, user: AuthUser = Depends(require_user())):
     if custodian:
         out["clinical"] = decrypt_json(e["clinical_enc"]) if e["clinical_enc"] else {"findings": "", "advice": ""}
         await seen(None, user, e["site_id"], "health_exam", e["id"], {"userId": e["user_id"], "part": "clinical"})
-    out["canCorrect"] = custodian and not e["superseded_by"] and e["user_id"] != user.id and user.role_set() != {"auditor"}
+    out["canCorrect"] = custodian and not e["superseded_by"] and e["user_id"] != user.id and not user.is_read_only
     return JSON(out, headers=PRIVATE)
 
 
@@ -427,7 +427,7 @@ async def person(uid: str, siteId: str, user: AuthUser = Depends(require_user())
                       [site_id, uid])
     exposures = [{**{k: v for k, v in r.items() if k != "payload_enc"}, **decrypt_json(r["payload_enc"])} for r in rows]
     await seen(None, user, site_id, "health_file", uid, {"exams": len(exams), "exposures": len(exposures)})
-    return JSON({"person": who, "exams": exams, "exposures": exposures, "canRecord": user.role_set() != {"auditor"} and uid != user.id}, headers=PRIVATE)
+    return JSON({"person": who, "exams": exams, "exposures": exposures, "canRecord": not user.is_read_only and uid != user.id}, headers=PRIVATE)
 
 
 # ---------------------------------------------------------------- personal exposure measurements

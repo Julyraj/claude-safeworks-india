@@ -130,7 +130,7 @@ def officer(user: AuthUser, row: dict) -> None:
 
 
 def can_close(user: AuthUser, row: dict) -> bool:
-    return (row["status"] == "investigated" and user.role_set() != {"auditor"} and (user.can_verify(row["site_id"]) or user.is_site_head(row["site_id"]))
+    return (row["status"] == "investigated" and not user.is_read_only and (user.can_verify(row["site_id"]) or user.is_site_head(row["site_id"]))
             and user.id not in (row["investigated_by"], row["reported_by"]))
 
 
@@ -150,7 +150,7 @@ async def detail(conn, user: AuthUser, sid: str) -> dict:
              where e.spill_id=$1 order by e.at,e.id""", [row["id"]], conn)
     row["incident_case"] = await db._db(conn).fetchval("select case_no from incidents where id=$1", row["incident_id"]) if row["incident_id"] else None
     site = row["site_id"]
-    is_officer = user.is_officer_plus(site) and user.role_set() != {"auditor"}
+    is_officer = user.is_officer_plus(site) and not user.is_read_only
     row["canManage"] = is_officer and row["status"] != "closed"
     row["canAssign"] = is_officer and row["status"] == "investigated"
     row["canClose"] = can_close(user, row)
@@ -160,7 +160,7 @@ async def detail(conn, user: AuthUser, sid: str) -> dict:
         row["people"] = await db.q(
             f"""select u.id,{NAME} as name from users u left join people p on p.id=u.person_id join user_site_roles r on r.user_id=u.id
                  where u.org_id=$1 and u.status='active' and (r.site_id=$2 or r.site_id is null) and (r.expires_at is null or r.expires_at>now())
-                   and r.role::text not in ('admin','auditor') group by u.id,p.full_name order by name""", [user.org_id, site], conn)
+                   and r.role::text not in ('admin','auditor','ceo','ho_safety_officer') group by u.id,p.full_name order by name""", [user.org_id, site], conn)
     return row
 
 

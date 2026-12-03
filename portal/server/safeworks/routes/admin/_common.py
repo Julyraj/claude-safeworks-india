@@ -9,7 +9,7 @@ from fastapi import Depends, Request
 from ...auth import require_user
 from ...errors import HttpError, forbidden, not_found
 from ...http import json_body
-from ...rbac import AuthUser
+from ...rbac import AuthUser, require_writer
 
 console_user = require_user("admin")
 
@@ -38,8 +38,7 @@ def need_site_config(user: AuthUser, site_id: str | None) -> None:
 
 
 def need_write(user: AuthUser) -> None:
-    if user.role_set() == {"auditor"}:
-        raise HttpError(403, "Auditor accounts are read-only.", "forbidden", key="err.forbidden")
+    require_writer(user)
 
 
 def scope_sites(user: AuthUser, site_id: str | None = None) -> list[str]:

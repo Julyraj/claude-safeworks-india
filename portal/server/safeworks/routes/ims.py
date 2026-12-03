@@ -425,7 +425,7 @@ async def control(kid: str, user: AuthUser = Depends(require_user())):
     )
     officer = user.is_officer_plus(k["site_id"])
     k["canWrite"] = officer
-    k["canLink"] = (officer or k["owner_user_id"] == user.id) and user.role_set() != {"auditor"}
+    k["canLink"] = (officer or k["owner_user_id"] == user.id) and not user.is_read_only
     k["canReview"] = user.id != k["owner_user_id"] and (user.id == k["reviewer_user_id"] or user.is_site_head(k["site_id"]))
     return JSON(k, headers=PRIVATE)
 

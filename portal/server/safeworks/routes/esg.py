@@ -190,7 +190,7 @@ def same(a, b) -> bool:
 
 async def detail(conn, user: AuthUser, pid: str) -> dict:
     row = await period_at(conn, user, pid)
-    site, writer = row["site_id"], user.role_set() != {"auditor"}
+    site, writer = row["site_id"], not user.is_read_only
     editable = row["status"] in ("open", "restating")
     figures = await db.q(FIGURES, [row["id"]], conn)
     versions = await db.q(
@@ -262,7 +262,7 @@ async def setup(site_id: str, user: AuthUser = Depends(require_user())):
     return JSON({"people": await db.q(
         f"""select u.id,{NAME} as name from users u left join people p on p.id=u.person_id join user_site_roles r on r.user_id=u.id
              where u.org_id=$1 and u.status='active' and (r.site_id=$2 or r.site_id is null) and (r.expires_at is null or r.expires_at>now())
-               and r.role::text not in ('admin','auditor') group by u.id,p.full_name order by name""", [user.org_id, site_id])}, headers=PRIVATE)
+               and r.role::text not in ('admin','auditor','ceo','ho_safety_officer') group by u.id,p.full_name order by name""", [user.org_id, site_id])}, headers=PRIVATE)
 
 
 @router.post("/metrics")

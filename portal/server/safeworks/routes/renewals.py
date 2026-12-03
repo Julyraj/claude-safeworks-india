@@ -139,7 +139,7 @@ async def detail(conn, user: AuthUser, rid: str) -> dict:
         conn,
     )
     row["granted"] = next((x for x in row["laterRevisions"] if x["id"] == row["granted_instrument_id"]), None)
-    can = user.is_officer_plus(row["site_id"]) and user.role_set() != {"auditor"}
+    can = user.is_officer_plus(row["site_id"]) and not user.is_read_only
     row["canPrepare"] = can and row["status"] == "preparing"
     row["canSubmit"] = can and row["status"] == "preparing"
     row["canAcknowledge"] = can and row["status"] == "submitted"

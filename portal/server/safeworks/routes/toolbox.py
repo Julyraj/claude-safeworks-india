@@ -133,7 +133,7 @@ async def detail(sid: str, export: bool = False, user: AuthUser = Depends(requir
         raise not_found()
     site = r["site_id"]
     require_scope(user, site)
-    allowed = user.is_officer_plus(site) or "auditor" in user.roles_at(site)
+    allowed = user.is_officer_plus(site) or user.is_overseer(site)
     if export and not allowed:
         raise forbidden()
     if not allowed:

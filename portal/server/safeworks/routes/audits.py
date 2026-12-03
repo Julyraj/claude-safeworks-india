@@ -133,7 +133,7 @@ async def finding_step(conn, user: AuthUser, f: dict, event: str, changes: dict 
 
 
 def can_close(user: AuthUser, f: dict, a: dict) -> bool:
-    return (f["status"] == "answered" and user.id != f["owner_user_id"] and user.role_set() != {"auditor"}
+    return (f["status"] == "answered" and user.id != f["owner_user_id"] and not user.is_read_only
             and (user.id == a["lead_auditor_id"] or user.is_site_head(f["site_id"])))
 
 
@@ -153,16 +153,16 @@ async def audit_detail(conn, user: AuthUser, aid: str) -> dict:
         [row["id"]],
         conn,
     )
-    lead = user.id == row["lead_auditor_id"] and user.role_set() != {"auditor"}
+    lead = user.id == row["lead_auditor_id"] and not user.is_read_only
     row["canStart"] = lead and row["status"] == "planned"
     row["canRecord"] = lead and row["status"] == "in_progress"
     row["canApprove"] = (row["status"] == "in_progress" and bool(row["meeting_on"]) and user.is_site_head(row["site_id"])
-                         and user.id != row["lead_auditor_id"] and user.role_set() != {"auditor"})
+                         and user.id != row["lead_auditor_id"] and not user.is_read_only)
     if row["canRecord"]:
         row["people"] = await db.q(
             f"""select u.id,{NAME} as name from users u left join people p on p.id=u.person_id join user_site_roles r on r.user_id=u.id
                  where u.org_id=$1 and u.status='active' and (r.site_id=$2 or r.site_id is null) and (r.expires_at is null or r.expires_at>now())
-                   and r.role::text not in ('admin','auditor') group by u.id,p.full_name order by name""",
+                   and r.role::text not in ('admin','auditor','ceo','ho_safety_officer') group by u.id,p.full_name order by name""",
             [user.org_id, row["site_id"]],
             conn,
         )
@@ -386,7 +386,7 @@ async def finding_detail(conn, user: AuthUser, fid: str) -> dict:
         "select id,case_no,title,status,verified_at from actions where source_type='audit_finding' and source_id=$1 order by created_at", [f["id"]], conn
     )
     officer = user.is_officer_plus(f["site_id"])
-    writer = user.role_set() != {"auditor"}
+    writer = not user.is_read_only
     f["canAnswer"] = writer and f["status"] != "closed" and (officer or user.id == f["owner_user_id"])
     f["canAssign"] = writer and f["status"] == "answered" and officer
     f["canClose"] = can_close(user, f, a)
@@ -395,7 +395,7 @@ async def finding_detail(conn, user: AuthUser, fid: str) -> dict:
         f["people"] = await db.q(
             f"""select u.id,{NAME} as name from users u left join people p on p.id=u.person_id join user_site_roles r on r.user_id=u.id
                  where u.org_id=$1 and u.status='active' and (r.site_id=$2 or r.site_id is null) and (r.expires_at is null or r.expires_at>now())
-                   and r.role::text not in ('admin','auditor') group by u.id,p.full_name order by name""",
+                   and r.role::text not in ('admin','auditor','ceo','ho_safety_officer') group by u.id,p.full_name order by name""",
             [user.org_id, f["site_id"]],
             conn,
         )

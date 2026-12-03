@@ -12,7 +12,8 @@ from .errors import bad_request, conflict
 from .schemas import In, Str2000, UuidStr
 
 Text = Annotated[str, Field(min_length=1, max_length=220)]
-SafetyRole = Literal["site_head", "hse_manager", "site_safety_officer", "verifier", "action_owner"]
+# Who may request, approve and start work under a permit template. "reporter" is a worker with a login.
+SafetyRole = Literal["site_head", "hse_manager", "site_safety_officer", "verifier", "action_owner", "department_head", "site_incharge", "reporter"]
 
 
 class GasRequirement(In):

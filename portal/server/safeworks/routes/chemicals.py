@@ -21,7 +21,7 @@ from ..auth import require_user
 from ..errors import bad_request, conflict, forbidden, not_found
 from ..http import JSON, csv_response, uuid_param
 from ..pilot_files import EvidenceFile, download_file
-from ..rbac import AuthUser, require_officer, require_scope, require_writer
+from ..rbac import GROUP_ROLES, OVERSIGHT_ROLES, AuthUser, require_officer, require_scope, require_writer
 from ..schemas import In, Str200, Str2000, UuidStr
 from .incidents import PRIVATE
 
@@ -30,7 +30,7 @@ router = APIRouter(prefix="/api/v1/chemicals")
 NAME = "coalesce(nullif(p.full_name,''),nullif(u.employee_code,''),u.email)"
 HAZARD = Literal["flammable", "oxidiser", "corrosive", "toxic", "health_hazard", "environmental", "gas_under_pressure", "explosive", "irritant"]
 # People who plan, store or supervise: they see movements and may record receipts, issues and transfers.
-REGISTER_ROLES = {"site_safety_officer", "site_head", "hse_manager", "action_owner", "verifier", "auditor"}
+REGISTER_ROLES = {"site_safety_officer", "site_head", "hse_manager", "action_owner", "verifier"} | OVERSIGHT_ROLES | GROUP_ROLES
 STORE_ROLES = {"site_safety_officer", "site_head", "hse_manager", "action_owner"}
 STOCK = """select area_id,sum(delta) as quantity from (
              select area_id,case kind when 'receipt' then quantity when 'adjustment' then sign*quantity else -quantity end as delta
@@ -199,7 +199,7 @@ async def chemical(cid: str, user: AuthUser = Depends(require_user())):
               from chemical_movements m join areas a on a.id=m.area_id left join areas t on t.id=m.to_area_id
               join users u on u.id=m.recorded_by left join people p on p.id=u.person_id where m.chemical_id=$1 order by m.at desc limit 200""",
         [row["id"]]) if wide else []
-    writer = user.role_set() != {"auditor"}
+    writer = not user.is_read_only
     latest = row["sdsRevisions"][0] if row["sdsRevisions"] else None
     row["canRecordSds"] = writer and user.is_officer_plus(site) and row["status"] != "withdrawn"
     row["canApproveSds"] = bool(writer and latest and not latest["approved_at"] and user.is_site_head(site) and latest["recorded_by"] != user.id)

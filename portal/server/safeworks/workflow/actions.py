@@ -18,6 +18,8 @@ from ..views import ACTION_SELECT, action_event, action_request, action_summary,
 from .common import DuplicateRecord, compute_due, device_of, due_rule, ensure_status, fmt_dt, get_site, new_uuid, now, touch, user_has_site, user_roles_at
 
 FINAL = ("verified", "cancelled")
+# Actions the site group (site / department in-charge, department head / site manager) may read.
+GROUP_SOURCES = ("observation", "inspection_answer", "manual", "safety_audit_point")
 OPEN = ("open", "in_progress", "reopened")
 
 
@@ -71,6 +73,9 @@ async def create(conn, actor: AuthUser | None, draft: ActionDraft | ActionCreate
         raise DuplicateRecord(existing["id"], existing["case_no"], "action")
     if not await user_has_site(conn, draft.owner_user_id, site["id"]):
         raise bad_request("Choose an action owner at this site.", key="err.owner_required")
+    department_id = getattr(draft, "department_id", None)
+    if department_id and not await db.one("select 1 from departments where id = $1 and org_id = $2 and deleted_at is null", [department_id, org_id], conn):
+        raise bad_request("Choose a department from the list.", key="err.department_unknown")
     band = draft.band or default_band
     if not band:
         raise bad_request("Choose the risk band.", key="err.likelihood_severity_required")
@@ -83,10 +88,10 @@ async def create(conn, actor: AuthUser | None, draft: ActionDraft | ActionCreate
     case_no = await next_case_no(conn, site["code"], "action", created_at)
     row = await db.one(
         """insert into actions (client_uuid, org_id, site_id, area_id, case_no, source_type, source_id, title, problem, action_type, control_level, owner_user_id,
-                                responsible_employer_id, band, original_due_at, due_at, interim_control, interim_review_at, created_by)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,$17,$18) returning id""",
+                                responsible_employer_id, band, original_due_at, due_at, interim_control, interim_review_at, created_by, department_id)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,$17,$18,$19) returning id""",
         [draft.client_uuid.lower(), org_id, site["id"], area_id, case_no, source_type, source_id, draft.title, draft.problem, draft.action_type, draft.control_level,
-         draft.owner_user_id, draft.responsible_employer_id, band, due_at, interim, draft.interim_review_at, actor.id if actor else None], conn,
+         draft.owner_user_id, draft.responsible_employer_id, band, due_at, interim, draft.interim_review_at, actor.id if actor else None, department_id], conn,
     )
     action = await load(conn, row["id"])
     action["site_code"] = site["code"]
@@ -113,6 +118,8 @@ async def create_rest(conn, actor: AuthUser, payload: ActionCreateRequest) -> di
         raise bad_request("Assign these actions from the spill record.")
     if source_type == "drill_finding":
         raise bad_request("Assign these actions from the drill record.")
+    if source_type == "safety_audit_point":
+        raise bad_request("The EHS Head assigns these when sharing the safety audit.")
     if source_type == "observation" and payload.source_id:
         obs = await db.one("select id, site_id, risk_band, area_id, status from observations where id = $1 for share", [payload.source_id], conn)
         if not obs or obs["site_id"] != site["id"]:
@@ -245,6 +252,9 @@ async def _source_reevaluate(conn, actor: AuthUser | None, a: dict) -> None:
         run_id = await db._db(conn).fetchval("select run_id from inspection_answers where id = $1", a["source_id"])
         if run_id:
             await inspections.close_if_done(conn, run_id)
+    elif a["source_type"] == "safety_audit_point" and a["source_id"]:
+        from ..routes import safety_audits
+        await safety_audits.point_done(conn, actor, a)
 
 
 async def request(conn, actor: AuthUser, action_id: str, payload: ActionRequestCreate) -> dict:
@@ -422,6 +432,8 @@ async def can_view(conn, viewer: AuthUser, a: dict) -> bool:
         return False
     if viewer.can_view_site(a["site_id"]):
         return True
+    if viewer.in_site_group(a["site_id"]) and a["source_type"] in GROUP_SOURCES:
+        return True  # read-only: what the safety officer posted to the site group
     if viewer.department_id and a.get("department_id") == viewer.department_id:
         return True  # read-only: the department's own assignments (the buttons stay with the owner, verifier and officers)
     return viewer.id in (a["owner_user_id"], a["verifier_user_id"], a["completed_by"], a["created_by"])

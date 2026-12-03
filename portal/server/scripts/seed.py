@@ -427,6 +427,41 @@ def _example_pdf(title: str) -> dict:
     return {"name": "example-consent.pdf", "content": base64.b64encode(out).decode(), "sha256": hashlib.sha256(out).hexdigest(), "mime": "application/pdf"}
 
 
+async def seed_hierarchy_demo(c, org_id: str, sites: dict[str, str], demo_pw: str) -> None:
+    """Demo logins for the company hierarchy. Runs on every start and only adds what is missing, so a preview that
+    already holds demo data gets them too. Fixed names: nothing here draws from the random sequence of seed_demo."""
+    wanted = ["CEO01", "HOSO01"] + [f"{k}-{code}" for code in sites for k in ("SI", "DH")]
+    have = await c.fetchval("select count(*) from users where org_id = $1 and employee_code = any($2::text[])", org_id, wanted)
+    if have == len(wanted):
+        return
+    pw = await hash_password(demo_pw)
+    # above the sites: the CEO and a head-office safety officer see every site and change nothing
+    await ensure_user(c, org_id, "CEO01", "Rajan Iyer (CEO)", pw, [("ceo", None)], email="ceo01@safeworks.local", login_type="email")
+    await ensure_user(c, org_id, "HOSO01", "Fathima Begum (Head-office safety officer)", pw, [("ho_safety_officer", None)], email="hoso01@safeworks.local", login_type="email")
+    depts = {r["code"]: r["id"] for r in await db.q("select id, code from departments where org_id = $1 and deleted_at is null", [org_id], c)}
+    made: dict[str, dict[str, str]] = {}
+    for code, sid in sites.items():
+        # the site group: an in-charge and a department head (the site manager on a construction site)
+        made[code] = {
+            "SI": await ensure_user(c, org_id, f"SI-{code}", f"Karthik Raja (In-charge {code})", pw, [("site_incharge", sid)], email=f"si-{code.lower()}@safeworks.local", login_type="email"),
+            "DH": await ensure_user(c, org_id, f"DH-{code}", f"Shalini Menon (Department head {code})", pw, [("department_head", sid)], email=f"dh-{code.lower()}@safeworks.local", login_type="email"),
+        }
+        for key, dept in (("SI", "CIVIL"), ("DH", "MAINT")):
+            if dept in depts:
+                await c.execute("update people set department_id = $2 where id = (select person_id from users where id = $1) and department_id is null", made[code][key], depts[dept])
+    # permit approvers, named as part of setting a location up. Only the two Karnataka sites have them in the demo, so
+    # the other sites show the plain route (straight to the safety officer): the construction site names its in-charge
+    # for the whole site, the factory names a head for the maintenance department. Never re-added once someone ended it.
+    hse_id = await c.fetchval("select id from users where org_id = $1 and employee_code = 'HSE01'", org_id)
+    for code, key, dept in (("KA1", "SI", None), ("KA2", "DH", "MAINT")):
+        if code in made and hse_id and (dept is None or dept in depts):
+            await c.execute(
+                """insert into permit_approvers (org_id, site_id, department_id, user_id, assigned_by)
+                   select $1, $2, $3, $4, $5 where not exists (select 1 from permit_approvers where site_id = $2 and user_id = $4)""",
+                org_id, sites[code], depts[dept] if dept else None, made[code][key], hse_id)
+    say("demo logins for the hierarchy ready: SI-<site>, DH-<site>, CEO01, HOSO01")
+
+
 async def seed_environment_demo(c, org_id: str, sites: dict[str, str]) -> None:
     """One example ETP (TN3) and one example STP (TN1) with a synthetic consent and an approved monitoring plan.
     Limits here are examples for the demo only; a real site records its own consent conditions."""
@@ -488,8 +523,10 @@ async def main() -> None:
             async with db.tx() as c:
                 await seed_demo(c, org_id, sites, demo_pw)
             async with db.tx() as c:
+                await seed_hierarchy_demo(c, org_id, sites, demo_pw)
+            async with db.tx() as c:
                 await seed_environment_demo(c, org_id, sites)
-            say("demo users: SO-TN1, SH-TN1, VER-TN1, OWN-TN1-1..3, WORKER-TN1-1..5 (same pattern for TN2, TN3, KA1, KA2), HSE01, AUD01")
+            say("demo users: SO-TN1, SH-TN1, VER-TN1, OWN-TN1-1..3, WORKER-TN1-1..5 (same pattern for TN2, TN3, KA1, KA2), SI-TN1, DH-TN1, HSE01, AUD01, CEO01, HOSO01")
     finally:
         await db.close_pool()
 

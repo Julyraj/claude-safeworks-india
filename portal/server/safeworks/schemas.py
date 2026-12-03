@@ -17,7 +17,8 @@ from typing_extensions import Annotated
 from .errors import bad_request
 
 Lang = Literal["en", "hi", "ta", "kn"]
-Role = Literal["reporter", "action_owner", "verifier", "site_safety_officer", "site_head", "hse_manager", "admin", "auditor"]
+Role = Literal["reporter", "action_owner", "verifier", "site_safety_officer", "site_incharge", "department_head", "site_head", "ho_safety_officer",
+               "hse_manager", "ceo", "admin", "auditor"]
 Band = Literal["low", "moderate", "high", "extreme"]
 ObservationType = Literal["good_practice", "unsafe_act", "unsafe_condition", "near_miss", "accident", "injury", "occupational_illness", "property_damage", "environmental_event", "unclassified"]
 Channel = Literal["app", "web", "qr", "on_behalf"]
@@ -185,6 +186,10 @@ class ObservationCreate(In):
     extra: dict[str, Any] = Field(default_factory=dict)
     media: list[MediaRef] = Field(default_factory=list)
     on_behalf_of: OnBehalfOf | None = None
+    # Where the point came from. Only a safety officer may say "safety walk" or "checklist"; everyone else's is general.
+    origin: Literal["general", "safety_walk", "checklist"] = "general"
+    origin_run_id: UuidStr | None = None
+    origin_note: Str500 = ""
 
 
 class ActionDraft(In):
@@ -194,6 +199,7 @@ class ActionDraft(In):
     action_type: ActionType = "corrective"
     control_level: ControlLevel = "administrative"
     owner_user_id: UuidStr
+    department_id: UuidStr | None = None  # the department responsible; the responsible person's own when left out
     responsible_employer_id: UuidStr | None = None
     band: Band | None = None
     due_at: datetime | None = None

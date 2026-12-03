@@ -125,7 +125,7 @@ async def plan_list(siteId: str | None = None, user: AuthUser = Depends(require_
              where c.site_id=any($1::uuid[]) and c.approved_at is null
                and c.revision > coalesce((select max(x.revision) from emergency_contact_lists x where x.site_id=c.site_id and x.approved_at is not null),0)
              order by s.code,c.revision""", [[s for s in chosen if s in officer_sites]])
-    writer = user.role_set() != {"auditor"}
+    writer = not user.is_read_only
     for w in waiting:
         w["canApprove"] = writer and user.is_site_head(w["site_id"]) and w["author_id"] != user.id
     return JSON({"plans": rows, "contacts": lists, "waitingContacts": waiting, "sites": sites, "officerSites": officer_sites if writer else []}, headers=PRIVATE)
@@ -183,7 +183,7 @@ async def approve_contacts(cid: str, user: AuthUser = Depends(require_user())):
 @plans.get("/{pid}")
 async def plan(pid: str, user: AuthUser = Depends(require_user())):
     row = await plan_at(None, user, pid)
-    site, wide = row["site_id"], user.is_officer_plus(row["site_id"]) or "auditor" in user.roles_at(row["site_id"])
+    site, wide = row["site_id"], user.is_officer_plus(row["site_id"]) or user.is_overseer(row["site_id"])
     row["approved"] = await db.one(REVISION + " and d.approved_at is not null order by d.revision desc limit 1", [row["id"]])
     if not row["approved"] and not wide:
         raise not_found()  # a plan nobody has approved yet is not shown to the site
@@ -192,7 +192,7 @@ async def plan(pid: str, user: AuthUser = Depends(require_user())):
               join users u on u.id=d.author_id left join people p on p.id=u.person_id where d.plan_id=$1 order by d.revision desc""", [row["id"]]) if wide else []
     row["drills"] = await db.q(
         "select id,case_no,kind,planned_at,started_at,status,plan_revision from drills where plan_id=$1 and status<>'cancelled' order by planned_at desc limit 20", [row["id"]])
-    writer = user.role_set() != {"auditor"}
+    writer = not user.is_read_only
     latest = row["revisions"][0] if row["revisions"] else None
     row["canRevise"] = writer and user.is_officer_plus(site) and row["status"] == "active"
     row["canApprove"] = bool(writer and latest and not latest["approved_at"] and user.is_site_head(site) and latest["author_id"] != user.id)
@@ -234,7 +234,7 @@ async def approve_revision(pid: str, revision: int, user: AuthUser = Depends(req
 async def plan_document(pid: str, revision: int, user: AuthUser = Depends(require_user())):
     row = await plan_at(None, user, pid)
     d = await db.one("select document,approved_at from emergency_plan_revisions where plan_id=$1 and revision=$2", [row["id"], revision])
-    if not d or not d["document"] or not (d["approved_at"] or user.is_officer_plus(row["site_id"]) or "auditor" in user.roles_at(row["site_id"])):
+    if not d or not d["document"] or not (d["approved_at"] or user.is_officer_plus(row["site_id"]) or user.is_overseer(row["site_id"])):
         raise not_found()
     return download_file(d["document"])
 
@@ -324,7 +324,7 @@ def runs(user: AuthUser, row: dict) -> None:
 
 
 def can_close(user: AuthUser, row: dict) -> bool:
-    return (row["status"] == "reviewed" and user.role_set() != {"auditor"} and (user.can_verify(row["site_id"]) or user.is_site_head(row["site_id"]))
+    return (row["status"] == "reviewed" and not user.is_read_only and (user.can_verify(row["site_id"]) or user.is_site_head(row["site_id"]))
             and user.id not in (row["coordinator_user_id"], row["held_by"]))
 
 
@@ -355,7 +355,7 @@ async def detail(conn, user: AuthUser, did: str) -> dict:
     row["attended"] = await db._db(conn).fetchval("select count(*) from drill_attendance where drill_id=$1", row["id"])
     row["iAttended"] = bool(await db._db(conn).fetchval("select 1 from drill_attendance where drill_id=$1 and user_id=$2", row["id"], user.id))
     row["full"] = full
-    writer = user.role_set() != {"auditor"}
+    writer = not user.is_read_only
     is_officer = writer and user.is_officer_plus(site)
     mine = writer and (row["coordinator_user_id"] == user.id or is_officer)
     row["canHold"] = mine and row["status"] == "planned"
@@ -383,7 +383,7 @@ async def detail(conn, user: AuthUser, did: str) -> dict:
         row["people"] = await db.q(
             f"""select u.id,{NAME} as name from users u left join people p on p.id=u.person_id join user_site_roles r on r.user_id=u.id
                  where u.org_id=$1 and u.status='active' and (r.site_id=$2 or r.site_id is null) and (r.expires_at is null or r.expires_at>now())
-                   and r.role::text not in ('admin','auditor') group by u.id,p.full_name order by name""", [user.org_id, site], conn)
+                   and r.role::text not in ('admin','auditor','ceo','ho_safety_officer') group by u.id,p.full_name order by name""", [user.org_id, site], conn)
     return row
 
 
@@ -413,7 +413,7 @@ async def drills(siteId: str | None = None, status: str = "open", export: bool =
         cols = ["case_no", "site_code", "plan_code", "plan_revision", "kind", "planned_at", "started_at", "status", "coordinator", "expected_count", "accounted_count",
                 "minutes_to_account", "attended", "gaps"]
         return csv_response([cols] + [[r[k] for k in cols] for r in rows], "drill-register.csv")
-    return JSON({"drills": rows, "sites": sites, "officerSites": user.officer_sites() if user.role_set() != {"auditor"} else []}, headers=PRIVATE)
+    return JSON({"drills": rows, "sites": sites, "officerSites": user.officer_sites() if not user.is_read_only else []}, headers=PRIVATE)
 
 
 @router.get("/setup/{site_id}")
@@ -429,7 +429,7 @@ async def setup(site_id: str, user: AuthUser = Depends(require_user())):
         "people": await db.q(
             f"""select u.id,{NAME} as name from users u left join people p on p.id=u.person_id join user_site_roles r on r.user_id=u.id
                  where u.org_id=$1 and u.status='active' and (r.site_id=$2 or r.site_id is null) and (r.expires_at is null or r.expires_at>now())
-                   and r.role::text not in ('admin','auditor') group by u.id,p.full_name order by name""", [user.org_id, site_id]),
+                   and r.role::text not in ('admin','auditor','ceo','ho_safety_officer') group by u.id,p.full_name order by name""", [user.org_id, site_id]),
     }, headers=PRIVATE)
 
 

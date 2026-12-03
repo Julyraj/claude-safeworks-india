@@ -23,7 +23,7 @@ from ..http import JSON, csv_response, uuid_param
 from ..notify import notify, users_with_roles
 from ..numbers import next_case_no
 from ..pilot_files import EvidenceFile, download_file
-from ..rbac import AuthUser, require_officer, require_scope, require_writer
+from ..rbac import GROUP_ROLES, OVERSIGHT_ROLES, AuthUser, require_officer, require_scope, require_writer
 from ..schemas import In, Str200, Str2000, UuidStr
 from ..workflow.common import user_has_site
 from .incidents import PRIVATE
@@ -36,7 +36,7 @@ FIRE_CLASSES = ["extinguisher", "hydrant", "hose_reel", "fire_alarm", "smoke_det
 # Permits in these states are "affected jobs": requested, approved or running work that the impairment touches.
 LIVE_PERMIT_STATES = ["submitted", "authorized", "accepted", "active", "suspended"]
 # People who plan, issue or supervise work at a site see what the impairment touches.
-REGISTER_ROLES = {"site_safety_officer", "site_head", "hse_manager", "action_owner", "verifier", "auditor"}
+REGISTER_ROLES = {"site_safety_officer", "site_head", "hse_manager", "action_owner", "verifier"} | OVERSIGHT_ROLES | GROUP_ROLES
 
 
 class Report(In):
@@ -148,7 +148,7 @@ async def detail(conn, user: AuthUser, iid: str) -> dict:
     row["evidence_name"] = has_evidence
     site = row["site_id"]
     row["permits"] = await affected_permits(conn, row) if can_read_register(user, site) and row["status"] != "closed" else []
-    head, officer, writer = user.is_site_head(site), user.is_officer_plus(site), user.role_set() != {"auditor"}
+    head, officer, writer = user.is_site_head(site), user.is_officer_plus(site), not user.is_read_only
     row["canAuthorise"] = writer and head and row["status"] == "reported" and user.id != row["reported_by"]
     row["canTest"] = writer and officer and row["status"] in ("reported", "authorised")
     row["canReturn"] = writer and head and row["status"] == "tested" and user.id != row["tested_by"]
@@ -168,7 +168,7 @@ async def setup(site_id: str, user: AuthUser = Depends(require_user())):
         "people": await db.q(
             f"""select u.id,{NAME} as name from users u left join people p on p.id=u.person_id join user_site_roles r on r.user_id=u.id
                  where u.org_id=$1 and u.status='active' and (r.site_id=$2 or r.site_id is null) and (r.expires_at is null or r.expires_at>now())
-                   and r.role::text not in ('admin','auditor') group by u.id,p.full_name order by name""",
+                   and r.role::text not in ('admin','auditor','ceo','ho_safety_officer') group by u.id,p.full_name order by name""",
             [user.org_id, site_id],
         ),
     }, headers=PRIVATE)

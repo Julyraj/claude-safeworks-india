@@ -42,7 +42,7 @@ class Submit(Criteria):
 
 def scope(u, s):
     require_scope(u, s)
-    if not (u.is_officer_plus(s) or "auditor" in u.roles_at(s)):
+    if not (u.is_officer_plus(s) or u.is_overseer(s)):
         raise forbidden()
 
 

@@ -14,7 +14,7 @@ from . import db
 from .config import config
 from .errors import HttpError, forbidden, unauthorized
 from .i18n import from_accept_language
-from .rbac import AuthUser, SiteRole
+from .rbac import AuthUser, SiteRole, refuse_read_only_change
 from .security import new_token, sha256
 
 # A short in-process cache so each request does not hit the sessions table.
@@ -172,6 +172,7 @@ def require_user(kind: str = "any", allow_must_change: bool = False, allow_preau
             raise forbidden("Use the SafeWorks app for this.", key="err.field_only")
         if u.must_change_password and not allow_must_change:
             raise HttpError(403, "Please set a new password before continuing.", "must_change_password", key="err.must_change_password")
+        refuse_read_only_change(u, request.method, request.url.path)
         u.ip = request.client.host if request.client else ""
         request.state.user = u
         request.state.lang = u.language or request_lang(request)

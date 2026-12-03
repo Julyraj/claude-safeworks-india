@@ -247,7 +247,7 @@ async def meter_detail(conn, user: AuthUser, mid: str) -> dict:
         f"""select r.id,r.reading_on,r.kind,r.value,r.volume_kl,r.void_reason,r.voided_at,{NAME} as voided_by
               from water_readings r join users u on u.id=r.voided_by left join people p on p.id=u.person_id
              where r.meter_id=$1 and r.voided_at is not null order by r.voided_at desc limit 50""", [row["id"]], conn)
-    writer = user.role_set() != {"auditor"}
+    writer = not user.is_read_only
     row["canEnter"] = writer and can_store(user, row["site_id"]) and row["status"] == "active"
     row["canVoid"] = writer and user.is_officer_plus(row["site_id"])
     row["canRetire"] = row["canVoid"] and row["status"] == "active"

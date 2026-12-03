@@ -34,7 +34,7 @@ class Rule(In):
 
 
 def hse(user: AuthUser) -> bool:
-    return user.is_hse and user.role_set() != {"auditor"}
+    return user.is_hse and not user.is_read_only
 
 
 @router.get("")

@@ -106,7 +106,7 @@ async def detail(conn, user: AuthUser, cid: str) -> dict:
               from change_reviews r join users u on u.id=r.reviewer_user_id left join people p on p.id=u.person_id where r.change_id=$1
              order by array_position(array['sds','storage','competence','emergency_response','environmental_conditions','permits','risk_assessment'],r.topic)""",
         [row["id"]], conn)
-    writer = user.role_set() != {"auditor"}
+    writer = not user.is_read_only
     for r in row["reviews"]:
         r["canDecide"] = writer and row["status"] == "in_review" and r["outcome"] == "pending" and r["reviewer_user_id"] == user.id
     if row["chemical_id"]:
@@ -171,7 +171,7 @@ async def setup(site_id: str, user: AuthUser = Depends(require_user())):
         "people": await db.q(
             f"""select u.id,{NAME} as name from users u left join people p on p.id=u.person_id join user_site_roles r on r.user_id=u.id
                  where u.org_id=$1 and u.status='active' and (r.site_id=$2 or r.site_id is null) and (r.expires_at is null or r.expires_at>now())
-                   and r.role::text not in ('admin','auditor') group by u.id,p.full_name order by name""", [user.org_id, site_id]),
+                   and r.role::text not in ('admin','auditor','ceo','ho_safety_officer') group by u.id,p.full_name order by name""", [user.org_id, site_id]),
     }, headers=PRIVATE)
 
 

@@ -10,7 +10,7 @@ from ...crypto import encrypt
 from ...errors import HttpError, bad_request, forbidden, not_found
 from ...http import JSON, json_body, page_params, sort_sql, uuid_param
 from ...notify import notify
-from ...rbac import ALL_SITES_ROLES, ROLES, AuthUser
+from ...rbac import ALL_SITES_ROLES, ROLES, STAFF_ROLES, AuthUser
 from ...schemas import PHONE_RE, ContractorIn, DepartmentIn, PersonIn, RoleGrant, RolesBody, StatusBody, UserCreate, UserUpdate, parse
 from ...security import hash_password, random_code, sha256, temp_password
 from ...views import contractor as contractor_view, department as department_view, paged, person as person_view, user_admin
@@ -353,7 +353,7 @@ async def import_users(request: Request, user: AuthUser = Depends(console_user))
                     "insert into people (org_id, full_name, employer_id, phone_enc, phone_last4, preferred_language, trade, department_id) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id",
                     [user.org_id, name, employer["id"] if employer else None, encrypt(phone) if phone else "", phone[-4:] if phone else "", lang, r.get("trade", ""), dept_id], c,
                 )
-                login_type = "email" if r.get("email") and role in ("site_safety_officer", "site_head", "hse_manager", "admin", "auditor") else "employee_code"
+                login_type = "email" if r.get("email") and role in STAFF_ROLES else "employee_code"
                 u = await db.one(
                     "insert into users (org_id, person_id, login_type, employee_code, email, password_hash, language, created_by) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id",
                     [user.org_id, person["id"], login_type, code, r.get("email", "").lower(), await hash_password(temp), lang, user.id], c,

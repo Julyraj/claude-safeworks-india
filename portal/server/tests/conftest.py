@@ -72,6 +72,16 @@ async def _prepare(ids: dict) -> None:
             ids["sob"] = await seed.ensure_user(c, org_id, "SOB", "Officer B", pw, [("site_safety_officer", b)])
             ids["hse"] = await seed.ensure_user(c, org_id, "HSE", "HSE Manager", pw, [("hse_manager", None)], email="hse@test.local", login_type="email")
             ids["aud"] = await seed.ensure_user(c, org_id, "AUD", "Auditor", pw, [("auditor", None)])
+            # the company hierarchy (migration 019): a department with its head and one responsible person, a site in-charge
+            # without a department, and the two read-only accounts above the sites
+            dept = await db.one("insert into departments (org_id, code, name_i18n) values ($1, 'MECH', '{\"en\": \"Mechanical\"}') returning id", [org_id], c)
+            ids["deptMech"] = dept["id"]
+            ids["dh1"] = await seed.ensure_user(c, org_id, "DH1", "Department Head One", pw, [("department_head", a)])
+            ids["si1"] = await seed.ensure_user(c, org_id, "SI1", "Site Incharge One", pw, [("site_incharge", a)])
+            ids["own3"] = await seed.ensure_user(c, org_id, "OWN3", "Owner Three", pw, [("action_owner", a)], employer_id=own["id"])
+            await c.execute("update people set department_id = $1 where id in (select person_id from users where id = any($2::uuid[]))", dept["id"], [ids["dh1"], ids["own3"]])
+            ids["ceo"] = await seed.ensure_user(c, org_id, "CEO", "Chief Executive", pw, [("ceo", None)])
+            ids["hoso"] = await seed.ensure_user(c, org_id, "HOSO", "Head Office Officer", pw, [("ho_safety_officer", None)])
             # the test site head, HSE and admin are exempt from MFA except in the MFA test (which enrols ADMIN01)
             await c.execute("update organisations set settings = settings || '{\"mfaRequiredRoles\": [\"admin\"]}'::jsonb where id = $1", org_id)
             areas = await db.q("select id, code from areas where site_id = $1 order by sort", [a], c)
@@ -194,7 +204,7 @@ def ctx():
 
     with TestClient(app) as client:
         c = Ctx(client, ids)
-        for u in ["SO1", "SO2", "SH1", "VER1", "OWN1", "OWN2", "W1", "W2", "SOB", "HSE"]:
+        for u in ["SO1", "SO2", "SH1", "VER1", "OWN1", "OWN2", "OWN3", "W1", "W2", "SOB", "HSE", "DH1", "SI1", "CEO", "HOSO"]:
             r = c.login(u)
             assert r.status_code == 200, f"login {u}: {r.text}"
             c.tokens[u] = r.json()["token"]

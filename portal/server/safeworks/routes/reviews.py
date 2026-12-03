@@ -168,7 +168,7 @@ async def review_detail(conn, user: AuthUser, rid: str) -> dict:
         f"""select d.id,d.decision,d.owner_user_id,d.due_on,d.done_at,d.follow_up,{NAME} as owner from review_decisions d
               join users u on u.id=d.owner_user_id left join people p on p.id=u.person_id where d.review_id=$1 order by d.created_at""",
         [row["id"]], conn)
-    writer, site = user.role_set() != {"auditor"}, row["site_id"]
+    writer, site = not user.is_read_only, row["site_id"]
     row["canEdit"] = writer and row["status"] == "draft" and user.is_officer_plus(site)
     row["canApprove"] = writer and row["status"] == "draft" and user.id == row["chair_id"] and bool(row["decisions"])
     for d in row["decisions"]:
@@ -182,7 +182,7 @@ async def site_people(conn, user: AuthUser, site_id: str) -> list[dict]:
     return await db.q(
         f"""select u.id,{NAME} as name from users u left join people p on p.id=u.person_id join user_site_roles r on r.user_id=u.id
              where u.org_id=$1 and u.status='active' and (r.site_id=$2 or r.site_id is null) and (r.expires_at is null or r.expires_at>now())
-               and r.role::text not in ('admin','auditor') group by u.id,p.full_name order by name""",
+               and r.role::text not in ('admin','auditor','ceo','ho_safety_officer') group by u.id,p.full_name order by name""",
         [user.org_id, site_id], conn)
 
 
@@ -372,7 +372,7 @@ async def gap_detail(conn, user: AuthUser, gid: str) -> dict:
                    (i.outcome='pending' and i.due_on<current_date) as overdue from gap_review_items i
               join users u on u.id=i.owner_user_id left join people p on p.id=u.person_id where i.review_id=$1 order by i.clause_ref,i.id""",
         [row["id"]], conn)
-    writer, site = user.role_set() != {"auditor"}, row["site_id"]
+    writer, site = not user.is_read_only, row["site_id"]
     for i in row["items"]:
         i["canResolve"] = writer and row["status"] == "open" and i["outcome"] == "pending" and (user.is_officer_plus(site) or user.id == i["owner_user_id"])
     row["canAdd"] = writer and row["status"] == "open" and user.is_officer_plus(site)

@@ -72,7 +72,7 @@ def view_sites(actor):
     return [
         site
         for site in actor.sites_in_scope()
-        if actor.is_officer_plus(site) or "auditor" in actor.roles_at(site)
+        if actor.is_officer_plus(site) or actor.is_overseer(site)
     ]
 
 
@@ -252,7 +252,7 @@ async def people(iid: str, user: AuthUser = Depends(require_user())):
             """select u.id, u.employee_code as name, bool_or(r.role::text=any($3::text[])) as investigator
                               from users u join user_site_roles r on r.user_id=u.id where u.org_id=$1 and u.status='active'
                               and (r.site_id=$2 or r.site_id is null) and (r.expires_at is null or r.expires_at>now())
-                              and r.role::text not in ('admin','auditor') group by u.id order by name""",
+                              and r.role::text not in ('admin','auditor','ceo','ho_safety_officer') group by u.id order by name""",
             [user.org_id, row["site_id"], list(OFFICER_PLUS)],
         ),
         headers=PRIVATE,

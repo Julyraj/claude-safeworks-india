@@ -11,9 +11,10 @@ from ..auth import require_user
 from ..audit import audit
 from ..errors import bad_request, conflict, forbidden, not_found
 from ..http import JSON, csv_response, uuid_param
+from ..notify import notify, users_with_roles
 from ..numbers import next_case_no
 from ..permit_rules import Job, PermitRules, Text, effective_state, library_procedure, prereqs, scoped_job
-from ..rbac import AuthUser, require_scope, require_writer
+from ..rbac import GROUP_ROLES, OVERSIGHT_ROLES, AuthUser, require_scope, require_writer
 from ..schemas import In, Str2000, UuidStr
 from ..workflow.common import get_site, user_roles_at, user_has_site
 from .incidents import PRIVATE
@@ -66,6 +67,53 @@ class Grant(In):
     valid_until: date
 
 
+class Approver(In):
+    site_id: UuidStr
+    user_id: UuidStr
+    department_id: UuidStr | None = None
+
+
+# The first approval of a permit: the person named for the location or the department when it was set up.
+LINE = "line_approver"
+LINE_CANDIDATES = {"site_incharge", "department_head", "site_head"}
+NAME = "coalesce(p.full_name,u.employee_code)"
+
+
+async def line_approvers(c, site, department_id) -> list[str]:
+    """The named approvers for this department, and those named for the whole site."""
+    rows = await db.q(
+        "select user_id from permit_approvers where site_id=$1 and ended_at is null and (department_id is null or department_id=$2)",
+        [site, department_id],
+        c,
+    )
+    return [r["user_id"] for r in rows]
+
+
+def may_line_approve(user, row) -> bool:
+    """A named approver, or the plant / project head (the EHS Head may act anywhere)."""
+    return user.id in row["lineApprovers"] or user.is_site_head(row["site_id"])
+
+
+def approval_chain(row, rules) -> list[str]:
+    """Head of the location or department first (when the permit needs it), then the template's roles in order."""
+    return ([LINE] if row["line_approval"] else []) + list(rules.approval_roles)
+
+
+async def tell(c, row, people, key, **params):
+    """One line to the people who have to act next, or who must know work was stopped."""
+    await notify(
+        c,
+        org_id=(await get_site(c, row["site_id"]))["org_id"],
+        recipients=people,
+        event_type=key,
+        record_type="work_permit",
+        record_id=row["id"],
+        key=key,
+        params={"caseNo": row["case_no"], "scope": row["payload"].get("scope", "")[:120], **params},
+        link=f"/permits/{row['id']}",
+    )
+
+
 async def site_lock(c, site):
     await c.execute("select pg_advisory_xact_lock(hashtextextended($1,0))", "permits:" + site)
 
@@ -88,6 +136,7 @@ async def permit(c, actor, pid, version=None):
     )
     if version is not None and row["version"] != version:
         raise conflict("This permit changed. Reload its current version before acting.", key="pilot.stale")
+    row["lineApprovers"] = await line_approvers(c, row["site_id"], row["department_id"])
     return row
 
 
@@ -133,7 +182,7 @@ async def setup(sid: str, user: AuthUser = Depends(require_user())):
         [sid],
     )
     if not user.roles_at(sid).intersection(
-        {"site_safety_officer", "site_head", "hse_manager", "action_owner", "auditor", "verifier"}
+        {"site_safety_officer", "site_head", "hse_manager", "action_owner", "verifier"} | OVERSIGHT_ROLES | GROUP_ROLES
     ):
         return JSON(
             {
@@ -183,7 +232,7 @@ async def setup(sid: str, user: AuthUser = Depends(require_user())):
             "people": people,
             "contractors": contractors,
             "isolations": isolations,
-            "canReadRegisters": user.is_officer_plus(sid) or "auditor" in user.roles_at(sid),
+            "canReadRegisters": user.is_officer_plus(sid) or user.is_overseer(sid),
             "canConfigure": user.is_officer_plus(sid),
             "canApprove": user.is_site_head(sid),
         },
@@ -194,6 +243,8 @@ async def setup(sid: str, user: AuthUser = Depends(require_user())):
 def full_detail(user, r):
     return (
         user.can_view_site(r["site_id"])
+        or user.in_site_group(r["site_id"])
+        or user.id in r.get("lineApprovers", [])
         or user.id in r["payload"]["crew"]
         or bool(
             user.roles_at(r["site_id"]) & set(r["config"]["activationRoles"] + r["config"]["approvalRoles"])
@@ -426,6 +477,120 @@ async def release(iso: str, body: Release, user: AuthUser = Depends(require_user
         return JSON({"state": "released"}, headers=PRIVATE)
 
 
+@router.get("/approvers/{sid}")
+async def approvers(sid: str, user: AuthUser = Depends(require_user())):
+    """Who gives the first approval of a permit at this site, by department. Read by anyone who works with permits."""
+    sid = uuid_param(sid)
+    require_scope(user, sid)
+    site = await get_site(None, sid)
+    rows = await db.q(
+        f"""select a.id,a.user_id,a.department_id,a.assigned_at,{NAME} as name,d.code as department_code,d.name_i18n as department_name
+              from permit_approvers a join users u on u.id=a.user_id left join people p on p.id=u.person_id
+              left join departments d on d.id=a.department_id where a.site_id=$1 and a.ended_at is null order by d.code nulls first,name""",
+        [sid],
+    )
+    can = (user.is_admin or user.is_site_head(sid)) and not user.is_read_only
+    candidates = []
+    if can:
+        candidates = await db.q(
+            f"""select u.id,{NAME} as name,p.department_id,array_agg(distinct r.role::text) as roles from users u
+                  join user_site_roles r on r.user_id=u.id left join people p on p.id=u.person_id
+                 where r.site_id=$1 and r.role::text=any($2::text[]) and u.status='active' and (r.expires_at is null or r.expires_at>now())
+                 group by u.id,p.full_name,p.department_id order by name""",
+            [sid, sorted(LINE_CANDIDATES)],
+        )
+    departments = await db.q(
+        "select id,code,name_i18n from departments where org_id=$1 and deleted_at is null and active order by sort,code",
+        [site["org_id"]],
+    )
+    heads = await db.q(
+        f"""select u.id,{NAME} as name from users u join user_site_roles r on r.user_id=u.id left join people p on p.id=u.person_id
+             where r.site_id=$1 and r.role='site_head' and u.status='active' and (r.expires_at is null or r.expires_at>now()) order by name""",
+        [sid],
+    )
+    return JSON(
+        {
+            "establishmentType": site["establishment_type"],
+            "approvers": rows,
+            "siteHeads": heads,
+            "candidates": candidates,
+            "departments": departments,
+            "canAssign": can,
+        },
+        headers=PRIVATE,
+    )
+
+
+@router.post("/approvers")
+async def name_approver(body: Approver, user: AuthUser = Depends(require_user())):
+    """Part of setting up a site or a department: name who approves its permits before the safety officer."""
+    require_scope(user, body.site_id)
+    require_writer(user)
+    if not (user.is_admin or user.is_site_head(body.site_id)):
+        raise forbidden("The plant or project head, the EHS Head or an administrator names the permit approvers.")
+    async with db.tx() as c:
+        site = await get_site(c, body.site_id)
+        held = await user_roles_at(c, body.user_id, body.site_id)
+        if not await user_has_site(c, body.user_id, body.site_id) or not held & LINE_CANDIDATES:
+            raise bad_request(
+                "Choose a site in-charge, department in-charge, department head, site manager or the plant or project head of this site.",
+                key="pilot.approver_role",
+            )
+        if body.department_id and not await c.fetchval(
+            "select 1 from departments where id=$1 and org_id=$2 and deleted_at is null", body.department_id, site["org_id"]
+        ):
+            raise bad_request("Choose a department from the list.")
+        rid = await c.fetchval(
+            """insert into permit_approvers(org_id,site_id,department_id,user_id,assigned_by) values($1,$2,$3,$4,$5)
+               on conflict (site_id, coalesce(department_id, '00000000-0000-0000-0000-000000000000'::uuid), user_id) where ended_at is null
+               do nothing returning id""",
+            site["org_id"],
+            body.site_id,
+            body.department_id,
+            body.user_id,
+            user.id,
+        )
+        if not rid:
+            raise conflict("This person is already named for this department.")
+        await audit(
+            c,
+            org_id=user.org_id,
+            actor=user,
+            action="config_change",
+            site_id=body.site_id,
+            record_type="permit_approver",
+            record_id=str(rid),
+            changes={"userId": body.user_id, "departmentId": body.department_id},
+        )
+        return JSON({"id": str(rid)}, headers=PRIVATE)
+
+
+@router.post("/approvers/{aid}/end")
+async def end_approver(aid: str, user: AuthUser = Depends(require_user())):
+    async with db.tx() as c:
+        row = await db.one("select * from permit_approvers where id=$1", [uuid_param(aid)], c)
+        if not row:
+            raise not_found()
+        require_scope(user, row["site_id"])
+        require_writer(user)
+        if not (user.is_admin or user.is_site_head(row["site_id"])):
+            raise forbidden()
+        if row["ended_at"]:
+            raise conflict("This approver was already removed.")
+        await c.execute("update permit_approvers set ended_at=now(),ended_by=$2 where id=$1", row["id"], user.id)
+        await audit(
+            c,
+            org_id=user.org_id,
+            actor=user,
+            action="config_change",
+            site_id=row["site_id"],
+            record_type="permit_approver",
+            record_id=str(row["id"]),
+            changes={"ended": True, "userId": row["user_id"], "departmentId": row["department_id"]},
+        )
+        return JSON({"ended": True}, headers=PRIVATE)
+
+
 @router.get("")
 async def register(
     siteId: str | None = None,
@@ -449,7 +614,7 @@ async def register(
         rows = [r for r in rows if r["state"] == status]
     if export:
         allowed = [
-            r for r in rows if user.is_officer_plus(r["site_id"]) or "auditor" in user.roles_at(r["site_id"])
+            r for r in rows if user.is_officer_plus(r["site_id"]) or user.is_overseer(r["site_id"])
         ]
         async with db.tx() as c:
             await audit(
@@ -528,7 +693,7 @@ async def site_registry(
 ):
     sid = uuid_param(sid)
     require_scope(user, sid)
-    if not (user.is_officer_plus(sid) or "auditor" in user.roles_at(sid)):
+    if not (user.is_officer_plus(sid) or user.is_overseer(sid)):
         raise forbidden()
     if kind == "competencies":
         rows = await db.q(
@@ -592,6 +757,19 @@ async def detail(pid: str, user: AuthUser = Depends(require_user())):
             "select revision,recorded_at from permit_revisions where permit_id=$1 order by revision", [pid], c
         )
         r["myRoles"] = list(user.roles_at(r["site_id"]))
+        chain = approval_chain(r, PermitRules.model_validate(r["config"]))
+        current = [a for a in r["approvals"] if a["revision"] == r["revision"]]
+        r["approvalChain"] = chain
+        r["nextApproval"] = chain[len(current)] if len(current) < len(chain) and r["state"] == "submitted" else None
+        people = {a["person_id"] for a in r["approvals"]} | set(r["lineApprovers"]) | {e["actor_id"] for e in r["events"] if e["actor_id"]}
+        r["names"] = {
+            x["id"]: x["name"]
+            for x in await db.q(
+                f"select u.id,{NAME} as name from users u left join people p on p.id=u.person_id where u.id=any($1::uuid[])",
+                [list(people)],
+                c,
+            )
+        }
         r["allowedOperations"] = available_ops(r, user)
         r["isResponsible"] = user.id == r["responsible_id"]
         r["isIncoming"] = user.id == r["handover_to"]
@@ -710,10 +888,14 @@ def available_ops(row, user):
     held = user.roles_at(site)
     responsible = user.id == row["responsible_id"]
     approved = [a for a in row["approvals"] if a["revision"] == row["revision"]]
-    next_role = rules.approval_roles[len(approved)] if len(approved) < len(rules.approval_roles) else None
+    chain = approval_chain(row, rules)
+    next_role = chain[len(approved)] if len(approved) < len(chain) else None
     actor = bool(held & set(rules.activation_roles))
     performer = responsible and bool(held & set(rules.performer_roles))
-    checker = next_role in held and not responsible and user.id not in [a["person_id"] for a in approved]
+    line = may_line_approve(user, row) and not user.is_read_only
+    holds = line if next_role == LINE else next_role in held
+    checker = holds and not responsible and user.id not in [a["person_id"] for a in approved]
+    stopper = actor or line  # the safety officer, or the head of the location or department, may stop the work
     permissions = {
         "submit": performer,
         "accept": performer,
@@ -725,8 +907,8 @@ def available_ops(row, user):
         "activate": actor,
         "close": actor,
         "revalidate": actor or responsible,
-        "suspend": actor or responsible,
-        "cancel": actor or responsible,
+        "suspend": stopper or responsible,
+        "cancel": stopper or responsible,
     }
     return [op for op, (states, _) in TRANSITIONS.items() if row["state"] in states and permissions[op]]
 
@@ -755,15 +937,23 @@ async def move(pid: str, op: str, body: Move, user: AuthUser = Depends(require_u
             if not responsible:
                 raise forbidden()
             roles(user, site, rules.performer_roles)
+        chain = approval_chain(r, rules)
         if op in ("return", "authorize"):
-            if len(decisions) >= len(rules.approval_roles):
+            if len(decisions) >= len(chain):
                 raise conflict("All approvals for this revision have been recorded.")
-            roles(user, site, [rules.approval_roles[len(decisions)]])
+            if chain[len(decisions)] == LINE:
+                if not may_line_approve(user, r):
+                    raise forbidden(
+                        "This permit first needs the approver named for its location or department, or the plant or project head.",
+                        key="pilot.line_approver",
+                    )
+            else:
+                roles(user, site, [chain[len(decisions)]])
             if responsible or any(x["person_id"] == user.id for x in decisions):
                 raise forbidden()
         if op in ("activate", "close", "revalidate") and not (op == "revalidate" and responsible):
             roles(user, site, rules.activation_roles)
-        if op in ("suspend", "cancel") and not responsible:
+        if op in ("suspend", "cancel") and not responsible and not may_line_approve(user, r):
             roles(user, site, rules.activation_roles)
         if op in ("return", "suspend", "revalidate", "cancel", "hand_back") and not body.reason.strip():
             raise bad_request("Record the reason or handback evidence.", key="pilot.reason")
@@ -771,6 +961,12 @@ async def move(pid: str, op: str, body: Move, user: AuthUser = Depends(require_u
             if job.valid_until <= now:
                 raise conflict("Choose a future finish time.")
             await scoped_job(c, site, job)
+            # Fixed now: a site that has named its permit approvers asks for that approval first.
+            r["line_approval"] = bool(
+                await c.fetchval("select 1 from permit_approvers where site_id=$1 and ended_at is null limit 1", site)
+            )
+            await c.execute("update work_permits set line_approval=$2 where id=$1", pid, r["line_approval"])
+            chain = approval_chain(r, rules)
         if op in ("authorize", "activate"):
             if not await c.fetchval(
                 "select 1 from permit_templates where id=$1 and status='approved'", r["template_id"]
@@ -786,15 +982,15 @@ async def move(pid: str, op: str, body: Move, user: AuthUser = Depends(require_u
                 pid,
                 r["revision"],
                 step,
-                rules.approval_roles[step],
+                chain[step],
                 user.id,
             )
-            if step + 1 < len(rules.approval_roles):
+            if step + 1 < len(chain):
                 target = "submitted"
-        if op == "accept" and len(decisions) != len(rules.approval_roles):
+        if op == "accept" and len(decisions) != len(chain):
             raise conflict("The permit is missing current approvals.")
         if op == "activate":
-            if not (job.valid_from <= now < job.valid_until) or len(decisions) != len(rules.approval_roles):
+            if not (job.valid_from <= now < job.valid_until) or len(decisions) != len(chain):
                 raise conflict("Activation requires current validity and every approval.", key="pilot.fresh")
             # Serialize incompatible starts at this site. Same-area and shared-equipment work are both relevant.
             other = await db.q(
@@ -873,8 +1069,24 @@ async def move(pid: str, op: str, body: Move, user: AuthUser = Depends(require_u
                 "from": state,
                 "to": target,
                 "reason": body.reason,
+                "by": user.name,
                 "outgoing": r["responsible_id"],
                 "incoming": body.incoming_id or r["handover_to"],
             },
         )
+        # Who has to act next, and who must know that work was stopped and why.
+        if op in ("submit", "authorize") and target == "submitted":
+            step = len(decisions) + (1 if op == "authorize" else 0)
+            org = (await get_site(c, site))["org_id"]
+            waiting = (
+                r["lineApprovers"] or await users_with_roles(c, site, ["site_head"], org)
+                if chain[step] == LINE
+                else await users_with_roles(c, site, [chain[step]], org)
+            )
+            await tell(c, r, [x for x in waiting if x != user.id], "permit_approval_needed", by=user.name)
+        elif op == "authorize":
+            await tell(c, r, [r["responsible_id"]], "permit_approved", by=user.name)
+        elif op in ("return", "suspend", "cancel") and not responsible:
+            crew = [r["responsible_id"]] + (list(job.crew) if op != "return" else [])
+            await tell(c, r, [x for x in crew if x != user.id], "permit_" + op, by=user.name, reason=body.reason[:300])
         return JSON({"state": target, "version": r["version"] + 1}, headers=PRIVATE)

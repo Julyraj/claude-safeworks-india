@@ -26,7 +26,7 @@ from ..http import JSON, csv_response, uuid_param
 from ..notify import notify
 from ..numbers import next_case_no
 from ..pilot_files import EvidenceFile, download_file
-from ..rbac import AuthUser, require_officer, require_writer
+from ..rbac import GROUP_ROLES, OVERSIGHT_ROLES, AuthUser, require_officer, require_writer
 from ..schemas import ActionDraft, In, Str200, Str2000, UuidStr
 from ..workflow import actions
 from ..workflow.common import get_site, user_has_site
@@ -156,7 +156,7 @@ class Submit(In):
 
 
 # ---------------------------------------------------------------- access
-READ_ROLES = {"verifier", "site_safety_officer", "site_head", "hse_manager", "auditor"}
+READ_ROLES = {"verifier", "site_safety_officer", "site_head", "hse_manager"} | OVERSIGHT_ROLES | GROUP_ROLES
 
 
 def view_sites(user: AuthUser) -> list[str]:
@@ -182,7 +182,7 @@ async def plant_at(conn, user: AuthUser, pid: str, lock: bool = False) -> dict:
 
 
 def can_operate(user: AuthUser, plant: dict) -> bool:
-    return user.role_set() != {"auditor"} and (plant["operator"] or user.is_officer_plus(plant["site_id"]))
+    return not user.is_read_only and (plant["operator"] or user.is_officer_plus(plant["site_id"]))
 
 
 def require_operate(user: AuthUser, plant: dict) -> None:
@@ -338,7 +338,7 @@ async def setup(site_id: str, user: AuthUser = Depends(require_user())):
     people = await db.q(
         f"""select u.id,{NAME} as name from users u left join people p on p.id=u.person_id join user_site_roles r on r.user_id=u.id
              where u.org_id=$1 and u.status='active' and (r.site_id=$2 or r.site_id is null) and (r.expires_at is null or r.expires_at>now())
-               and r.role::text not in ('admin','auditor') group by u.id,p.full_name order by name""",
+               and r.role::text not in ('admin','auditor','ceo','ho_safety_officer') group by u.id,p.full_name order by name""",
         [user.org_id, site_id],
     )
     conditions = await db.q(
@@ -804,7 +804,7 @@ async def exception_detail(conn, user: AuthUser, eid: str) -> dict:
     )
     officer = user.is_officer_plus(row["site_id"])
     open_ = row["status"] != "closed"
-    row["canInvestigate"] = open_ and (officer or row["owner_user_id"] == user.id) and user.role_set() != {"auditor"}
+    row["canInvestigate"] = open_ and (officer or row["owner_user_id"] == user.id) and not user.is_read_only
     row["canAssign"] = row["status"] == "investigated" and officer
     row["canClose"] = can_close(user, row)
     row["canReopen"] = row["status"] == "closed" and officer
@@ -812,7 +812,7 @@ async def exception_detail(conn, user: AuthUser, eid: str) -> dict:
         row["people"] = await db.q(
             f"""select u.id,{NAME} as name from users u left join people p on p.id=u.person_id join user_site_roles r on r.user_id=u.id
                  where u.org_id=$1 and u.status='active' and (r.site_id=$2 or r.site_id is null) and (r.expires_at is null or r.expires_at>now())
-                   and r.role::text not in ('admin','auditor') group by u.id,p.full_name order by name""",
+                   and r.role::text not in ('admin','auditor','ceo','ho_safety_officer') group by u.id,p.full_name order by name""",
             [user.org_id, row["site_id"]],
             conn,
         )

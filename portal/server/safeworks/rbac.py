@@ -9,15 +9,29 @@ from datetime import datetime
 
 from .errors import HttpError, forbidden, not_found
 
-ROLES = ["reporter", "action_owner", "verifier", "site_safety_officer", "site_head", "hse_manager", "admin", "auditor"]
-STAFF_ROLES = {"site_safety_officer", "site_head", "hse_manager", "admin", "auditor"}
-ALL_SITES_ROLES = {"hse_manager", "admin", "auditor"}
+# The company's hierarchy (migration 019), top to bottom:
+#   ceo                  CEO: every site, read-only
+#   hse_manager          EHS Head: every site, may act anywhere
+#   ho_safety_officer    head-office safety officer: every site, read-only
+#   site_head            plant head / project head
+#   department_head      department head (plant) / site manager (construction site)
+#   site_incharge        department in-charge (plant) / site in-charge (construction site)
+#   site_safety_officer  safety officer of the site or plant
+ROLES = ["reporter", "action_owner", "verifier", "site_safety_officer", "site_incharge", "department_head", "site_head", "ho_safety_officer",
+         "hse_manager", "ceo", "admin", "auditor"]
+OVERSIGHT_ROLES = {"auditor", "ceo", "ho_safety_officer"}  # see every record of their sites and change nothing
+GROUP_ROLES = {"site_incharge", "department_head"}  # the site group: sees what the safety officer has approved and posted
+STAFF_ROLES = {"site_safety_officer", "site_head", "hse_manager", "admin"} | OVERSIGHT_ROLES | GROUP_ROLES
+ALL_SITES_ROLES = {"hse_manager", "admin"} | OVERSIGHT_ROLES
 OFFICER_PLUS = {"site_safety_officer", "site_head", "hse_manager"}
 VERIFY_ROLES = {"verifier", "site_safety_officer", "site_head", "hse_manager"}
-SITE_VIEW_ROLES = {"verifier", "site_safety_officer", "site_head", "hse_manager", "admin", "auditor"}
-IDENTITY_ROLES = {"site_safety_officer", "site_head", "hse_manager"}  # see named reporters
-CONSOLE_ROLES = {"admin", "hse_manager", "site_head", "site_safety_officer", "auditor"}
+SITE_VIEW_ROLES = {"verifier", "site_safety_officer", "site_head", "hse_manager", "admin"} | OVERSIGHT_ROLES
+IDENTITY_ROLES = {"site_safety_officer", "site_head", "hse_manager", "ho_safety_officer"}  # see named reporters
+CONSOLE_ROLES = {"admin", "hse_manager", "site_head", "site_safety_officer"} | OVERSIGHT_ROLES
 SAFETY_CONFIG_ROLES = {"hse_manager"}  # templates, categories, matrix, due dates, ladders, rule sets
+READ_ONLY_MESSAGE = "This account can view records and cannot change them."
+# What a read-only account may still send: its own sign-in, password, language, device and notification housekeeping.
+READ_ONLY_OWN_PATHS = ("/api/v1/auth/", "/api/v1/me/", "/api/v1/sync/")  # each synced command is checked by require_writer
 
 
 @dataclass
@@ -70,6 +84,23 @@ class AuthUser:
     @property
     def is_hse(self) -> bool:
         return "hse_manager" in self.role_set()
+
+    @property
+    def is_read_only(self) -> bool:
+        """Auditor, CEO and head-office safety officer accounts look and do not touch (unless they hold a working role too)."""
+        held = self.role_set()
+        return bool(held) and held <= OVERSIGHT_ROLES
+
+    def is_overseer(self, site_id: str | None) -> bool:
+        return bool(self.roles_at(site_id) & OVERSIGHT_ROLES)
+
+    def in_site_group(self, site_id: str | None) -> bool:
+        """Site / department in-charge or department head / site manager of this site."""
+        return self.in_scope(site_id) and bool(self.roles_at(site_id) & GROUP_ROLES)
+
+    def group_sites(self) -> list[str]:
+        """Sites whose group posts this person sees: their own as a group member, and every site they may view in full."""
+        return [s for s in self.sites_in_scope() if self.roles_at(s) & (GROUP_ROLES | SITE_VIEW_ROLES)]
 
     @property
     def is_all_sites_role(self) -> bool:
@@ -135,10 +166,11 @@ def require_scope(user: AuthUser, site_id: str | None) -> None:
 
 
 def require_writer(user: AuthUser | None) -> None:
-    """Auditor-only accounts are read-only everywhere: the console (need_write) and the field API (reports, comments,
-    inspection runs, sync commands)."""
-    if user is not None and user.role_set() == {"auditor"}:
-        raise HttpError(403, "Auditor accounts are read-only.", "forbidden", key="err.forbidden")
+    """Read-only accounts (auditor, CEO, head-office safety officer) change nothing anywhere: the console (need_write)
+    and the field API (reports, comments, inspection runs, sync commands). The sign-in dependency refuses their
+    changing requests as well; this stays as the check next to each rule."""
+    if user is not None and user.is_read_only:
+        raise HttpError(403, READ_ONLY_MESSAGE, "forbidden", key="err.read_only")
 
 
 def require_officer(user: AuthUser, site_id: str | None) -> None:
@@ -167,6 +199,15 @@ def require_admin(user: AuthUser) -> None:
 
 
 def require_not_auditor(user: AuthUser) -> None:
-    """Auditors are read-only."""
-    if user.role_set() == {"auditor"}:
-        raise HttpError(403, "Auditor accounts are read-only.", "forbidden", key="err.forbidden")
+    """Auditors and the other read-only accounts change nothing."""
+    require_writer(user)
+
+
+def refuse_read_only_change(user: AuthUser, method: str, path: str) -> None:
+    """The one place that makes read-only mean read-only: any request that changes something, from an account that
+    holds only oversight roles, is refused before the route runs. A route added later is covered without a new check."""
+    if method in ("GET", "HEAD", "OPTIONS") or not user.is_read_only:
+        return
+    if path.startswith(READ_ONLY_OWN_PATHS):
+        return
+    raise HttpError(403, READ_ONLY_MESSAGE, "forbidden", key="err.read_only")

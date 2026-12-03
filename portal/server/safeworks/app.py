@@ -22,7 +22,7 @@ from .i18n import from_accept_language, t
 from .jobs import start_jobs
 from .middleware import Guard
 from .migrate import migrate
-from .routes import actions, audits, auth, changes, chemicals, dashboard, drills, emergency, environment, equipment, esg, fire, health, ims, incident_notices, incidents, insights, inspections, me, media, observations, permits, public, regulatory, reminders, renewals, reviews, shift_reports, spills, site_forms, sync, toolbox, trees, waste, water
+from .routes import actions, audits, auth, changes, chemicals, dashboard, drills, emergency, environment, equipment, esg, fire, health, ims, incident_notices, incidents, insights, inspections, me, media, observations, overview, permits, public, regulatory, reminders, renewals, reviews, safety_audits, shift_reports, site_group, spills, site_forms, sync, toolbox, trees, waste, water
 from .routes.admin import routers as admin_routers
 from .security import verify_file_sig
 from .storage import MIME_FOR_EXT, storage
@@ -103,7 +103,7 @@ def create_app() -> FastAPI:
         max_age=600,
     )
 
-    for r in (auth.router, me.router, sync.router, media.router, observations.router, actions.router, incidents.router, equipment.router, permits.router, permits.public, toolbox.router, shift_reports.router, site_forms.router, emergency.router, incident_notices.router, regulatory.router, renewals.router, environment.router, ims.router, fire.router, audits.router, reviews.router, chemicals.router, spills.router, changes.router, water.router, waste.router, trees.router, esg.router, drills.plans, drills.router, health.router, reminders.router, inspections.router, inspections.link_router, dashboard.router, insights.router, public.router, *admin_routers):
+    for r in (auth.router, me.router, sync.router, media.router, observations.router, actions.router, incidents.router, equipment.router, permits.router, permits.public, toolbox.router, shift_reports.router, site_forms.router, emergency.router, incident_notices.router, regulatory.router, renewals.router, environment.router, ims.router, fire.router, audits.router, reviews.router, chemicals.router, spills.router, changes.router, water.router, waste.router, trees.router, esg.router, drills.plans, drills.router, health.router, reminders.router, site_group.router, safety_audits.router, overview.router, inspections.router, inspections.link_router, dashboard.router, insights.router, public.router, *admin_routers):
         app.include_router(r)
 
     # Signed file links: /files/media/2026/10/<uuid>.jpg?e=<expiry>&s=<signature>

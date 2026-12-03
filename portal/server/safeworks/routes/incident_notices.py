@@ -211,7 +211,7 @@ async def receipt(
     if not n:
         raise not_found()
     row = await load_case(None, user, n["incident_id"])
-    if not (user.is_officer_plus(row["site_id"]) or "auditor" in user.roles_at(row["site_id"])):
+    if not (user.is_officer_plus(row["site_id"]) or user.is_overseer(row["site_id"])):
         raise forbidden()
     doc = await db.one(
         "select document from notice_receipts where notice_id=$1 and stage=$2", [notice_id, stage]

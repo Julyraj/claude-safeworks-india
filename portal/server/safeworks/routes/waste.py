@@ -115,7 +115,7 @@ async def manifest_at(conn, user: AuthUser, mid: str, revision: int | None = Non
 
 
 def shown(user: AuthUser, row: dict) -> dict:
-    site, writer = row["site_id"], user.role_set() != {"auditor"}
+    site, writer = row["site_id"], not user.is_read_only
     out = {k: v for k, v in row.items() if k not in HIDE}
     out["canReceive"] = writer and user.is_officer_plus(site) and row["status"] == "dispatched"
     out["canReconcile"] = writer and user.is_site_head(site) and row["status"] == "received" and user.id != row["dispatched_by"]
@@ -177,7 +177,7 @@ async def stream_detail(conn, user: AuthUser, sid: str) -> dict:
               from waste_entries e join users u on u.id=e.entered_by left join people p on p.id=u.person_id
              where e.stream_id=$1 order by e.generated_on desc,e.entered_at desc limit 300""", [row["id"]], conn)
     row["manifests"] = [shown(user, m) for m in await db.q(MANIFEST + " where m.stream_id=$1 order by m.dispatched_on desc,m.created_at desc limit 200", [row["id"]], conn)]
-    writer = user.role_set() != {"auditor"}
+    writer = not user.is_read_only
     row["canEnter"] = writer and can_store(user, row["site_id"]) and row["status"] == "active"
     row["canDispatch"] = writer and user.is_officer_plus(row["site_id"]) and row["status"] == "active"
     return row
