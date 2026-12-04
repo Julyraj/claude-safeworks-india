@@ -10,7 +10,7 @@ import html
 from datetime import datetime, timezone
 
 from . import db
-from .i18n import pick, t
+from .i18n import norm_lang, pick, t
 from .storage import storage
 from .views import media as media_view
 
@@ -68,6 +68,7 @@ async def render_run_report(conn, run_id: str, lang: str | None = None) -> str:
     if not run:
         return ""
     lang = lang or (await db._db(conn).fetchval("select language from users where id = $1", run["inspector_user_id"]) if run["inspector_user_id"] else None) or "en"
+    lang = norm_lang(lang)
     org = run["org_id"]
     sections = await db.q("select * from inspection_sections where version_id = $1 order by sort, id", [run["template_version_id"]], conn)
     questions = await db.q(

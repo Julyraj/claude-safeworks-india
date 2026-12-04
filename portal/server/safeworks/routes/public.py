@@ -13,7 +13,7 @@ from ..audit import audit
 from ..config import config
 from ..errors import HttpError, bad_request, not_found, rate_limited
 from ..http import JSON, client_ip, json_body, lang_of
-from ..i18n import LANGS, from_accept_language, t
+from ..i18n import LANGS, enabled, from_accept_language, t
 from ..media import client_uuid_from_ticket, get_media_row, store_upload, uploads_for
 from ..schemas import QrObservationCreate, parse
 from ..settings import org_settings
@@ -152,7 +152,7 @@ async def public_status(case_no: str, request: Request):
     if not o or not o["status_secret"] or not secret or not _safe_eq(o["status_secret"], secret):
         raise HttpError(404, "This status link is not valid.", "not_found", key="err.status_secret_invalid")
     lang = from_accept_language(request.headers.get("accept-language"))
-    if request.query_params.get("lang") in LANGS:
+    if request.query_params.get("lang") in enabled():
         lang = request.query_params["lang"]
     actions = await db.q("select case_no, status, updated_at from actions where source_type = 'observation' and source_id = $1 and status <> 'cancelled' order by created_at", [o["id"]])
     decisions = await db.q("select decision, decided_at from triage_decisions where observation_id = $1 order by decided_at", [o["id"]])
@@ -175,4 +175,4 @@ async def health():
 
 @router.get("/version")
 async def version():
-    return JSON({"version": config.version, "serverTime": datetime.now(timezone.utc)})
+    return JSON({"version": config.version, "serverTime": datetime.now(timezone.utc), "languages": list(enabled())})

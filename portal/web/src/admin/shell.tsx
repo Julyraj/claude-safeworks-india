@@ -1,7 +1,7 @@
 /* Console layout: left rail, top bar with the site filter, search, language and account; keyboard shortcuts; auditor banner. */
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useI18n, LANGS, LANG_LABELS } from "../shared/i18n";
+import { useI18n, LANGS, LANG_LABELS, MULTI_LANG } from "../shared/i18n";
 import type { Lang } from "../shared/types";
 import { Banner, Button, ErrorBoundary, Field, Form, Input, Select, Sheet, Skeleton, useShortcutsHelp, useToast } from "../shared/ui";
 import { useHotkeys } from "../shared/hooks";
@@ -102,7 +102,7 @@ export function Shell() {
       { to: "/rule-sets", key: "ruleSets", icon: <IconBook />, show: cfg },
       { to: "/templates", key: "templates", icon: <IconClipboard />, show: cfg || officer },
       { to: "/schedules", key: "schedules", icon: <IconCalendar />, show: cfg || officer },
-      { to: "/languages", key: "languages", icon: <IconGlobe />, show: perms.isAdmin },
+      { to: "/languages", key: "languages", icon: <IconGlobe />, show: perms.isAdmin && MULTI_LANG },
     ] },
     { key: "oversight", items: [
       { to: "/audit-log", key: "auditLog", icon: <IconLog />, show: cfg || perms.isAuditor || officer },
@@ -190,9 +190,11 @@ export function Shell() {
               <option value="">{t("top.allSites")}</option>
               {sites.map((s) => <option key={s.id} value={s.id}>{s.code} · {s.name.en}</option>)}
             </Select>
-            <Select value={lang} onChange={(e) => void setLang(e.target.value as Lang)} aria-label={t("common.language")}>
-              {LANGS.map((l) => <option key={l} value={l}>{LANG_LABELS[l]}</option>)}
-            </Select>
+            {MULTI_LANG ? (
+              <Select value={lang} onChange={(e) => void setLang(e.target.value as Lang)} aria-label={t("common.language")}>
+                {LANGS.map((l) => <option key={l} value={l}>{LANG_LABELS[l]}</option>)}
+              </Select>
+            ) : null}
             <button type="button" className="who btn ghost" onClick={() => setAccount(true)} aria-label={t("top.account")}>
               <span className="avatar">{initials(me?.name ?? "")}</span>
               <span className="name">{me?.name}</span>
@@ -247,12 +249,14 @@ function AccountSheet({ onClose, onSignOut, onLang }: { onClose: () => void; onS
         <dt>{t("users.roles")}</dt><dd>{me?.roles.map((r, i) => <div key={i}>{t(`role.${r.role}`)} · {r.siteId ? siteName(r.siteId) : t("role.allSites")}{r.expiresAt ? ` · ${t("users.expires")} ${fmtDate(r.expiresAt, lang)}` : ""}</div>)}</dd>
         <dt>{t("users.mfa")}</dt><dd>{me?.mfaEnabled ? t("common.yes") : t("common.no")}</dd>
       </dl>
-      <h3 style={{ marginTop: 18 }}><IconGlobe size={16} style={{ display: "inline", verticalAlign: "-2px" }} /> {t("common.language")}</h3>
-      <Field label={t("account.language")} hint={t("account.languageHint")}>
-        <Select value={lang} onChange={(e) => void onLang(e.target.value as Lang)} data-testid="account-language">
-          {LANGS.map((l) => <option key={l} value={l}>{LANG_LABELS[l]}</option>)}
-        </Select>
-      </Field>
+      {MULTI_LANG ? (<>
+        <h3 style={{ marginTop: 18 }}><IconGlobe size={16} style={{ display: "inline", verticalAlign: "-2px" }} /> {t("common.language")}</h3>
+        <Field label={t("account.language")} hint={t("account.languageHint")}>
+          <Select value={lang} onChange={(e) => void onLang(e.target.value as Lang)} data-testid="account-language">
+            {LANGS.map((l) => <option key={l} value={l}>{LANG_LABELS[l]}</option>)}
+          </Select>
+        </Field>
+      </>) : null}
       <h3 style={{ marginTop: 18 }}><IconKey size={16} style={{ display: "inline", verticalAlign: "-2px" }} /> {t("login.changePassword")}</h3>
       <Form onSubmit={async () => {
         if (problem || !cur || !next) { setErr(problem || t("error.validation")); return; }

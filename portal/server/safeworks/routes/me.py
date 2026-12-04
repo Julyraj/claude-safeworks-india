@@ -8,6 +8,7 @@ from ..audit import audit
 from ..auth import forget_user_in_cache, require_user
 from ..errors import HttpError, not_found
 from ..http import JSON, json_body, page_params
+from ..i18n import norm_lang
 from ..profile import me_payload
 from ..rbac import AuthUser
 from ..schemas import Preferences, PrivacyAck, PushSubscriptionBody, parse
@@ -24,12 +25,13 @@ async def me(user: AuthUser = Depends(require_user(allow_must_change=True))):
 @router.put("/preferences")
 async def preferences(request: Request, user: AuthUser = Depends(require_user())):
     inp = parse(Preferences, await json_body(request))
+    language = norm_lang(inp.language)  # a language that is not offered is saved as English
     async with db.tx() as c:
-        await c.execute("update users set language = $2, preferences = $3, updated_at = now() where id = $1", user.id, inp.language,
+        await c.execute("update users set language = $2, preferences = $3, updated_at = now() where id = $1", user.id, language,
                         {"digest": inp.digest, "quietHours": inp.quiet_hours})
         await audit(c, org_id=user.org_id, actor=user, action="update", record_type="user", record_id=user.id, changes={"preferences": inp.model_dump(by_alias=True)})
     forget_user_in_cache(user.id)
-    user.language = inp.language
+    user.language = language
     return JSON(await me_payload(user))
 
 

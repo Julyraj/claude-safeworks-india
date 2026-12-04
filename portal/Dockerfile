@@ -14,6 +14,9 @@ COPY index.html manifest.webmanifest sw.js ./
 COPY icons icons
 COPY files files
 COPY portal/web portal/web
+# Languages offered to people: en, hi, ta, kn. English only unless the build is given more (--build-arg LANGUAGES=en,hi,ta,kn).
+ARG LANGUAGES=en
+ENV VITE_LANGUAGES=$LANGUAGES
 RUN cd portal && npm run build
 
 # 2) API server (Python 3.12, FastAPI) serving the built screens.
@@ -28,6 +31,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DATA_DIR=/app/data \
     WEB_DIST=/app/portal/web/dist
 WORKDIR /app
+# The server offers the same languages as the screens built above.
+ARG LANGUAGES=en
+ENV LANGUAGES=$LANGUAGES
 COPY portal/server/requirements.txt portal/server/requirements.txt
 RUN pip install -r portal/server/requirements.txt
 COPY data data

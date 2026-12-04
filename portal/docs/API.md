@@ -16,7 +16,8 @@ Role scope (brief §4): roles are per site (`user_site_roles`; `site_id null` = 
 | POST `/auth/logout` | signed in | → `{ok:true}` | Revokes the session. |
 | POST `/auth/password` | signed in (also when must_change) | `{current,new}` → `{ok:true}` | Rule: 12+ chars for staff, 8+ for workers, letters and numbers; revokes other sessions. |
 | GET `/me` | signed in | → `Me` | `Me.preferences` = `{digest, quietHours}` as saved; `Me.pushPublicKey` = the VAPID application server key, `null` when the server has no VAPID keys. |
-| PUT `/me/preferences` | signed in | `Preferences` → `Me` | |
+| PUT `/me/preferences` | signed in | `Preferences` → `Me` | A `language` the server does not offer (`LANGUAGES` setting, English only by default) is saved as `en` |
+| GET `/version` | anyone | → `{version, serverTime, languages}` | `languages` = what this server offers, e.g. `["en"]` |
 | POST `/me/devices` | signed in | `PushSubscriptionBody` → `{ok:true}` | Web Push (VAPID) subscription (`PushSubscription.toJSON()`), keyed by `deviceUuid`; `subscription: null` unsubscribes. The field app's *Alerts on this phone* switch calls it. |
 | POST `/me/privacy-ack` | signed in | `{version}` → `{ok:true}` | |
 

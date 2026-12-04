@@ -23,6 +23,9 @@ sys.path.insert(0, str(SERVER / "scripts"))
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "postgres://safeworks:safeworks@127.0.0.1:55432/safeworks_test")
 os.environ.setdefault("STORAGE_DIR", tempfile.mkdtemp(prefix="sw-test-"))
 os.environ["RUN_JOBS"] = "false"
+# The product offers English only for now. The tests keep all four languages on so the translation machinery stays
+# covered; test_english_only.py switches the others off and checks what people then see.
+os.environ["LANGUAGES"] = "en,hi,ta,kn"
 os.environ["USER_RATE_LIMIT"] = "100000"
 os.environ["QR_PER_IP_HOUR"] = "100000"
 os.environ["EXPORTS_PER_HOUR"] = "100000"

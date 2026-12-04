@@ -141,5 +141,6 @@ The browser test `portal/e2e/hierarchy.cjs` runs all of this.
   goes to the whole-plant approver or the plant head.
 - The dashboard lists show the first 500 rows of each kind; the CSV files hold up to 2,000.
 - Site group and dashboards need a connection. Reporting still works offline.
-- Notifications for the new steps are in English, Hindi, Tamil and Kannada; the translations have been checked
-  mechanically (keys and placeholders), not by a native reviewer.
+- The product is in English only for now (owner decision, 4 December 2026). Hindi, Tamil and Kannada texts for these
+  screens and notifications exist, checked mechanically and not by a native reviewer, and are parked behind the
+  `LANGUAGES` setting (see `DECISIONS.md`).

@@ -6,7 +6,7 @@ import {DangerInstructions} from "../shared/Emergency";
    drops: the report is queued in IndexedDB and sent when the browser is online again. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Lang, ObservationType, PublicStatus, QrInfo, QrObservationCreate, QrObservationResponse } from "../shared/types";
-import { useI18n, LANG_NAMES, LANGS } from "../shared/i18n";
+import { useI18n, LANG_NAMES, LANGS, MULTI_LANG } from "../shared/i18n";
 import { Button, Card, Chip, ErrorCard, Field, Input, Pill, Progress, Skeleton, SuccessMark, Textarea, Timeline, Toggle, useToast } from "../shared/ui";
 import { IconThumbUp, IconHand, IconHazard, IconNearMiss, IconMapPin, IconStop, IconEyeOff, IconCopy, IconWifiOff, IconLanguage, IconCheck } from "../shared/icons";
 import { createApi, ApiError, errorKey } from "../shared/api";
@@ -32,7 +32,7 @@ function route(): { kind: "form"; token: string } | { kind: "status"; caseNo: st
 export function QrApp() {
   const { t, lang, setLang } = useI18n();
   const r = useMemo(route, []);
-  const [chosen, setChosen] = useState(() => !!safeGet(LANG_CHOSEN));
+  const [chosen, setChosen] = useState(() => !MULTI_LANG || !!safeGet(LANG_CHOSEN)); // nothing to choose while English is the only language
   if (!chosen) {
     return (
       <div className="login-wrap">
@@ -58,14 +58,14 @@ function Header({ title, sub }: { title: string; sub?: string }) {
   return (
     <header className="topbar">
       <div className="brand grow"><span className="mark">SW</span><div style={{ minWidth: 0 }}><h1 className="truncate">{title}</h1>{sub ? <div className="sub truncate">{sub}</div> : null}</div></div>
-      <div style={{ position: "relative" }}>
+      {MULTI_LANG ? <div style={{ position: "relative" }}>
         <Button variant="ghost" onClick={() => setOpen((o) => !o)} aria-label={t("common.language")} aria-expanded={open}><IconLanguage size={18} /> <span lang={lang}>{LANG_NAMES[lang]}</span></Button>
         {open ? (
           <div className="card" style={{ position: "absolute", right: 0, top: "100%", zIndex: 50, minWidth: 160, padding: 6, color: "var(--ink)" }} role="menu">
             {LANGS.map((l) => <button key={l} type="button" role="menuitem" lang={l} className="btn ghost block" style={{ justifyContent: "flex-start" }} aria-pressed={lang === l} onClick={() => { setLang(l); setOpen(false); }}>{LANG_NAMES[l]}</button>)}
           </div>
         ) : null}
-      </div>
+      </div> : null}
     </header>
   );
 }

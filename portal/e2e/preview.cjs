@@ -107,8 +107,23 @@ function start(name) {
     return res;
   }
 
-  /** The app follows the language saved on the account: switch it for one check and put it back. */
+  /** The languages this server offers (LANGUAGES setting). English only unless more are switched on. */
+  let offered = null;
+  const skipped = [];
+  async function languages() {
+    if (!offered) offered = (await call(null, "GET", "/version")).languages || ["en", "hi", "ta", "kn"];
+    return offered;
+  }
+
+  /** The app follows the language saved on the account: switch it for one check and put it back.
+      While the server offers English only, the translated screens are not part of the product: the block is skipped and
+      counted, not failed. Run with LANGUAGES=en,hi,ta,kn on the preview to check the translated screens. */
   async function inLanguage(code, lang, fn) {
+    if (!(await languages()).includes(lang)) {
+      skipped.push({ user: code, lang });
+      console.log("SKIP " + lang + " screens for " + code + " (the server offers English only)");
+      return undefined;
+    }
     const s = await login(code);
     const set = (l) => call(s.token, "PUT", "/me/preferences", { language: l, digest: s.me.preferences?.digest || "daily", quietHours: s.me.preferences?.quietHours ?? true });
     await set(lang);
@@ -120,11 +135,11 @@ function start(name) {
   }
 
   function finish() {
-    fs.writeFileSync(path.join(out, "results.json"), JSON.stringify({ at: new Date().toISOString(), base, results }, null, 2));
-    console.log(`\n${results.filter((r) => r.ok).length}/${results.length} checks passed`);
+    fs.writeFileSync(path.join(out, "results.json"), JSON.stringify({ at: new Date().toISOString(), base, languages: offered, skippedTranslatedScreens: skipped, results }, null, 2));
+    console.log(`\n${results.filter((r) => r.ok).length}/${results.length} checks passed` + (skipped.length ? "; " + skipped.length + " translated-screen blocks skipped (English only)" : ""));
   }
 
-  return { base, out, check, call, login, open, save, inLanguage, finish, photo: path.join(__dirname, "../server/tests/fixtures/photo-1.jpg") };
+  return { base, out, check, call, login, open, save, inLanguage, languages, finish, photo: path.join(__dirname, "../server/tests/fixtures/photo-1.jpg") };
 }
 
 module.exports = { start };

@@ -12,8 +12,17 @@ from pathlib import Path
 from typing import Any
 
 from . import db
+from .config import config
 
-LANGS = ("en", "hi", "ta", "kn")
+LANGS = ("en", "hi", "ta", "kn")  # every pack in the repository
+# The languages people are offered. English is always on; the others only when the LANGUAGES setting lists them.
+# Everything a person reads goes through norm_lang, so a language that is not offered falls back to English even when
+# it is saved on an account or asked for by a browser.
+ENABLED: tuple[str, ...] = tuple(l for l in LANGS if l == "en" or l in config.languages)
+
+
+def enabled() -> tuple[str, ...]:
+    return ENABLED
 PACK_DIR = Path(__file__).resolve().parent / "i18n"
 
 _packs: dict[str, dict[str, str]] = {}
@@ -42,7 +51,7 @@ def keys() -> list[str]:
 
 def norm_lang(lang: str | None) -> str:
     lang = (lang or "en").lower()[:2]
-    return lang if lang in LANGS else "en"
+    return lang if lang in ENABLED else "en"
 
 
 def from_accept_language(header: str | None) -> str:
@@ -64,7 +73,7 @@ def from_accept_language(header: str | None) -> str:
         if tag:
             items.append((-q, i, tag))
     for _, _, tag in sorted(items):
-        if tag[:2] in LANGS:
+        if tag[:2] in ENABLED:
             return tag[:2]
     return "en"
 

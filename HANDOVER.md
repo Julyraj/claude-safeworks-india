@@ -111,7 +111,7 @@ Portal 1.x logins (`SO-PS01-1`, `SUP-PS01-1`, `VIEW01` …) no longer exist: 2.0
 4. Decide production hosting before the pilot. Recommended: Lightsail Mumbai (plan and steps: `portal/docs/HOSTING.md`). First decide the production address, because it is printed in every QR poster. The Render test server has been down since its database expired on 24 Nov 2026.
 5. Optional, paid or account-bound: SMTP for emails, Firebase for Android push, WhatsApp provider (Phase 2), a domain name.
 6. Delete the merged GitHub branches `feature/document-downloads` and `feature/safeworks-2.0` (both fully contained in `main`; Claude's GitHub proxy can't delete branches). Say what to do with the three unmerged branches listed in section 9.
-7. Translations are drafts — have site staff review Hindi, Tamil and Kannada.
+7. Translations are drafts — have site staff review Hindi, Tamil and Kannada. Since 4 Dec 2026 the product offers English only (`LANGUAGES` setting, `portal/docs/DECISIONS.md`); the review is needed before the other languages are switched on again.
 
 ---
 

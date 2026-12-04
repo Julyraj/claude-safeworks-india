@@ -14,7 +14,7 @@ const path = require("node:path");
 const { launchBrowser } = require("./browsers.cjs");
 const { start } = require("./preview.cjs");
 
-const { out, check, call, login, open, save, inLanguage, finish, photo } = start("reminders");
+const { out, check, call, login, open, save, inLanguage, languages, finish, photo } = start("reminders");
 const tag = crypto.randomUUID().slice(0, 5).toUpperCase();
 const two = (n) => String(n).padStart(2, "0");
 const iso = (days) => {
@@ -90,10 +90,14 @@ const id = () => crypto.randomUUID();
     await call(so.token, "POST", "/reminders/run", undefined, 403);
     const manager = await open(browser, "HSE01", "admin");
     await manager.go("/due");
-    await inLanguage("WORKER-TN3-2", "kn", async () => {
+    // the reminders are sent while the worker's account is in Kannada, when the server offers it; in English otherwise
+    const kannada = (await languages()).includes("kn");
+    const send = async () => {
       await Promise.all([manager.page.waitForResponse((r) => r.url().endsWith("/reminders/run")), manager.page.getByTestId("send-now").click()]);
       await manager.page.getByTestId("sent-count").waitFor();
-    });
+    };
+    if (kannada) await inLanguage("WORKER-TN3-2", "kn", send);
+    else await send();
     const first = parseInt((await manager.page.getByTestId("sent-count").innerText()).trim(), 10);
     check("the HSE manager sent today's reminders", first >= 4);
     const told = async (who) => JSON.stringify((await call(who.token, "GET", "/me/notifications")));
@@ -101,7 +105,7 @@ const id = () => crypto.randomUUID();
     check("the officer was reminded of the waste receipt and the meter, not of the drill that is not late yet",
       (await told(so)).includes(load.case_no) && (await told(so)).includes("RM-" + tag) && !(await told(so)).includes("Drill planned for"));
     const own = await told(worker2);
-    check("the worker's health reminder arrived in their own language and names only the programme", /[ಀ-೿]/.test(own) && own.includes("Reminder programme " + tag));
+    check(kannada ? "the worker's health reminder arrived in their own language and names only the programme" : "the worker's health reminder arrived in English and names only the programme", /[ಀ-೿]/.test(own) === kannada && own.includes("Reminder programme " + tag));
     check("no health reminder reached the officer", !(await told(so)).includes("Reminder programme " + tag));
     await Promise.all([manager.page.waitForResponse((r) => r.url().endsWith("/reminders/run")), manager.page.getByTestId("send-now").click()]);
     await manager.page.getByTestId("sent-count").filter({ hasText: /^\s*0 / }).waitFor();

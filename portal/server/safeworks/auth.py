@@ -13,7 +13,7 @@ from fastapi import Request
 from . import db
 from .config import config
 from .errors import HttpError, forbidden, unauthorized
-from .i18n import from_accept_language
+from .i18n import from_accept_language, norm_lang
 from .rbac import AuthUser, SiteRole, refuse_read_only_change
 from .security import new_token, sha256
 
@@ -58,7 +58,7 @@ async def active_site_ids(org_id: str, conn=None) -> list[str]:
 async def build_user(row: dict, conn=None) -> AuthUser:
     return AuthUser(
         id=row["id"], org_id=row["org_id"], name=row["name"], employee_code=row["employee_code"], email=row["email"],
-        language=row["language"], login_type=row["login_type"], must_change_password=row["must_change_password"],
+        language=norm_lang(row["language"]), login_type=row["login_type"], must_change_password=row["must_change_password"],
         mfa_enabled=row["mfa_enabled"], employer_id=row.get("employer_id"), department_id=row.get("department_id"), roles=await load_roles(row["id"], conn),
         all_site_ids=await active_site_ids(row["org_id"], conn),
         session_id=row.get("session_id", ""), kind=row.get("kind", "field"), mfa_passed=bool(row.get("mfa_passed", True)),

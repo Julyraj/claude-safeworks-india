@@ -2,6 +2,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Dashboard, Health, ObservationSummary, Paged, RuleSet, TranslationPack } from "../shared/types";
 import { api, asList, asPaged } from "./api";
+import { LANGS } from "../shared/i18n";
 import type { AttentionItem } from "./types";
 import { useScope } from "./scope";
 import { useAuth } from "./auth";
@@ -22,9 +23,9 @@ export async function loadAttention(siteId: string, opts: { config: boolean; sit
     safe(api.get<Dashboard>("/dashboard", siteId ? { siteIds: siteId } : {})),
     opts.config ? safe(api.get("/admin/rule-sets")) : Promise.resolve(null),
     opts.config ? safe(api.get<Health>("/admin/health")) : Promise.resolve(null),
-    opts.config ? safe(api.get<TranslationPack>("/admin/translations", { lang: "hi" })) : Promise.resolve(null),
-    opts.config ? safe(api.get<TranslationPack>("/admin/translations", { lang: "ta" })) : Promise.resolve(null),
-    opts.config ? safe(api.get<TranslationPack>("/admin/translations", { lang: "kn" })) : Promise.resolve(null),
+    opts.config && LANGS.includes("hi") ? safe(api.get<TranslationPack>("/admin/translations", { lang: "hi" })) : Promise.resolve(null),
+    opts.config && LANGS.includes("ta") ? safe(api.get<TranslationPack>("/admin/translations", { lang: "ta" })) : Promise.resolve(null),
+    opts.config && LANGS.includes("kn") ? safe(api.get<TranslationPack>("/admin/translations", { lang: "kn" })) : Promise.resolve(null),
   ]);
   const items: AttentionItem[] = [];
   const total = (p: unknown) => (p ? asPaged(p, 1, 1).total : 0);

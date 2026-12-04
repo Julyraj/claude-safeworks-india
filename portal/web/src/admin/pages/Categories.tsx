@@ -1,7 +1,7 @@
 /* Observation categories: drag-reorder list, edit sheet with 4-language names, kit icon, applies-to, critical flag, incident prompt,
    IS 3786 default, extra-fields builder, recipient roles and email detail. */
 import { useEffect, useState, type ComponentType, type DragEvent } from "react";
-import { useI18n } from "../../shared/i18n";
+import { useI18n, MULTI_LANG } from "../../shared/i18n";
 import type { Category, ExtraField, I18n, ObservationType, Role } from "../../shared/types";
 import { Button, Chip, ChipBar, EmptyState, ErrorCard, Field, Input, Pill, Select, Sheet, Skeleton, Textarea, Toggle, useToast } from "../../shared/ui";
 import * as Icons from "../../shared/icons";
@@ -66,7 +66,7 @@ export default function Categories() {
                 <tr key={c.id} className={overId === c.id ? "active" : undefined} draggable={canEdit} onDragStart={() => setDragId(c.id)} onDragOver={(e) => { e.preventDefault(); setOverId(c.id); }} onDragLeave={() => setOverId(null)} onDrop={(e) => onDrop(e, c)}>
                   {canEdit ? <td><span className="grip" style={{ cursor: "grab", color: "var(--muted)" }} aria-hidden><IconMenu size={16} /></span></td> : null}
                   <td><span className="row nowrap" style={{ gap: 6 }}><KitIcon name={c.icon} /><span className="case">{c.code}</span></span>{c.parentCode ? <div className="cell-sub">↳ {c.parentCode}</div> : null}</td>
-                  <td><div className="cell-title">{pick(c.name)}</div><div className="cell-sub">{["hi", "ta", "kn"].map((l) => (c.name as Record<string, string>)[l]).filter(Boolean).join(" · ") || <span style={{ color: "var(--amber)" }}>{t("cats.noTranslations")}</span>}</div></td>
+                  <td><div className="cell-title">{pick(c.name)}</div>{MULTI_LANG ? <div className="cell-sub">{["hi", "ta", "kn"].map((l) => (c.name as Record<string, string>)[l]).filter(Boolean).join(" · ") || <span style={{ color: "var(--amber)" }}>{t("cats.noTranslations")}</span>}</div> : null}</td>
                   <td className="small">{(c.appliesTo.industries?.length ? c.appliesTo.industries.join(", ") : t("cats.allIndustries"))}<div className="cell-sub">{(c.appliesTo.types?.length ? c.appliesTo.types.map((x) => t(`type.${x}`)).join(", ") : t("cats.allTypes"))}</div></td>
                   <td><div className="row" style={{ gap: 4 }}>{c.criticalCapable ? <Pill tone="red">{t("cats.critical")}</Pill> : null}{c.incidentPrompt ? <Pill tone="orange" title={c.incidentPrompt}>{t("cats.incident")}</Pill> : null}<Pill>{c.is3786Default || "—"}</Pill>{c.extraFields.length ? <Pill tone="blue">{t("cats.extraN", { n: c.extraFields.length })}</Pill> : null}{!c.active ? <Pill tone="grey">{t("sites.inactive")}</Pill> : null}</div></td>
                   <td className="small">{c.defaultRecipientRoles.map((r) => t(`role.${r}`)).join(", ")}<div className="cell-sub">{t(`cats.email.${c.emailDetail}`)}</div></td>

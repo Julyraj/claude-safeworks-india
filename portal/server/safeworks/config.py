@@ -94,6 +94,10 @@ class Config:
     vapid_subject = os.environ.get("VAPID_SUBJECT", "")
     # Salt for the public rate-limit IP hashes (24 h retention)
     ip_hash_salt = os.environ.get("IP_HASH_SALT", "") or (file_signing_secret or "")
+    # Languages offered to people, from en, hi, ta, kn. English only unless more are listed (owner decision, 4 December
+    # 2026: English only for now). The Hindi, Tamil and Kannada packs stay in the repository; LANGUAGES=en,hi,ta,kn
+    # offers them again (the web build reads the same list as VITE_LANGUAGES).
+    languages = tuple(x.strip().lower() for x in env("LANGUAGES", "en").split(",") if x.strip())
     # Seeding (scripts/seed.py and start.sh)
     seed_org_name = os.environ.get("SEED_ORG_NAME") or os.environ.get("SEED_COMPANY") or "SafeWorks demo company"
     seed_admin_code = os.environ.get("SEED_ADMIN_ID", "ADMIN01")

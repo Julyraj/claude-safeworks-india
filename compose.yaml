@@ -61,10 +61,14 @@ services:
     build:
       context: .
       dockerfile: portal/Dockerfile
+      args:
+        # English only for now. LANGUAGES=en,hi,ta,kn before `docker compose up --build` offers the other languages again.
+        LANGUAGES: ${LANGUAGES:-en}
     depends_on:
       db:
         condition: service_healthy
     environment:
+      LANGUAGES: ${LANGUAGES:-en}
       WEB_CONCURRENCY: "1"
       TRUST_PROXY: "false"
       SEED_COMPANY: SafeWorks Local Demo

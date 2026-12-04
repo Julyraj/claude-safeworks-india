@@ -2,7 +2,7 @@
    first-time workers, the TOTP step (with enrolment when the account has no authenticator yet) and the
    must-change-password step. */
 import { useEffect, useState } from "react";
-import { useI18n } from "../../shared/i18n";
+import { useI18n, MULTI_LANG } from "../../shared/i18n";
 import { Button, Field, Form, Input, Card, useToast } from "../../shared/ui";
 import { errorKey, isNative, serverBase } from "../../shared/api";
 import { copyText } from "../../shared/storage";
@@ -25,7 +25,7 @@ export default function Login() {
         </div>
         {status === "mfa" ? <MfaStep /> : status === "must_change" ? <MustChange name={me?.name} /> : (
           <>
-            <Field label={t("common.language")}><LangGrid value={lang} onChange={setLang} /></Field>
+            {MULTI_LANG ? <Field label={t("common.language")}><LangGrid value={lang} onChange={setLang} /></Field> : null}
             {mode === "password" ? <PasswordStep onEnrol={() => setMode("enrol")} /> : <EnrolStep onBack={() => setMode("password")} />}
           </>
         )}

@@ -1,6 +1,6 @@
 /* First run of the Android app: where is the SafeWorks server? Checked with GET /health before it is saved. */
 import { useState } from "react";
-import { useI18n } from "../../shared/i18n";
+import { useI18n, MULTI_LANG } from "../../shared/i18n";
 import { Button, Card, Field, Form, Input } from "../../shared/ui";
 import { serverBase, setServerBase, API_PREFIX } from "../../shared/api";
 import { useSession } from "../session";
@@ -33,7 +33,7 @@ export default function ServerAddress({ embedded, onSaved }: { embedded?: boolea
   };
   const body = (
     <Form onSubmit={check}>
-      {!embedded ? <Field label={t("common.language")}><LangGrid value={lang} onChange={setLang} /></Field> : null}
+      {!embedded && MULTI_LANG ? <Field label={t("common.language")}><LangGrid value={lang} onChange={setLang} /></Field> : null}
       <Field label={t("server.address")} hint={t("server.hint")} error={err} required>
         <Input value={url} onChange={(e) => setUrl(e.target.value)} inputMode="url" autoCapitalize="none" autoFocus placeholder="https://safeworks.example.in" />
       </Field>

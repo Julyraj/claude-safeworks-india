@@ -19,7 +19,7 @@ import anyio
 from . import db
 from .audit import audit
 from .config import config
-from .i18n import pick, t
+from .i18n import norm_lang, pick, t
 from .notify import link_for, notify, send_email, users_with_roles
 from .retention import dry_run
 from .scheduling import ensure_scheduled_run, mark_missed
@@ -319,7 +319,7 @@ async def closure_notices(c) -> None:
 # ---------------------------------------------------------------- digests
 
 async def _digest_for(c, org_id: str, user: dict, sites: list[str], weekly: bool) -> list[str]:
-    lang = user["language"] or "en"
+    lang = norm_lang(user["language"])
     lines = []
     backlog = await c.fetchval("select count(*) from observations where site_id = any($1::uuid[]) and status in ('submitted','returned')", sites)
     overdue = await c.fetchval("select count(*) from actions where site_id = any($1::uuid[]) and status in ('open','in_progress','reopened','disputed') and due_at < now() and ($2::bool or owner_user_id = $3)",

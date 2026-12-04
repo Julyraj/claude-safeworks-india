@@ -55,7 +55,18 @@ import hierKn from "./hier.kn.json";
 export type Pack = Record<string, string>;
 export type Packs = Record<Lang, Pack>;
 
-export const LANGS: Lang[] = ["en", "hi", "ta", "kn"];
+/** Every language with a pack in the repository. */
+export const ALL_LANGS: Lang[] = ["en", "hi", "ta", "kn"];
+/** The languages people are offered. English only for now (owner decision, 4 December 2026): the Hindi, Tamil and
+ *  Kannada packs stay in the build and are not offered. Building with VITE_LANGUAGES=en,hi,ta,kn (the LANGUAGES
+ *  setting of the Docker build, which the server reads too) offers them again. Every picker and every per-language
+ *  editor is drawn from this list. */
+const OFFERED = String(import.meta.env.VITE_LANGUAGES || "en").split(",").map((x) => x.trim().toLowerCase());
+export const LANGS: Lang[] = ALL_LANGS.filter((l) => l === "en" || OFFERED.includes(l));
+/** False while English is the only language: pickers are then not shown at all. */
+export const MULTI_LANG = LANGS.length > 1;
+/** A saved or requested language that is not offered is shown as English. */
+export function offered(l: Lang | null | undefined): Lang { return l && LANGS.includes(l) ? l : "en"; }
 export const LANG_NAMES: Record<Lang, string> = { en: "English", hi: "हिन्दी", ta: "தமிழ்", kn: "ಕನ್ನಡ" };
 /** Picker labels: the language's own name plus its English name, so anyone can find it. */
 export const LANG_LABELS: Record<Lang, string> = { en: "English", hi: "हिन्दी · Hindi", ta: "தமிழ் · Tamil", kn: "ಕನ್ನಡ · Kannada" };
@@ -120,7 +131,7 @@ export function pick(obj: I18n | Record<string, string> | string | null | undefi
 
 export function mergePacks(...sets: Partial<Packs>[]): Packs {
   const out: Packs = { en: {}, hi: {}, ta: {}, kn: {} };
-  for (const set of sets) for (const l of LANGS) Object.assign(out[l], set[l] ?? {});
+  for (const set of sets) for (const l of ALL_LANGS) Object.assign(out[l], set[l] ?? {});
   return out;
 }
 
@@ -149,11 +160,11 @@ interface Ctx {
 const I18nCtx = createContext<Ctx | null>(null);
 
 export function I18nProvider({ packs, initial, children }: { packs: Partial<Packs>; initial?: Lang; children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(initial ?? readSavedLang());
+  const [lang, setLangState] = useState<Lang>(offered(initial ?? readSavedLang()));
   const [overrides, setOverrides] = useState<Partial<Record<Lang, Pack>>>({});
   const merged = useMemo(() => mergePacks(SHARED, packs), [packs]);
   const t = useMemo(() => makeT(lang, merged, overrides), [lang, merged, overrides]);
-  const setLang = useCallback((l: Lang) => { saveLang(l); setLangState(l); }, []);
+  const setLang = useCallback((l: Lang) => { const on = offered(l); saveLang(on); setLangState(on); }, []);
   useEffect(() => { saveLang(lang); }, [lang]);
   const value = useMemo<Ctx>(() => ({ lang, setLang, t, pick: (o) => pick(o, lang), setOverrides }), [lang, setLang, t]);
   return <I18nCtx.Provider value={value}>{children}</I18nCtx.Provider>;

@@ -2,7 +2,7 @@
    reset password, enrolment code, unlock, suspend/deactivate (undoable), MFA reset, revoke devices, CSV import. */
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useI18n } from "../../shared/i18n";
+import { useI18n, MULTI_LANG } from "../../shared/i18n";
 import { ALL_ROLES, ALL_SITES_ROLES, type ImportResult, type Lang, type Me, type Role, type SiteRole, type UserAdmin, type UserCreate } from "../../shared/types";
 import { Button, DataTable, EmptyState, ErrorCard, Field, Input, Pagination, Pill, SearchEmpty, Select, Sheet, Skeleton, Toggle, useToast, type Column } from "../../shared/ui";
 import { useLoad } from "../../shared/hooks";
@@ -163,7 +163,7 @@ function UserSheet({ user, onClose, onSaved }: { user?: UserAdmin; onClose: () =
         </Field>
         <Field label={t("users.employeeCode")} required={needsCode}><Input value={f.employeeCode ?? ""} onChange={(e) => setF({ ...f, employeeCode: e.target.value.toUpperCase() })} maxLength={30} /></Field>
         <Field label={t("users.email")} required={needsEmail} error={emailBad ? t("users.emailBad") : undefined} hint={staffRoles ? t("users.staffEmailHint") : undefined}><Input type="email" value={f.email ?? ""} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
-        <Field label={t("common.language")}><Select value={f.language} onChange={(e) => setF({ ...f, language: e.target.value as Lang })}>{langOptions.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</Select></Field>
+        {MULTI_LANG ? <Field label={t("common.language")}><Select value={f.language} onChange={(e) => setF({ ...f, language: e.target.value as Lang })}>{langOptions.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</Select></Field> : null}
         <Field label={t("common.employer")}><Select value={f.employerId ?? ""} onChange={(e) => setF({ ...f, employerId: e.target.value || null })}><option value="">{t("common.ownCompany")}</option>{contractors.data.filter((c) => !c.isOwnCompany).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
         <Field label={t("departments.department")} optional hint={t("departments.userHint")}><Select value={f.departmentId ?? ""} onChange={(e) => setF({ ...f, departmentId: e.target.value || null })} data-testid="user-department"><option value="">{t("departments.none")}</option>{departments.filter((d) => d.active || d.id === f.departmentId).map((d) => <option key={d.id} value={d.id}>{pick(d.name)}</option>)}</Select></Field>
         {!user ? <><Field label={t("common.trade")} optional><Input value={f.trade ?? ""} onChange={(e) => setF({ ...f, trade: e.target.value })} maxLength={60} /></Field>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Api } from "./api";
-import { useI18n } from "./i18n";
+import { useI18n, LANGS } from "./i18n";
 import type { I18n, Me } from "./types";
 import "./registers.css";
 export type Instruction = {
@@ -140,7 +140,7 @@ export default function Emergency({ api }: { api: Api }) {
           hi: "हिन्दी",
           ta: "தமிழ்",
           kn: "ಕನ್ನಡ",
-        }).map(([k, l]) => (
+        }).filter(([k]) => (LANGS as string[]).includes(k)).map(([k, l]) => (
           <label key={k}>
             {l}
             <textarea name={k} required={k === "en"} />

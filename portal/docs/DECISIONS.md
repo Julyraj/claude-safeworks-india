@@ -14,7 +14,7 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 | 6 | SMS / DLT / worker OTP | Not in 2.0. Workers sign in with an employee code + password or an officer-issued **enrolment code** (free). Staff use email + password + TOTP. | Both OTP channels cost money; enrolment codes meet the "no login friction" goal for the pilot. |
 | 7 | India-region hosting | Render has no India region (Singapore). Oracle Mumbai/Hyderabad or Lightsail Mumbai for production. | Data residency preference, not a legal requirement found. |
 | 8 | User count | Built and load-tested for 150–1,000 users; no per-seat limits anywhere. | — |
-| 9 | Languages per site | English, Hindi, Tamil, Kannada everywhere, per user; translations marked *draft — review by site staff*. | — |
+| 9 | Languages per site | **English only for now** (owner decision, 4 Dec 2026; see the last section). Hindi, Tamil and Kannada are built and parked behind the `LANGUAGES` setting, per user when switched on; translations marked *draft — review by site staff*. | — |
 | 10 | Rule set per site | Seeded as brief §16.5: TN construction → `BOCW_TN_LEGACY`, TN factory → `TN_FACTORY_LEGACY`, KA construction → `BOCW_KA_PROVISIONAL`, KA factory → `KA_FACTORY_LEGACY`. Drafts (`KA_OSH_DRAFT_2026`, `TN_OSH_DRAFT_2022`) ship disabled and cannot be assigned until a reviewer is named. | — |
 | 11 | Legal reviewer | Not named. `rule_sets.reviewed_by` is empty; the admin screen shows which packs are unreviewed. | Needed before Gate C (Phase 2 incidents). |
 | 12 | Data retention | 5 years after closure for observations, actions, inspections (design default); registers per statute; audit log ≥ 1 year. 2.0 only **reports** what retention would erase (dry run); nothing is deleted automatically. | Needs legal review first. |
@@ -166,3 +166,15 @@ Asked for by the owner. His four answers: a department head sees the whole plant
 - **"PDF" is the printed page.** The server writes CSV; the page prints with the period and the filters in its heading and the browser saves it as PDF. No PDF library was added: Indic scripts print correctly through the browser, and a new dependency needs the owner's approval.
 - **One dashboard endpoint serves both dashboards.** Whoever holds an all-sites role gets every site; everyone else gets their own. In-charges and department heads get only observations already posted to the group.
 - **Sign-in with a second factor is unchanged**: required for administrators, the EHS Head and plant or project heads by default. The CEO and head-office safety officer can be added in Settings.
+
+## Decisions for English only (4 Dec 2026)
+
+The owner asked to keep everything in English for now.
+
+- **One setting, `LANGUAGES`, default `en`.** It lists the languages people are offered, out of en, hi, ta, kn. The server reads it when it starts; the screens read the same list when they are built (`VITE_LANGUAGES`, passed by the Docker build argument `LANGUAGES`). `docker compose` passes one value to both.
+- **Parked, not deleted.** The Hindi, Tamil and Kannada packs, the per-language fields in the database (`name_i18n` and the like) and each account's saved language stay as they are. `LANGUAGES=en,hi,ta,kn` and a rebuild offer them again.
+- **While a language is not offered, nobody reads it.** Every text a person reads goes through one function on the server (`norm_lang`), so an account saved in Tamil, a browser asking for Tamil, a notification, an e-mail, a printed poster or a report all come out in English. The screens draw every language picker and every per-language editor from one list, and do not show a picker when the list has one entry: phone sign-in and settings, console sign-in, header and account sheet, organisation settings, the Languages page, people and user forms, the QR poster sheet and the QR report page (which no longer asks for a language first).
+- **A choice that is not offered is saved as English**, not refused, so an older copy of the phone app that still sends one keeps working. Saving other preferences therefore replaces a parked account language with English; the person chooses again when languages come back.
+- **Text typed by people is untouched.** A worker can still write a report in Tamil; the description is stored as written.
+- **New work is written in English only** from here on. The other three packs will fall behind: a missing text falls back to English, so nothing breaks, and they need a translation pass before `LANGUAGES` is widened again.
+- **Tests keep both sides covered.** Server tests run with all four languages on, plus `test_english_only.py` for the default. The browser suites skip their translated-screen blocks when the server offers English only and run them when it offers more; `english.cjs` checks whichever mode the preview was built in.

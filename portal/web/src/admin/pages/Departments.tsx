@@ -2,7 +2,7 @@
    one; an action takes its owner's department when it is assigned, and named reports take the reporter's. Removing a
    department takes it off its members; past actions and reports keep the department they were recorded with. */
 import { useEffect, useState } from "react";
-import { useI18n } from "../../shared/i18n";
+import { useI18n, LANGS } from "../../shared/i18n";
 import type { Department, I18n } from "../../shared/types";
 import { Button, DataTable, EmptyState, ErrorCard, Field, Input, Pill, SearchEmpty, Sheet, Toggle, useToast, type Column } from "../../shared/ui";
 import { IconPlus, IconUsers, IconEdit, IconTrash } from "../../shared/icons";
@@ -77,9 +77,9 @@ function DepartmentSheet({ d, onClose, onSaved }: { d: Partial<Department>; onCl
       <div className="form-grid">
         <Field label={t("departments.code")} required hint={t("departments.codeHint")} error={f.code && !codeOk ? t("departments.codeBad") : undefined}><Input value={f.code ?? ""} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} maxLength={20} autoFocus /></Field>
         <Field label={`${t("departments.name")} (English)`} required><Input value={name.en} onChange={(e) => setName("en", e.target.value)} maxLength={120} /></Field>
-        <Field label={`${t("departments.name")} (हिन्दी)`} optional><Input value={name.hi ?? ""} onChange={(e) => setName("hi", e.target.value)} maxLength={120} /></Field>
-        <Field label={`${t("departments.name")} (தமிழ்)`} optional><Input value={name.ta ?? ""} onChange={(e) => setName("ta", e.target.value)} maxLength={120} /></Field>
-        <Field label={`${t("departments.name")} (ಕನ್ನಡ)`} optional><Input value={name.kn ?? ""} onChange={(e) => setName("kn", e.target.value)} maxLength={120} /></Field>
+        {LANGS.includes("hi") ? <Field label={`${t("departments.name")} (हिन्दी)`} optional><Input value={name.hi ?? ""} onChange={(e) => setName("hi", e.target.value)} maxLength={120} /></Field> : null}
+        {LANGS.includes("ta") ? <Field label={`${t("departments.name")} (தமிழ்)`} optional><Input value={name.ta ?? ""} onChange={(e) => setName("ta", e.target.value)} maxLength={120} /></Field> : null}
+        {LANGS.includes("kn") ? <Field label={`${t("departments.name")} (ಕನ್ನಡ)`} optional><Input value={name.kn ?? ""} onChange={(e) => setName("kn", e.target.value)} maxLength={120} /></Field> : null}
         <Field label={t("departments.sort")}><Input type="number" value={String(f.sort ?? 0)} onChange={(e) => setF({ ...f, sort: Number(e.target.value) || 0 })} /></Field>
       </div>
       {d.id ? <Toggle label={t("sites.active")} checked={f.active !== false} onChange={(v) => setF({ ...f, active: v })} /> : null}

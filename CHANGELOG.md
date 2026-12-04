@@ -1,5 +1,9 @@
 # Changelog
 
+## Portal — English only for now (branch `feature/ehs-environment-ims`, 4 Dec 2026, not released)
+- **English only**: nobody is offered a language choice, and every screen, notification, e-mail, poster and report is in English, whatever language an account or a browser asks for. The QR report page opens the form at once.
+- **Parked, not deleted**: Hindi, Tamil and Kannada stay in the repository behind one setting. `LANGUAGES=en,hi,ta,kn` (server setting and Docker build argument) offers them again.
+
 ## Portal — company hierarchy, site group, permit approvers, safety audits and dashboards (branch `feature/ehs-environment-ims`, 4 Dec 2026, not released)
 - **Roles for the whole company**: site or department in-charge, department head or site manager, head-office safety officer and CEO, beside the safety officer, the plant or project head and the EHS Head. The CEO and the head-office safety officer see every site and can change nothing.
 - **Site group**: a report is seen first by the safety officers of the same location. When one approves it and names the responsible person, the department and the due date, it is posted to the site group. The responsible person closes it; a safety officer approves the closure.
