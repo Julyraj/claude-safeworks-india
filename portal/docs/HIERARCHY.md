@@ -127,6 +127,13 @@ closed. Reports: **Print / Save as PDF** prints what is on the screen with the p
 five CSV files (observations, permits, checklists, audit list, audit points) hold every row of the period. Each
 download is rate-limited and written to the audit log.
 
+Charts: over each list sits one bar split into its parts, with the count of each beside its name — observation points
+(new, open, overdue, waiting for closure approval, closed), permits (waiting for approval, approved, at work, stopped,
+finished), checklists and inspections (in progress, failed, done) and audit points (open, closed). On the EHS Head
+dashboard the table of sites has one bar a site (overdue, open, closed observations). The colours mean the same
+everywhere: grey not started, blue open or in progress, amber waiting for approval, red overdue, stopped or failed,
+green closed. The tables stay underneath and the charts print with the page.
+
 In-charges and department heads see on the dashboard only the observations already posted to the site group.
 
 ## Try it (demo users; KA1 is a construction site, KA2 a factory)

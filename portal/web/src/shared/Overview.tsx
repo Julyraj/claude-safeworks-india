@@ -11,6 +11,7 @@ import { day, localToday, useLoad } from "./envKit";
 import { saveBlob } from "./Investigations";
 import { linkTo, rangeFor, type Mode } from "./hierKit";
 import type { I18n } from "./types";
+import { BarRows, ShareBar } from "./tableCharts";
 import "./registers.css";
 
 type Counts = {
@@ -135,6 +136,13 @@ export default function Overview({ api, field = false }: { api: Api; field?: boo
             {d.bySite.length > 1 && (
               <>
                 <h3>{t("ov.bySite")}</h3>
+                <p className="chart-cap">{t("ov.chart.bySite")}</p>
+                <BarRows label={t("ov.chart.bySite")} testId="ov-chart-sites"
+                  series={[{ key: "overdue", label: t("ov.overdue"), tone: "red" }, { key: "open", label: t("ov.part.openNotOverdue"), tone: "blue" }, { key: "closed", label: t("ov.closed"), tone: "green" }]}
+                  rows={d.bySite.map((s) => { const o = s.observations; return {
+                    key: s.siteId, label: s.code + " · " + pick(s.name), name: s.code,
+                    values: [o.overdue, Math.max(0, o.new + o.open + o.awaiting - o.overdue), o.closed],
+                  }; })} />
                 <div className="reg-scroll">
                   <table className="reg-table" data-testid="ov-by-site">
                     <thead>
@@ -158,6 +166,13 @@ export default function Overview({ api, field = false }: { api: Api; field?: boo
             )}
 
             <h3>{t("ov.observationPoints")} ({d.observations.length})</h3>
+            <ShareBar label={t("ov.observationPoints")} testId="ov-chart-obs" parts={[
+              { key: "new", label: t("ov.part.new"), n: d.totals.observations.new, tone: "idle" },
+              { key: "open", label: t("ov.part.openInTime"), n: Math.max(0, d.totals.observations.open - d.totals.observations.overdue), tone: "blue" },
+              { key: "overdue", label: t("ov.overdue"), n: d.totals.observations.overdue, tone: "red" },
+              { key: "awaiting", label: t("ov.state.awaiting"), n: d.totals.observations.awaiting, tone: "amber" },
+              { key: "closed", label: t("ov.closed"), n: d.totals.observations.closed, tone: "green" },
+            ]} />
             {!d.observations.length ? <p>{t("reg.noRecords")}</p> : (
               <div className="reg-scroll">
                 <table className="reg-table" data-testid="ov-obs-table">
@@ -184,6 +199,13 @@ export default function Overview({ api, field = false }: { api: Api; field?: boo
             )}
 
             <h3>{t("ov.permits")} ({d.permits.length})</h3>
+            <ShareBar label={t("ov.permits")} testId="ov-chart-permits" parts={[
+              { key: "waiting", label: t("ov.part.waiting"), n: d.totals.permits.waiting, tone: "amber" },
+              { key: "approved", label: t("ov.part.approved"), n: d.totals.permits.approved, tone: "idle" },
+              { key: "active", label: t("ov.part.atWork"), n: d.totals.permits.active, tone: "blue" },
+              { key: "stopped", label: t("ov.stopped"), n: d.totals.permits.stopped, tone: "red" },
+              { key: "finished", label: t("ov.part.finished"), n: d.totals.permits.finished, tone: "green" },
+            ]} />
             {!d.permits.length ? <p>{t("reg.noRecords")}</p> : (
               <div className="reg-scroll">
                 <table className="reg-table" data-testid="ov-permit-table">
@@ -209,6 +231,11 @@ export default function Overview({ api, field = false }: { api: Api; field?: boo
             )}
 
             <h3>{t("ov.inspections")} ({d.inspections.length})</h3>
+            <ShareBar label={t("ov.inspections")} testId="ov-chart-insp" parts={[
+              { key: "inProgress", label: t("ov.inProgress"), n: d.totals.inspections.inProgress, tone: "blue" },
+              { key: "failed", label: t("ov.part.failed"), n: d.totals.inspections.failed, tone: "red" },
+              { key: "done", label: t("ov.part.doneNoFail"), n: Math.max(0, d.totals.inspections.done - d.totals.inspections.failed), tone: "green" },
+            ]} />
             {!d.inspections.length ? <p>{t("reg.noRecords")}</p> : (
               <div className="reg-scroll">
                 <table className="reg-table" data-testid="ov-insp-table">
@@ -233,6 +260,10 @@ export default function Overview({ api, field = false }: { api: Api; field?: boo
             )}
 
             <h3>{t("ov.audits")} ({d.audits.length})</h3>
+            <ShareBar label={t("ov.part.auditPoints")} testId="ov-chart-audits" parts={[
+              { key: "open", label: t("ov.auditOpen"), n: d.totals.audits.openPoints, tone: "blue" },
+              { key: "closed", label: t("ov.part.auditClosed"), n: d.totals.audits.closedPoints, tone: "green" },
+            ]} />
             {!d.audits.length ? <p>{t("reg.noRecords")}</p> : (
               <div className="reg-scroll">
                 <table className="reg-table" data-testid="ov-audit-table">

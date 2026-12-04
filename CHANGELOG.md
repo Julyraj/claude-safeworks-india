@@ -1,5 +1,10 @@
 # Changelog
 
+## Portal — charts over the dashboard tables (branch `feature/ehs-environment-ims`, 4 Dec 2026, not released)
+- **Site dashboard and EHS Head dashboard**: one bar over each list, split into its parts with the count of each — observation points (new, open, overdue, waiting for closure approval, closed), permits (waiting, approved, at work, stopped, finished), checklists (in progress, failed, done) and audit points (open, closed). Over the table of sites, one bar a site: overdue, open and closed observations.
+- **Console Dashboard**: bars over its three tables — median days to close for each risk band, reports raised and actions open (overdue and in time) for each department, and repeat findings.
+- A split bar does the job of a pie chart and is easier to compare; the tables stay underneath, and the charts print with the page. Each part names itself on hover and on keyboard focus. Colours were checked for colour-blind readers in light and dark. No chart library, no server change. Texts in English only.
+
 ## Portal — main administrator and site administrators (branch `feature/ehs-environment-ims`, 4 Dec 2026, not released)
 - **Site administrator**: a new role for one site or plant, named by the main administrator on the site's page. Adds and edits that site's people, logins, roles, locations, equipment and QR codes, and nothing at any other site. No company settings and no safety decisions.
 - **Main administrator**: the existing administrator, now shown as such. The list of sites shows the employees added against the planned number, the locations and the site administrator of each.

@@ -233,6 +233,18 @@ const shot = (s, name) => s.page.screenshot({ path: path.join(out, name + ".png"
     check("and shows them on the page", (await site.page.getByTestId("ov-report").innerText()).includes("Edge protection missing")
       && (await site.page.getByTestId("ov-permit-table").innerText()).includes("Working without a harness " + tag)
       && (await site.page.getByTestId("ov-audit-table").innerText()).includes(title));
+    // each list has a chart over it: one bar split into the same counts the tiles and the table give
+    const legend = (h, id) => h.page.getByTestId(id).locator(".chart-legend span[data-part]")
+      .evaluateAll((els) => Object.fromEntries(els.map((e) => [e.dataset.part, Number(e.querySelector("b").textContent)])));
+    const obsChart = await legend(site, "ov-chart-obs"), permitChart = await legend(site, "ov-chart-permits");
+    const mo = mine.totals.observations;
+    check("a chart over the observation list splits it into new, open, overdue, waiting and closed",
+      obsChart.new === mo.new && obsChart.open === mo.open - mo.overdue && obsChart.overdue === mo.overdue && obsChart.awaiting === mo.awaiting && obsChart.closed === mo.closed
+      && obsChart.new + obsChart.open + obsChart.overdue + obsChart.awaiting + obsChart.closed === mo.raised);
+    check("and a chart over the permit list shows the stopped permit", permitChart.stopped === mine.totals.permits.stopped && permitChart.stopped >= 1
+      && (await site.page.getByTestId("ov-chart-permits").locator('.tc-seg[data-part="stopped"]').count()) === 1);
+    await site.page.getByTestId("ov-chart-permits").locator('.tc-seg[data-part="stopped"]').focus();
+    check("a part of a chart says what it is on keyboard focus", (await site.page.locator(".chart-tip").innerText()).includes("Stopped"));
     await site.page.getByTestId("ov-mode").selectOption("week");
     await site.page.getByTestId("ov-observations").waitFor();
     await site.page.getByTestId("ov-mode").selectOption("custom");
@@ -245,6 +257,7 @@ const shot = (s, name) => s.page.screenshot({ path: path.join(out, name + ".png"
     check("and the day's audit report", typeof points === "string" && points.includes("Scaffold tags out of date"));
     await site.page.emulateMedia({ media: "print" });
     check("the printed page (Save as PDF) keeps the report and drops the buttons", (await site.page.getByTestId("ov-report").isVisible()) && !(await site.page.getByTestId("ov-print").isVisible()));
+    check("with its charts", await site.page.getByTestId("ov-chart-obs").isVisible());
     await shot(site, "site-dashboard-print");
     await site.page.pdf({ path: path.join(out, "site-dashboard.pdf"), format: "A4" }).catch(() => {});
     await site.page.emulateMedia({ media: "screen" });
@@ -253,6 +266,7 @@ const shot = (s, name) => s.page.screenshot({ path: path.join(out, name + ".png"
     await manager.page.getByTestId("ov-by-site").waitFor();
     const all = await call(hse.token, "GET", `/overview?from=${iso(0)}&to=${iso(0)}`);
     check("the EHS Head dashboard covers every site and plant", all.wide === true && all.bySite.length >= 5 && (await manager.page.locator("main.sw-register h1").innerText()) === "EHS Head dashboard");
+    check("with one bar a site over the table of sites", (await manager.page.getByTestId("ov-chart-sites").locator(".tc-row").count()) === all.bySite.length);
     const byOfficer = await call(hse.token, "GET", `/overview?from=${iso(0)}&to=${iso(0)}&officerId=${so1.id}`);
     check("it narrows by safety officer", byOfficer.observations.length >= 1 && byOfficer.observations.every((o) => o.site_code === "KA1"));
     const closed = await call(hse.token, "GET", `/overview?from=${iso(0)}&to=${iso(0)}&state=closed&siteId=${ka2}`);
@@ -261,6 +275,17 @@ const shot = (s, name) => s.page.screenshot({ path: path.join(out, name + ".png"
     await manager.page.getByTestId("ov-area").waitFor();
     check("choosing one site offers its locations", (await manager.page.getByTestId("ov-area").locator("option").count()) > 1);
     await shot(manager, "ehs-head-dashboard-console");
+    // the console's Dashboard: a chart over each of its tables (departments; days to close and repeat findings when they have rows)
+    const ymd = (d) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    const ins = await call(hse.token, "GET", `/insights?level=site&from=${ymd(new Date(Date.now() - 89 * 86400000))}&to=${ymd(new Date())}`);
+    await manager.go("/dashboard");
+    await manager.page.getByTestId("dash-departments").waitFor();
+    const rows = (id) => manager.page.getByTestId(id).locator(".tc-row").count();
+    check("the console Dashboard draws the departments' reports and open actions as bars over the table",
+      (await rows("chart-dept-reports")) === Math.min(10, ins.byDepartment.filter((r) => r.reports > 0).length)
+      && (await rows("chart-dept-open")) === Math.min(10, ins.byDepartment.filter((r) => r.open > 0).length)
+      && ins.byDepartment.some((r) => r.reports > 0 || r.open > 0));
+    await shot(manager, "console-dashboard-charts");
     await call(w1.token, "GET", "/overview", undefined, 404);
     check("a worker has no dashboard", true);
 
