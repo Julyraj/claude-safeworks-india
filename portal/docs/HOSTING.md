@@ -11,6 +11,13 @@ Prices and policies below were checked on 3 Nov 2026 from the providers' pages; 
 
 **Changed on 5 December 2026 (owner's choice):** `render.free.yaml` now uses **Render's own free database**, which Render connects by itself, because the pasted Neon connection string went wrong twice. There is nothing to copy: Render asks only for the two passwords. The price is that Render's free database **expires 30 days after it is created**. Before that date either recreate it (Render → delete `safeworks-pilot-db` → Blueprint → **Manual sync**; the demo company is seeded again) or move to Neon, which has no expiry: in `render.free.yaml` put `DATABASE_URL` back to `sync: false`, remove the `databases:` block, and follow the Neon steps below. The table and steps below describe the Neon route.
 
+**Live since 5 December 2026:** <https://safeworks-pilot.onrender.com> (phone app) and <https://safeworks-pilot.onrender.com/admin/> (console), with the demo company only. Render workspace "My Workspace": blueprint `safeworks-pilot`, web service `safeworks-pilot`, database `safeworks-pilot-db`.
+
+- **The database expires on 4 January 2027** (shown on its page in Render). Recreate it or move to Neon before that date, as described above.
+- **A push does not go live by itself.** The repository was added to Render by its public address, so Render is not told about pushes. After a push: Render → `safeworks-pilot` → **Manual Deploy → Deploy latest commit**; after a change to `render.free.yaml`: Blueprint → **Manual sync**. Connecting the GitHub account in Render makes both automatic.
+- The passwords of `ADMIN01` and of the sample users are the values the owner typed into `SEED_ADMIN_PASSWORD` and `DEMO_PASSWORD` on the service's Environment page. They are in no file and no chat.
+- A Neon project `safeworks` was created during the first attempt and is not used. The owner can delete it in the Neon console.
+
 For showing the pilot build on the internet at no cost. **Demo data only.** It is not the production plan below.
 
 | Piece | Where | Free-plan limit |
