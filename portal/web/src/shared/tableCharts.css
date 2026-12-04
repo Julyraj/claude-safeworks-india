@@ -1,0 +1,76 @@
+/* Charts that sit over the dashboard tables (shared/tableCharts.tsx).
+   Colours carry a state, the same one on every chart: grey = not started, blue = open or in progress, amber = waiting
+   for approval, red = overdue, stopped or failed, green = closed or done. The five were checked for colour-blind
+   separation in both themes; red beside green is the weakest pair, so every part also has a 2 px gap, a name and a
+   number in the legend, and the table underneath. Dark mode uses its own red, green and grey steps for that reason. */
+:root {
+  --chart-idle: #8a94a3;
+  --chart-blue: var(--blue);
+  --chart-amber: var(--amber);
+  --chart-orange: var(--orange);
+  --chart-red: var(--red);
+  --chart-green: var(--green);
+  --chart-on-strong: #ffffff; /* text inside a dark fill */
+  --chart-on-pale: #0b1220;   /* text inside a light fill */
+  --chart-on-idle: #0b1220;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --chart-idle: #64748b;
+    --chart-red: #d9434a;
+    --chart-green: #7fe0ad;
+    --chart-on-strong: #0b1220;
+    --chart-on-idle: #ffffff;
+  }
+}
+:root[data-theme="dark"] {
+  --chart-idle: #64748b;
+  --chart-red: #d9434a;
+  --chart-green: #7fe0ad;
+  --chart-on-strong: #0b1220;
+  --chart-on-idle: #ffffff;
+}
+.tone-idle { --fill: var(--chart-idle); --on: var(--chart-on-idle); }
+.tone-blue { --fill: var(--chart-blue); --on: var(--chart-on-strong); }
+.tone-green { --fill: var(--chart-green); --on: var(--chart-on-strong); }
+.tone-red { --fill: var(--chart-red); --on: #ffffff; }
+.tone-amber { --fill: var(--chart-amber); --on: var(--chart-on-pale); }
+.tone-orange { --fill: var(--chart-orange); --on: var(--chart-on-pale); }
+
+.sw-chart { margin: 0 0 12px; padding: 0; }
+.sw-chart .tc-seg { background: var(--fill); color: var(--on); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sw-chart .tc-seg:hover { filter: brightness(1.14); }
+.sw-chart .tc-seg:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; filter: brightness(1.14); }
+
+/* One whole split into its parts (the job of a pie chart, easier to compare). */
+.share-bar { display: flex; gap: 2px; height: 28px; }
+.share-bar .tc-seg { flex: 1 1 0; min-width: 4px; border-radius: 4px; display: flex; align-items: center; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.share-bar .tc-seg.has-label { padding-inline-start: 7px; }
+
+.chart-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 13px; color: var(--ink-2); }
+.chart-legend .tc-sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-inline-end: 6px; vertical-align: -1px; background: var(--fill); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.chart-legend b { margin-inline-start: 5px; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* Rows on one shared scale: a name, a thin bar (stacked where a row has parts) and the figure at the bar's end. */
+.bar-rows { display: grid; gap: 8px; }
+.bar-rows .tc-row { display: grid; grid-template-columns: minmax(80px, min(220px, 38%)) 1fr; gap: 8px; align-items: center; font-size: 14px; }
+.bar-rows.long .tc-row { grid-template-columns: 1fr; gap: 3px; }
+.bar-rows .tc-name small { display: block; color: var(--muted); font-size: 12px; }
+.bar-rows .tc-plot { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bar-rows .tc-stack { display: flex; gap: 2px; height: 14px; flex: none; min-width: 4px; width: calc(var(--share) * (100% - var(--tail, 3.5rem))); }
+.bar-rows .tc-seg { flex: 1 1 0; min-width: 3px; }
+.bar-rows .tc-seg:last-child { border-start-end-radius: 4px; border-end-end-radius: 4px; }
+.bar-rows .tc-end { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bar-rows .tc-note { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.bar-rows .chart-legend { margin-top: 2px; }
+
+.chart-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px 28px; margin-bottom: 4px; }
+.chart-cap { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 0 0 6px; }
+
+/* What a part or bar stands for, on hover and on keyboard focus. Every figure it shows is also in the legend or table. */
+.chart-tip { position: fixed; z-index: 80; transform: translate(-50%, calc(-100% - 8px)); max-width: 240px; padding: 6px 10px; border-radius: 8px; background: var(--ink); color: var(--surface); font-size: 12px; line-height: 1.3; text-align: center; pointer-events: none; box-shadow: var(--shadow-2); }
+.chart-tip b { display: block; font-size: 14px; }
+@media print {
+  .chart-tip { display: none; }
+  .sw-chart { break-inside: avoid; }
+}

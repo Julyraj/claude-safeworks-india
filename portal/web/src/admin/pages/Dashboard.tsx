@@ -2,15 +2,19 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "../../shared/i18n";
-import type { Band, Dashboard as DashboardT, Kpi, ObservationType } from "../../shared/types";
+import type { Band, Dashboard as DashboardT, Insights, Kpi, ObservationType } from "../../shared/types";
 import { Bars, Card, CardHead, EmptyState, ErrorCard, Field, Input, KpiTile, Skeleton, BandPill } from "../../shared/ui";
 import { useLoad, useLocalState } from "../../shared/hooks";
 import { fmtNumber, pct } from "../../shared/format";
-import { api, localCsv } from "../api";
+import { api, downloadCsv, localCsv } from "../api";
 import { useScope } from "../scope";
 import { PageHead, ExportButton } from "../components";
+import { BarRows, type Tone } from "../../shared/tableCharts";
 
-const TYPE_COLOUR: Record<ObservationType, string> = { good_practice: "var(--green)", unsafe_act: "var(--amber)", unsafe_condition: "var(--orange)", near_miss: "var(--red)" };
+const TYPE_COLOUR: Record<ObservationType, string> = { good_practice: "var(--green)", unsafe_act: "var(--amber)", unsafe_condition: "var(--orange)", near_miss: "var(--red)", accident:"var(--red)", injury:"var(--red)", occupational_illness:"var(--amber)", property_damage:"var(--orange)", environmental_event:"var(--orange)", unclassified:"var(--ink)" };
+
+const BANDS: Band[] = ["extreme", "high", "moderate", "low"];
+const BAND_TONE: Record<Band, Tone> = { extreme: "red", high: "orange", moderate: "amber", low: "green" };
 
 function defaultRange(): { from: string; to: string } {
   const to = new Date();
@@ -25,6 +29,11 @@ export default function Dashboard() {
   const [range, setRange] = useLocalState("sw.admin.dash.range", defaultRange());
   const state = useLoad(() => api.get<DashboardT>("/dashboard", { siteIds: siteId || undefined, from: range.from, to: range.to }), [siteId, range.from, range.to]);
   const d = state.data;
+  const insights = useLoad(() => api.get<Insights>("/insights", { level: "site", siteIds: siteId || undefined, from: range.from, to: range.to }), [siteId, range.from, range.to]);
+  const depts = insights.data?.byDepartment ?? [];
+  // The ten busiest departments for each chart; the table below keeps every department.
+  const deptReports = depts.filter((r) => r.reports > 0).sort((a, b) => b.reports - a.reports).slice(0, 10);
+  const deptOpen = depts.filter((r) => r.open > 0).sort((a, b) => b.open - a.open).slice(0, 10);
 
   const kpiTone = (k: Kpi): "red" | "green" | "orange" | undefined => {
     if (k.value === null) return undefined;
@@ -55,6 +64,7 @@ export default function Dashboard() {
           <Field label={t("reg.from")}><Input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} style={{ minHeight: 38, padding: "4px 8px" }} /></Field>
           <Field label={t("reg.to")}><Input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} style={{ minHeight: 38, padding: "4px 8px" }} /></Field>
           <ExportButton onExport={exportView} label={t("dash.exportView")} />
+          <ExportButton onExport={() => downloadCsv("/exports/report.xlsx", { siteIds: siteId || undefined, from: range.from, to: range.to }, `safeworks-report-${range.from}-${range.to}.xlsx`)} label={t("dash.exportReport")} />
         </>
       } />
       {state.error && !d ? <ErrorCard error={state.error} onRetry={state.reload} /> : null}
@@ -117,11 +127,19 @@ export default function Dashboard() {
             </Card>
             <Card>
               <CardHead title={t("dash.daysToClose")} kicker={t("dash.median")} />
+              {d.daysToCloseByBand.some((r) => r.n > 0) ? (
+                <BarRows label={t("dash.daysToClose")} testId="chart-days-to-close" tail={9}
+                  series={[{ key: "median", label: t("dash.medianDays"), tone: "blue" }]}
+                  rows={BANDS.map((b) => { const r = d.daysToCloseByBand.find((x) => x.band === b); const m = r?.median ?? null; return {
+                    key: b, label: <BandPill band={b} />, name: t(`band.${b}`), values: [m ?? 0], tones: [BAND_TONE[b]],
+                    tip: m === null ? "—" : t("dash.days", { n: fmtNumber(m, lang, 1) }), note: t("dash.nActions", { n: r?.n ?? 0 }),
+                  }; })} />
+              ) : null}
               <div className="table-wrap">
                 <table className="table">
                   <thead><tr><th>{t("common.risk")}</th><th className="num">{t("dash.medianDays")}</th><th className="num">n</th></tr></thead>
                   <tbody>
-                    {(["extreme", "high", "moderate", "low"] as Band[]).map((b) => { const r = d.daysToCloseByBand.find((x) => x.band === b); return (
+                    {BANDS.map((b) => { const r = d.daysToCloseByBand.find((x) => x.band === b); return (
                       <tr key={b}><td><BandPill band={b} /></td><td className="num">{r?.median === null || r?.median === undefined ? "—" : fmtNumber(r.median, lang, 1)}</td><td className="num">{r?.n ?? 0}</td></tr>
                     ); })}
                   </tbody>
@@ -129,14 +147,50 @@ export default function Dashboard() {
               </div>
             </Card>
             <Card className="span2">
+              <CardHead title={t("dash.byDepartment")} kicker={t("dash.byDepartmentKicker")} action={<Link to="/departments" className="small">{t("departments.tab")} →</Link>} />
+              {depts.length ? (
+                <>
+                <div className="chart-pair">
+                  <div>
+                    <p className="chart-cap">{t("dash.deptChartReports")}</p>
+                    {deptReports.length ? (
+                      <BarRows label={t("dash.deptChartReports")} testId="chart-dept-reports" series={[{ key: "reports", label: t("dash.deptReports"), tone: "blue" }]}
+                        rows={deptReports.map((r) => ({ key: r.departmentId, label: pick(r.name), name: pick(r.name), values: [r.reports] }))} />
+                    ) : <p className="small muted">{t("dash.noData")}</p>}
+                  </div>
+                  <div>
+                    <p className="chart-cap">{t("dash.deptChartOpen")}</p>
+                    {deptOpen.length ? (
+                      <BarRows label={t("dash.deptChartOpen")} testId="chart-dept-open"
+                        series={[{ key: "overdue", label: t("dash.deptOverdue"), tone: "red" }, { key: "inTime", label: t("dash.inTime"), tone: "blue" }]}
+                        rows={deptOpen.map((r) => ({ key: r.departmentId, label: pick(r.name), name: pick(r.name), values: [Math.min(r.overdue, r.open), Math.max(0, r.open - r.overdue)] }))} />
+                    ) : <p className="small muted">{t("dash.noOpenActions")}</p>}
+                  </div>
+                </div>
+                <div className="table-wrap">
+                  <table className="table" data-testid="dash-departments">
+                    <thead><tr><th>{t("departments.department")}</th><th className="num">{t("dash.deptReports")}</th><th className="num">{t("dash.deptAssigned")}</th><th className="num">{t("dash.deptOpen")}</th><th className="num">{t("dash.deptOverdue")}</th></tr></thead>
+                    <tbody>{depts.map((r) => (
+                      <tr key={r.departmentId}><td>{pick(r.name)}</td><td className="num">{r.reports}</td><td className="num">{r.assigned}</td><td className="num">{r.open}</td><td className="num" style={r.overdue ? { color: "var(--red)", fontWeight: 700 } : undefined}>{r.overdue}</td></tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+                </>
+              ) : <EmptyState title={t("dash.noDepartments")} body={t("dash.noDepartmentsHint")} action={<Link to="/departments" className="small">{t("departments.add")} →</Link>} />}
+            </Card>
+            <Card className="span2">
               <CardHead title={t("dash.repeat")} kicker={t("dash.repeatKicker")} action={<Link to="/inspections" className="small">{t("nav.inspections")} →</Link>} />
               {d.topRepeatFindings.length ? (
+                <>
+                <BarRows long label={t("dash.repeat")} testId="chart-repeat" series={[{ key: "times", label: t("dash.times"), tone: "blue" }]}
+                  rows={d.topRepeatFindings.map((r, i) => ({ key: String(i), label: <>{pick(r.questionText)}<small>{pick(r.templateName)}</small></>, name: pick(r.questionText), values: [r.count] }))} />
                 <div className="table-wrap">
                   <table className="table">
                     <thead><tr><th>{t("dash.question")}</th><th>{t("templates.template")}</th><th className="num">{t("dash.times")}</th></tr></thead>
                     <tbody>{d.topRepeatFindings.map((r, i) => <tr key={i}><td>{pick(r.questionText)}</td><td>{pick(r.templateName)}</td><td className="num">{r.count}</td></tr>)}</tbody>
                   </table>
                 </div>
+                </>
               ) : <EmptyState title={t("dash.noRepeat")} body={t("dash.noRepeatHint")} />}
             </Card>
           </div>

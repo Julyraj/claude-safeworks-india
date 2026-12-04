@@ -1,0 +1,54 @@
+# Backend tests without installing Python or PostgreSQL. From the repository root:
+#   docker compose -f portal/compose.test.yaml run --rm tests                      # photos on disk
+#   docker compose -f portal/compose.test.yaml run --rm -e STORAGE_DRIVER=db tests # photos in PostgreSQL
+#   docker compose -f portal/compose.test.yaml run --rm tests tests/test_permits.py -q   # one file
+#   docker compose -f portal/compose.test.yaml down -v                             # remove the test database
+# The test database is disposable: every run drops and rebuilds its schema.
+name: safeworks-tests
+
+services:
+  testdb:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: safeworks
+      POSTGRES_PASSWORD: safeworks
+      POSTGRES_DB: safeworks_test
+    command: ["postgres", "-c", "max_connections=200", "-c", "fsync=off"]
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "safeworks", "-d", "safeworks_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  tests:
+    image: python:3.12-slim-bookworm
+    depends_on:
+      testdb:
+        condition: service_healthy
+    environment:
+      TEST_DATABASE_URL: postgres://safeworks:safeworks@testdb:5432/safeworks_test
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-disk}
+      PYTHONDONTWRITEBYTECODE: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    working_dir: /repo/portal/server
+    volumes:
+      - ..:/repo
+      - venv:/venv
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        if ! cmp -s requirements-dev.txt /venv/.installed-dev || ! cmp -s requirements.txt /venv/.installed; then
+          python -m venv /venv
+          /venv/bin/pip install -q -r requirements-dev.txt
+          cp requirements-dev.txt /venv/.installed-dev
+          cp requirements.txt /venv/.installed
+        fi
+        if [ "$$#" -eq 0 ]; then set -- tests -q; fi
+        exec /venv/bin/python -m pytest -p no:cacheprovider "$$@"
+      - pytest
+
+volumes:
+  venv:

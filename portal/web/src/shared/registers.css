@@ -1,0 +1,202 @@
+.sw-register {
+  max-width: 58rem;
+  margin-inline: auto;
+  padding: 1rem;
+  color: var(--ink);
+}
+.sw-register section,
+.sw-register > form,
+.sw-register .reg-print {
+  padding: 1rem 0;
+  border-top: 1px solid var(--border, #d6d9d8);
+  margin-top: 1rem;
+}
+.sw-register label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  font-weight: 600;
+  margin: 0.45rem 0;
+}
+.sw-register input:not([type="checkbox"]),
+.sw-register textarea,
+.sw-register select {
+  font: inherit;
+  max-width: 100%;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border, #bec5c3);
+  background: var(--surface, #fff);
+  color: inherit;
+  border-radius: 0.4rem;
+}
+.sw-register textarea {
+  min-height: 4.3rem;
+}
+.sw-register button,
+.sw-register .btn {
+  min-height: 44px;
+  margin: 0.25rem 0.25rem 0.25rem 0;
+}
+.reg-fields,
+.reg-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.6rem 1rem;
+  align-items: end;
+}
+.reg-list {
+  padding: 0;
+  list-style: none;
+}
+.reg-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--border, #d6d9d8);
+}
+.sw-register code,
+.sw-register p {
+  overflow-wrap: anywhere;
+}
+.sw-register [role="alert"] {
+  padding: 0.65rem;
+  border-inline-start: 4px solid #b24b29;
+}
+@media print {
+  body:has(.reg-print) * {
+    visibility: hidden;
+  }
+  body:has(.reg-print) .reg-print,
+  body:has(.reg-print) .reg-print * {
+    visibility: visible;
+  }
+  .reg-print {
+    position: absolute;
+    inset: 0 0 auto;
+    background: white;
+    color: black;
+  }
+  .reg-print button {
+    display: none;
+  }
+}
+
+.sw-register .ptw-check {
+  flex-direction: row;
+  align-items: center;
+  min-height: 44px;
+}
+.sw-register fieldset {
+  margin: 1rem 0;
+  border: 1px solid var(--border);
+  padding: 0.7rem;
+}
+.sw-register pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sw-register {
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+}
+.print-summary {
+  display: none;
+}
+@media print {
+  .print-summary {
+    display: block;
+  }
+  .sw-register {
+    padding-bottom: 0;
+  }
+}
+
+/* Tables in reports: scroll sideways on a phone instead of running off the page. */
+.reg-scroll {
+  overflow-x: auto;
+  margin: 0.5rem 0;
+}
+.reg-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.92rem;
+}
+.reg-table th,
+.reg-table td {
+  text-align: start;
+  vertical-align: top;
+  padding: 0.4rem 0.6rem 0.4rem 0;
+  border-bottom: 1px solid var(--border, #d6d9d8);
+}
+.reg-table th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.reg-table details summary {
+  cursor: pointer;
+  min-height: 1.6rem;
+}
+@media print {
+  .reg-table details > * {
+    display: inline;
+  }
+  .reg-scroll {
+    overflow: visible;
+  }
+}
+
+/* The "this is not an emergency call" line above a report form. */
+.reg-emergency {
+  padding: 0.65rem;
+  border-inline-start: 4px solid #b24b29;
+}
+
+/* Dashboards: a wider page, a row of counts, and a print that fits the page. */
+.sw-register.ov-page {
+  max-width: 82rem;
+}
+.ov-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.6rem;
+  margin: 0.75rem 0;
+}
+.ov-tile {
+  border: 1px solid var(--border, #d6d9d8);
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.75rem;
+}
+.ov-tile b {
+  display: block;
+  font-size: 1.6rem;
+  line-height: 1.2;
+}
+.ov-tile span {
+  display: block;
+  font-weight: 600;
+}
+.ov-tile small {
+  display: block;
+  margin-top: 0.2rem;
+}
+.sw-register .reg-table .btn {
+  min-height: 0;
+  margin: 0;
+  padding: 0.1rem 0.5rem;
+}
+@media print {
+  .reg-table {
+    font-size: 0.78rem;
+  }
+  .ov-tiles {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .reg-print a {
+    color: inherit;
+    text-decoration: none;
+  }
+}

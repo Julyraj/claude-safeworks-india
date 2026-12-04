@@ -19,7 +19,7 @@ const ROLES: Role[] = ["action_owner", "site_safety_officer", "site_head", "hse_
 const BANDS: Band[] = ["low", "moderate", "high", "extreme"];
 const CONTROLS: ControlLevel[] = ["elimination", "substitution", "engineering", "administrative", "ppe"];
 const AREA_TYPES: AreaType[] = ["production", "utilities", "store", "yard", "scaffold_zone", "excavation_zone", "substation", "office", "canteen", "gate", "labour_camp", "loading_bay", "other"];
-const ASSET_CLASSES: AssetClass[] = ["lifting_appliance", "lifting_gear", "pressure_plant", "boiler", "extinguisher", "first_aid_box", "ladder", "scaffold", "harness", "earth_pit", "insulating_mat", "rcd", "earth_moving", "vehicle", "machine", "other"];
+const ASSET_CLASSES: AssetClass[] = ["lifting_appliance", "lifting_gear", "pressure_plant", "boiler", "extinguisher", "first_aid_box", "ladder", "scaffold", "harness", "earth_pit", "insulating_mat", "rcd", "earth_moving", "vehicle", "machine", "other", "hydrant", "hose_reel", "fire_alarm", "smoke_detector", "sprinkler", "fire_pump", "emergency_light", "fire_exit", "assembly_point"];
 const TEMPLATE_TYPES = ["site_walk", "scaffold", "excavation", "lifting", "electrical", "fire", "ppe", "housekeeping", "vehicle", "confined_space", "audit", "other"];
 const STATUS_TONE: Record<TemplateVersion["status"], "green" | "amber" | "blue" | "grey"> = { draft: "amber", in_review: "blue", active: "green", retired: "grey" };
 

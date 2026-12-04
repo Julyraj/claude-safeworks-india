@@ -44,7 +44,7 @@ export default function Observations() {
 
   return (
     <>
-      <PageHead title={t("nav.observations")} sub={siteId ? siteName(siteId) : t("top.allSites")} tools={<ExportButton onExport={() => downloadCsv("/exports/observations.csv", reg.queryParams, "observations.csv")} />} />
+      <PageHead title={t("nav.observations")} sub={siteId ? siteName(siteId) : t("top.allSites")} tools={<><ExportButton onExport={() => downloadCsv("/exports/observations.csv", reg.queryParams, "observations.csv")} label="CSV" /><ExportButton onExport={() => downloadCsv("/exports/observations.xlsx", reg.queryParams, "observations.xlsx")} label="Excel" /></>} />
       <div className="filters">
         <RegisterSearch reg={reg} placeholder={t("obs.searchPh")} />
         <FilterSelect label={t("common.status")} value={reg.filters.status ?? ""} onChange={(v) => reg.setFilter("status", v)} options={STATUSES.map((s) => ({ value: s, label: t(`obs.status.${s}`) }))} />
@@ -120,6 +120,8 @@ function ObservationDrawer({ id, onClose, onChanged, canTriage }: { id: string; 
           {d.media.some((m) => m.kind === "audio") ? d.media.filter((m) => m.kind === "audio" && m.url).map((m) => <audio key={m.id} controls src={api.file(m.url)} style={{ width: "100%" }} />) : null}
           <KV rows={[
             { k: t("common.site"), v: siteName(d.siteId) }, { k: t("common.area"), v: d.areaName ? pick(d.areaName) : areaName(d.siteId, d.areaId) || "—" },
+            ...(d.origin && d.origin !== "general" ? [{ k: t("grp.origin"), v: t("origin." + d.origin) + (d.originRunCaseNo ? " · " + d.originRunCaseNo : "") + (d.originNote ? " · " + d.originNote : "") }] : []),
+            ...(d.sharedAt ? [{ k: t("nav.siteGroup"), v: t("grp.posted", { on: fmtDateTime(d.sharedAt, lang) }) }] : []),
             { k: t("common.categories"), v: d.categoryCodes.join(", ") || "—" }, { k: t("obs.taskObserved"), v: d.taskObserved || "—" },
             { k: t("common.reporter"), v: d.anonymous ? t("common.anonymous") : (d.reporterName ?? "—") },
             ...(d.reporterContact ? [{ k: t("obs.reporterContact"), v: `${d.reporterContact.name} · ${d.reporterContact.phone}` }] : []),

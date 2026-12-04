@@ -9,7 +9,7 @@ from fastapi import Depends, Request
 from ...auth import require_user
 from ...errors import HttpError, forbidden, not_found
 from ...http import json_body
-from ...rbac import AuthUser
+from ...rbac import AuthUser, require_writer
 
 console_user = require_user("admin")
 
@@ -30,16 +30,30 @@ def need_safety_config(user: AuthUser) -> None:
 
 
 def need_site_config(user: AuthUser, site_id: str | None) -> None:
-    """Areas, QR codes, schedules, template copies: officers for their site; admin and HSE manager everywhere."""
+    """Areas, QR codes, schedules, template copies: officers and the site administrator for their site; the main
+    administrator and the EHS Head everywhere."""
     if site_id is None or not user.in_scope(site_id):
         raise not_found()
-    if not (user.is_admin or user.is_hse or user.is_officer_plus(site_id)):
+    if not (user.is_hse or user.can_configure_site(site_id)):
+        raise forbidden()
+
+
+def need_people_admin(user: AuthUser, site_id: str | None) -> None:
+    """The people, logins and roles of a site: its site administrator, and the main administrator everywhere.
+    A site outside the caller's own answers 404, like every other record."""
+    if site_id is None or not (user.is_admin or user.in_scope(site_id)):
+        raise not_found()
+    if not user.is_people_admin(site_id):
+        raise forbidden()
+
+
+def need_any_admin(user: AuthUser) -> None:
+    if not user.is_any_admin:
         raise forbidden()
 
 
 def need_write(user: AuthUser) -> None:
-    if user.role_set() == {"auditor"}:
-        raise HttpError(403, "Auditor accounts are read-only.", "forbidden", key="err.forbidden")
+    require_writer(user)
 
 
 def scope_sites(user: AuthUser, site_id: str | None = None) -> list[str]:

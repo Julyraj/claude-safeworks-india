@@ -62,17 +62,23 @@ def contractor(r: dict) -> dict:
     }
 
 
+def department(r: dict) -> dict:
+    return {"id": r["id"], "code": r["code"], "name": r["name_i18n"] or {"en": r["code"]}, "active": r["active"] and r.get("deleted_at") is None, "sort": r["sort"],
+            "memberCount": r.get("member_count"), "version": r["version"], "updatedAt": r["updated_at"]}
+
+
 def person(r: dict) -> dict:
     last4 = r.get("phone_last4") or ""
     return {
-        "id": r["id"], "fullName": r["full_name"], "employerId": r["employer_id"], "phoneMasked": ("••••••" + last4) if last4 else "",
+        "id": r["id"], "fullName": r["full_name"], "employerId": r["employer_id"], "departmentId": r.get("department_id"), "phoneMasked": ("••••••" + last4) if last4 else "",
         "preferredLanguage": r["preferred_language"], "trade": r["trade"], "workerType": "contractor" if r["worker_type"] == "contract" else r["worker_type"],
-        "active": r["active"] and r.get("deleted_at") is None,
+        "active": r["active"] and r.get("deleted_at") is None, "siteIds": list(r.get("site_ids") or []),
     }
 
 
 def directory_user(r: dict, roles: list[dict]) -> dict:
-    return {"id": r["id"], "name": r["name"], "employeeCode": r["employee_code"], "employerId": r.get("employer_id"), "roles": roles, "active": r["status"] == "active"}
+    return {"id": r["id"], "name": r["name"], "employeeCode": r["employee_code"], "employerId": r.get("employer_id"), "departmentId": r.get("department_id"), "roles": roles,
+            "active": r["status"] == "active"}
 
 
 def matrix_version(r: dict) -> dict:
@@ -224,7 +230,8 @@ OBS_SELECT = """select o.*, a.name_i18n as area_name, s.code as site_code, s.nam
                        coalesce(rp.full_name, ru.employee_code, ru.email) as reporter_name,
                        (select count(*) from actions x where x.source_type = 'observation' and x.source_id = o.id and x.status not in ('verified','cancelled'))::int as open_actions,
                        (select count(*) from actions x where x.source_type = 'observation' and x.source_id = o.id and x.status <> 'cancelled')::int as total_actions,
-                       m.case_no as master_case_no
+                       m.case_no as master_case_no,
+                       (select r.case_no from inspection_runs r where r.id = o.origin_run_id) as origin_run_case_no
                   from observations o join sites s on s.id = o.site_id left join areas a on a.id = o.area_id
                   left join users ru on ru.id = o.reporter_user_id left join people rp on rp.id = ru.person_id
                   left join observations m on m.id = o.master_observation_id"""
@@ -239,6 +246,7 @@ def observation_summary(r: dict, *, mine: bool, show_reporter: bool, thumb: str 
         "reporterName": (r.get("reporter_name") if (show_reporter and not anonymous) else None),
         "capturedAt": r["captured_at"], "receivedAt": r["received_at"], "triagedAt": r["triaged_at"], "closedAt": r["closed_at"], "thumbUrl": thumb,
         "openActions": r.get("open_actions", 0), "totalActions": r.get("total_actions", 0), "criticalAckedAt": r["critical_acked_at"], "mine": mine,
+        "origin": r.get("origin") or "general", "originNote": r.get("origin_note") or "", "sharedAt": r.get("shared_at"),
         "version": r["version"], "updatedAt": r["updated_at"],
     }
 
@@ -258,7 +266,13 @@ def comment(r: dict, viewer_id: str | None, hide_name: bool = False) -> dict:
 ACTION_SELECT = """select a.*, s.code as site_code, s.name_i18n as site_name, coalesce(po.full_name, uo.employee_code, uo.email) as owner_name,
                           coalesce(pc.full_name, uc.employee_code) as completed_by_name, coalesce(pv.full_name, uv.employee_code) as verifier_name,
                           (select case_no from observations o where a.source_type = 'observation' and o.id = a.source_id) as obs_case_no,
+                          (select case_no from env_exceptions x where a.source_type = 'environmental_exception' and x.id = a.source_id) as env_case_no,
+                          (select au.case_no || ' / ' || f.number from ims_findings f join ims_audits au on au.id = f.audit_id where a.source_type = 'audit_finding' and f.id = a.source_id) as finding_ref,
+                          (select case_no from chemical_spills x where a.source_type = 'chemical_spill' and x.id = a.source_id) as spill_case_no,
+                          (select g.case_no || ' / ' || f.number from drill_findings f join drills g on g.id = f.drill_id where a.source_type = 'drill_finding' and f.id = a.source_id) as drill_ref,
                           (select r.case_no from inspection_answers ia join inspection_runs r on r.id = ia.run_id where a.source_type = 'inspection_answer' and ia.id = a.source_id limit 1) as run_case_no,
+                          (select sa.case_no || ' / ' || sp.number from safety_audit_points sp join safety_audits sa on sa.id = sp.audit_id where a.source_type = 'safety_audit_point' and sp.id = a.source_id) as saudit_ref,
+                          (select sp.audit_id from safety_audit_points sp where a.source_type = 'safety_audit_point' and sp.id = a.source_id) as saudit_id,
                           (select type from action_requests q where q.action_id = a.id and q.status = 'pending' order by created_at desc limit 1) as pending_request
                      from actions a join sites s on s.id = a.site_id join users uo on uo.id = a.owner_user_id left join people po on po.id = uo.person_id
                      left join users uc on uc.id = a.completed_by left join people pc on pc.id = uc.person_id
@@ -271,8 +285,8 @@ def action_summary(r: dict, thumb: str | None = None) -> dict:
     overdue = r["status"] in OPEN_ACTION_STATUSES and r["due_at"] < now_utc()
     return {
         "id": r["id"], "clientUuid": r["client_uuid"], "caseNo": r["case_no"], "siteId": r["site_id"], "areaId": r["area_id"], "sourceType": r["source_type"],
-        "sourceId": r["source_id"], "sourceCaseNo": r.get("obs_case_no") or r.get("run_case_no"), "title": r["title"], "band": r["band"], "status": r["status"],
-        "ownerUserId": r["owner_user_id"], "ownerName": r.get("owner_name") or "", "responsibleEmployerId": r["responsible_employer_id"], "dueAt": r["due_at"],
+        "sourceId": r["source_id"], "sourceCaseNo": r.get("obs_case_no") or r.get("run_case_no") or r.get("env_case_no") or r.get("finding_ref") or r.get("spill_case_no") or r.get("drill_ref") or r.get("saudit_ref"), "safetyAuditId": r.get("saudit_id"), "title": r["title"], "band": r["band"], "status": r["status"],
+        "ownerUserId": r["owner_user_id"], "ownerName": r.get("owner_name") or "", "departmentId": r.get("department_id"), "responsibleEmployerId": r["responsible_employer_id"], "dueAt": r["due_at"],
         "originalDueAt": r["original_due_at"], "overdue": overdue, "completedAt": r["completed_at"], "verifiedAt": r["verified_at"], "reopenCount": r["reopen_count"],
         "pendingRequest": r.get("pending_request"), "thumbUrl": thumb, "version": r["version"], "updatedAt": r["updated_at"],
     }
@@ -322,7 +336,7 @@ def user_admin(r: dict, roles: list[dict], devices: list[dict]) -> dict:
         "id": r["id"], "name": r["name"], "personId": r["person_id"], "employeeCode": r["employee_code"], "email": r["email"], "loginType": r["login_type"],
         "status": r["status"], "language": r["language"], "mfaEnabled": r["mfa_enabled"], "mustChangePassword": r["must_change_password"], "lockedUntil": r["locked_until"],
         "failedAttempts": r["failed_attempts"], "expiresAt": r["expires_at"], "lastLoginAt": r["last_login_at"], "roles": roles, "employerId": r.get("employer_id"),
-        "employerName": r.get("employer_name"),
+        "employerName": r.get("employer_name"), "departmentId": r.get("department_id"), "departmentName": r.get("department_name"),
         "devices": [{"id": d["id"], "platform": d["platform"], "appVersion": d["app_version"], "lastSeenAt": d["last_seen_at"], "revokedAt": d["revoked_at"]} for d in devices],
         "createdAt": r["created_at"],
     }

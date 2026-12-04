@@ -5,7 +5,7 @@ import copy
 import time
 from typing import Any
 
-from . import db
+from . import db, i18n
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "mfaRequiredRoles": ["admin", "hse_manager", "site_head"],
@@ -69,6 +69,13 @@ def merge_settings(raw: Any) -> dict[str, Any]:
         elif k in DEFAULT_SETTINGS:
             out[k] = v
         # anything else is not a setting (keeps typos and echoed fields out of organisations.settings)
+    # only the languages this server offers (LANGUAGES); English is always among them
+    on = i18n.enabled()
+    out["languages"] = [l for l in out["languages"] if l in on] or ["en"]
+    if "en" not in out["languages"]:
+        out["languages"].insert(0, "en")
+    if out["defaultLanguage"] not in out["languages"]:
+        out["defaultLanguage"] = "en"
     return out
 
 

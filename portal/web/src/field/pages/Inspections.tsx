@@ -7,7 +7,7 @@ import { useI18n } from "../../shared/i18n";
 import { Button, Chip, ChipBar, EmptyState, Field, ListSkeleton, Select, Sheet, useToast } from "../../shared/ui";
 import { IconQr, IconPlus, IconClipboard } from "../../shared/icons";
 import { uuid } from "../../shared/storage";
-import { useSession } from "../session";
+import { useSession, isOfficer } from "../session";
 import { useRefData, useRuns } from "../offline/store";
 import { startRun } from "../offline/commands";
 import { SyncBanner, RunRow, useListKeys, useNow } from "../components/common";
@@ -62,9 +62,10 @@ export default function Inspections() {
         <h1>{t("nav.inspections")}</h1>
         <div className="btn-group">
           <Button onClick={() => nav("/scan")}><IconQr size={18} /> {t("nav.scan")}</Button>
-          <Button variant="primary" onClick={() => setStart({})} data-testid="start-inspection"><IconPlus size={18} /> {t("insp.start")}</Button>
+          {isOfficer(me) ? <Button variant="primary" onClick={() => setStart({})} data-testid="start-inspection"><IconPlus size={18} /> {t("insp.start")}</Button> : null}
         </div>
       </div>
+      {!isOfficer(me) ? <p className="small muted" data-testid="officer-only">{t("insp.officerOnly")}</p> : null}
       <ChipBar>
         <Chip on={filter === "all"} onClick={() => setFilter("all")}>{t("common.all")}</Chip>
         <Chip on={filter === "mine"} onClick={() => setFilter("mine")}>{t("insp.mine")}</Chip>
@@ -72,7 +73,7 @@ export default function Inspections() {
       </ChipBar>
       <div ref={listRef}>
         {loading ? <ListSkeleton rows={4} /> : total === 0 ? (
-          <EmptyState icon={<IconClipboard />} title={t("insp.empty")} body={t("insp.emptyBody")} action={<Button variant="primary" onClick={() => setStart({})}>{t("insp.start")}</Button>} />
+          <EmptyState icon={<IconClipboard />} title={t("insp.empty")} body={t(isOfficer(me) ? "insp.emptyBody" : "insp.officerOnly")} action={isOfficer(me) ? <Button variant="primary" onClick={() => setStart({})}>{t("insp.start")}</Button> : undefined} />
         ) : (
           <>
             <Group title={t("insp.overdue")} rows={groups.overdue} tone="var(--red)" />

@@ -1,7 +1,7 @@
 /* Observation detail: photos (server or still-on-the-phone), locked facts, triage timeline and comments, linked actions,
    duplicates for officers, reply when returned, comment, "Ack critical", and the triage sheet for officers. */
 import { useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import type { DuplicateSuggestion, ObservationDetail as Detail } from "../../shared/types";
 import { useI18n } from "../../shared/i18n";
 import { Button, Card, CardHead, ErrorCard, Field, Lightbox, Pill, BandPill, Skeleton, Textarea, Timeline, useToast, Thumb } from "../../shared/ui";
@@ -86,6 +86,9 @@ export default function ObservationDetail() {
     <div className="page" style={{ maxWidth: 820 }}>
       <SubHead title={obs.caseNo || t("common.pendingNumber")} kicker={<span className="row" style={{ gap: 6 }}><Pill tone={TYPE_TONE[obs.type]}>{t(`type.${obs.type}`)}</Pill><ObsStatusChip status={obs.status} local={isLocal} />{obs.riskBand ? <BandPill band={obs.riskBand} score={detail?.riskScore} /> : null}</span>}
         right={canTriage ? <Button variant="primary" onClick={() => setTriage(true)} data-testid="triage-open">{t("triage.open")}</Button> : null} />
+      {detail?.escalatedIncidentId && officer ? <Link className="btn" to={"/investigations/"+detail.escalatedIncidentId}>{t("nav.investigations")}</Link> : null}
+      {obs.origin && obs.origin !== "general" ? <p className="small" data-testid="origin-tag"><b>{t("origin." + obs.origin)}</b>{detail?.originRunCaseNo ? " · " + detail.originRunCaseNo : ""}{obs.originNote ? " · " + obs.originNote : ""}</p> : null}
+      {obs.sharedAt ? <p className="small muted" data-testid="shared-tag">{t("grp.posted", { on: fmtDateTime(obs.sharedAt, lang) })}</p> : null}
       <PendingMarkers targetId={obs.id} />
       {stale && !online ? <div className="stale">{t("common.offlineCopy")}</div> : null}
       {error && detail ? <div className="hint-box">{t("obs.refreshFailed")}</div> : null}

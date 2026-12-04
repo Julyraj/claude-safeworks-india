@@ -11,7 +11,7 @@ import { useScope } from "../scope";
 import { useAuth } from "../auth";
 import { CsvImport, ExportButton, FilterSelect, PageHead, useSiteAreas } from "../components";
 
-const CLASSES: AssetClass[] = ["lifting_appliance", "lifting_gear", "pressure_plant", "boiler", "extinguisher", "first_aid_box", "ladder", "scaffold", "harness", "earth_pit", "insulating_mat", "rcd", "earth_moving", "vehicle", "machine", "other"];
+const CLASSES: AssetClass[] = ["lifting_appliance", "lifting_gear", "pressure_plant", "boiler", "extinguisher", "first_aid_box", "ladder", "scaffold", "harness", "earth_pit", "insulating_mat", "rcd", "earth_moving", "vehicle", "machine", "other", "hydrant", "hose_reel", "fire_alarm", "smoke_detector", "sprinkler", "fire_pump", "emergency_light", "fire_exit", "assembly_point"];
 const STATUSES: Asset["status"][] = ["in_service", "do_not_use", "retired"];
 
 export default function Assets() {

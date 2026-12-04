@@ -10,7 +10,7 @@ from ..errors import bad_request, conflict, forbidden, not_found
 from ..media import create_media_rows
 from ..notify import link_for, notify, users_with_roles
 from ..numbers import next_case_no
-from ..rbac import AuthUser, require_officer, require_scope
+from ..rbac import AuthUser, require_officer, require_scope, require_writer
 from ..schemas import (ActionCancelRequest, ActionCommentBody, ActionCompleteRequest, ActionCreateRequest, ActionDraft, ActionReassignRequest,
                        ActionRequestCreate, ActionRequestDecide, ActionVerifyRequest)
 from ..settings import org_settings
@@ -18,7 +18,14 @@ from ..views import ACTION_SELECT, action_event, action_request, action_summary,
 from .common import DuplicateRecord, compute_due, device_of, due_rule, ensure_status, fmt_dt, get_site, new_uuid, now, touch, user_has_site, user_roles_at
 
 FINAL = ("verified", "cancelled")
+# Actions the site group (site / department in-charge, department head / site manager) may read.
+GROUP_SOURCES = ("observation", "inspection_answer", "manual", "safety_audit_point")
 OPEN = ("open", "in_progress", "reopened")
+
+
+def _aware(d):
+    """A date sent without an offset is India time (as everywhere in the API)."""
+    return d.replace(tzinfo=db.TZ) if d.tzinfo is None else d
 
 
 async def load(conn, action_id: str) -> dict:
@@ -66,6 +73,9 @@ async def create(conn, actor: AuthUser | None, draft: ActionDraft | ActionCreate
         raise DuplicateRecord(existing["id"], existing["case_no"], "action")
     if not await user_has_site(conn, draft.owner_user_id, site["id"]):
         raise bad_request("Choose an action owner at this site.", key="err.owner_required")
+    department_id = getattr(draft, "department_id", None)
+    if department_id and not await db.one("select 1 from departments where id = $1 and org_id = $2 and deleted_at is null", [department_id, org_id], conn):
+        raise bad_request("Choose a department from the list.", key="err.department_unknown")
     band = draft.band or default_band
     if not band:
         raise bad_request("Choose the risk band.", key="err.likelihood_severity_required")
@@ -78,10 +88,10 @@ async def create(conn, actor: AuthUser | None, draft: ActionDraft | ActionCreate
     case_no = await next_case_no(conn, site["code"], "action", created_at)
     row = await db.one(
         """insert into actions (client_uuid, org_id, site_id, area_id, case_no, source_type, source_id, title, problem, action_type, control_level, owner_user_id,
-                                responsible_employer_id, band, original_due_at, due_at, interim_control, interim_review_at, created_by)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,$17,$18) returning id""",
+                                responsible_employer_id, band, original_due_at, due_at, interim_control, interim_review_at, created_by, department_id)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16,$17,$18,$19) returning id""",
         [draft.client_uuid.lower(), org_id, site["id"], area_id, case_no, source_type, source_id, draft.title, draft.problem, draft.action_type, draft.control_level,
-         draft.owner_user_id, draft.responsible_employer_id, band, due_at, interim, draft.interim_review_at, actor.id if actor else None], conn,
+         draft.owner_user_id, draft.responsible_employer_id, band, due_at, interim, draft.interim_review_at, actor.id if actor else None, department_id], conn,
     )
     action = await load(conn, row["id"])
     action["site_code"] = site["code"]
@@ -98,10 +108,24 @@ async def create_rest(conn, actor: AuthUser, payload: ActionCreateRequest) -> di
     site = await get_site(conn, payload.site_id)
     require_officer(actor, site["id"])
     source_type = payload.source_type or "manual"
+    if source_type in ("incident", "root_cause"):
+        raise bad_request("Assign investigation actions from the incident register.")
+    if source_type == "environmental_exception":
+        raise bad_request("Assign these actions from the environmental exception.")
+    if source_type == "audit_finding":
+        raise bad_request("Assign these actions from the audit finding.")
+    if source_type == "chemical_spill":
+        raise bad_request("Assign these actions from the spill record.")
+    if source_type == "drill_finding":
+        raise bad_request("Assign these actions from the drill record.")
+    if source_type == "safety_audit_point":
+        raise bad_request("The EHS Head assigns these when sharing the safety audit.")
     if source_type == "observation" and payload.source_id:
-        obs = await db.one("select id, site_id, risk_band, area_id from observations where id = $1", [payload.source_id], conn)
+        obs = await db.one("select id, site_id, risk_band, area_id, status from observations where id = $1 for share", [payload.source_id], conn)
         if not obs or obs["site_id"] != site["id"]:
             raise not_found()
+        if obs["status"] == "escalated" and await conn.fetchval("select 1 from incidents where observation_id=$1", payload.source_id):
+            raise conflict("Add the action to the linked investigation.")
         default_band = obs["risk_band"]
         area_id = payload.area_id or obs["area_id"]
     else:
@@ -160,7 +184,7 @@ async def complete(conn, actor: AuthUser, action_id: str, payload: ActionComplet
     await touch(conn, "actions", a["id"])
     await audit(conn, org_id=a["org_id"], actor=actor, action="transition", record_type="action", record_id=a["id"], site_id=a["site_id"],
                 changes={"status": [a["status"], "completed"], "completionNote": payload.completion_note, "causeAddressed": payload.cause_addressed, "afterPhotos": len(rows)})
-    verifiers = await users_with_roles(conn, a["site_id"], ["verifier", "site_safety_officer"], a["org_id"])
+    verifiers = await users_with_roles(conn, a["site_id"], ["site_safety_officer"], a["org_id"])
     await notify(conn, org_id=a["org_id"], recipients=verifiers, event_type="action_completed", record_type="action", record_id=a["id"], key="action_completed",
                  params=_params(a, note=payload.completion_note[:200]), link=link_for("action", a["id"]), exclude=[actor.id])
     out = await detail(conn, actor, action_id)
@@ -176,7 +200,7 @@ async def verify(conn, actor: AuthUser, action_id: str, payload: ActionVerifyReq
     if actor.id in (a["owner_user_id"], a["completed_by"]):
         raise forbidden("The owner or completer of an action cannot verify it.", key="err.verifier_separation")
     if not actor.can_verify(a["site_id"]):
-        raise forbidden("Only a verifier or safety officer of this site can verify.", key="err.not_verifier")
+        raise forbidden("Only a safety officer of this site can verify.", key="err.not_verifier")
     ensure_status(a, ("completed",))
     if payload.result == "not_effective" and not payload.reason.strip():
         raise bad_request("Give the reason the action was not effective.", key="err.verification_reason_required")
@@ -228,6 +252,9 @@ async def _source_reevaluate(conn, actor: AuthUser | None, a: dict) -> None:
         run_id = await db._db(conn).fetchval("select run_id from inspection_answers where id = $1", a["source_id"])
         if run_id:
             await inspections.close_if_done(conn, run_id)
+    elif a["source_type"] == "safety_audit_point" and a["source_id"]:
+        from ..routes import safety_audits
+        await safety_audits.point_done(conn, actor, a)
 
 
 async def request(conn, actor: AuthUser, action_id: str, payload: ActionRequestCreate) -> dict:
@@ -240,6 +267,8 @@ async def request(conn, actor: AuthUser, action_id: str, payload: ActionRequestC
         raise conflict("A request is already pending on this action.", key="err.request_pending")
     if payload.type == "date_change" and not payload.proposed_due_at:
         raise bad_request("Choose the proposed date.", key="err.date_required")
+    if payload.type == "date_change" and _aware(payload.proposed_due_at) <= now():
+        raise bad_request("Choose a date in the future.", key="err.date_in_future")
     settings = await org_settings(a["org_id"], conn)
     earlier = await db._db(conn).fetchval("select count(*) from action_requests where action_id = $1 and type = 'date_change'", a["id"]) if payload.type == "date_change" else 0
     needs_head = payload.type == "date_change" and (earlier or 0) + 1 >= int(settings.get("dateChangeRequestsBeforeSiteHead", 3))
@@ -301,6 +330,8 @@ async def decide(conn, actor: AuthUser, action_id: str, request_id: str, payload
     if req["type"] == "date_change":
         if decision == "approved":
             new_due = payload.new_due_at or req["proposed_due_at"]
+            if decision == "approved" and new_due and _aware(new_due) <= now():
+                raise bad_request("Choose a date in the future.", key="err.date_in_future")
             await db.execute("update actions set due_at = $2, ladder_paused_until = null where id = $1", [a["id"], new_due], conn)
             changes["dueAt"] = [a["due_at"], new_due]
         else:
@@ -371,6 +402,7 @@ async def reassign(conn, actor: AuthUser, action_id: str, payload: ActionReassig
 
 
 async def add_comment(conn, actor: AuthUser, action_id: str, payload: ActionCommentBody) -> dict:
+    require_writer(actor)
     a = await load(conn, action_id)
     if not await can_view(conn, actor, a):
         raise not_found()
@@ -400,6 +432,10 @@ async def can_view(conn, viewer: AuthUser, a: dict) -> bool:
         return False
     if viewer.can_view_site(a["site_id"]):
         return True
+    if viewer.in_site_group(a["site_id"]) and a["source_type"] in GROUP_SOURCES:
+        return True  # read-only: what the safety officer posted to the site group
+    if viewer.department_id and a.get("department_id") == viewer.department_id:
+        return True  # read-only: the department's own assignments (the buttons stay with the owner, verifier and officers)
     return viewer.id in (a["owner_user_id"], a["verifier_user_id"], a["completed_by"], a["created_by"])
 
 

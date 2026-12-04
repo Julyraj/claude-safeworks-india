@@ -9,6 +9,10 @@ Multi-site safety observation system for one company with several construction s
 | **Admin console** | `/admin/` | admin, HSE manager, site heads, safety officers, auditors |
 | **Safety library** (SafeWorks India 4.0) | `/library/` | everyone |
 
+**Administrators:** one main administrator for the company (`ADMIN01`: every site and plant) and a site administrator for each site or plant (demo logins `SADM-<site>`), who adds and edits that site's people, logins, roles and locations and sees no other site. See "Administrators" in `docs/HIERARCHY.md`.
+
+**Language:** English only for now (4 Dec 2026). Hindi, Tamil and Kannada are in the repository and switched off; `LANGUAGES=en,hi,ta,kn` before `docker compose up --build` offers them again (`docs/DECISIONS.md`, last section).
+
 The API contract is `docs/API.md` (types in `web/src/shared/types.ts`), the design decisions are in `docs/DECISIONS.md`, and the values that still need a qualified person's check are in `../VERIFY.md`.
 
 ## Roles (per site, enforced on the server)
@@ -17,9 +21,9 @@ The API contract is `docs/API.md` (types in `web/src/shared/types.ts`), the desi
 |---|---|---|
 | Reporter (worker) | report, see own reports (also anonymous ones), reply to a question | see who reported anything else |
 | Action owner | start and complete assigned actions (completion note, cause addressed, after-photo), ask for a date change, dispute | verify their own action |
-| Verifier | verify completed actions at their site (effective / not effective) | verify an action they own or completed |
-| Site safety officer | triage, assign, reassign, comment, run inspections, issue enrolment codes, site areas/QR/schedules | approve a template they wrote |
-| Site head | as officer, plus approvals (3rd date change, cancellations), stop-work acknowledgement | — |
+| Verifier | read their site's records | verify an action (since 4 Dec 2026 closures are approved by safety officers only) |
+| Site safety officer | verify completed actions they neither own nor completed (effective / not effective), triage, assign, reassign, comment, run inspections, issue enrolment codes, site areas/QR/schedules | approve a template they wrote |
+| Site head | as officer, plus approvals (3rd date change, cancellations), stop-work acknowledgement | verify an action (since 4 Dec 2026) |
 | HSE manager (all sites) | safety configuration: templates, categories, risk matrix, due dates, ladders, rule sets | — |
 | Admin (all sites) | people, sites, users, settings, privacy, retention | triage, assign, verify, see medical data or an anonymous reporter |
 | Auditor (all sites, time-limited) | read everything in scope | change anything |
@@ -30,7 +34,7 @@ A record outside your sites answers **404**, never 403, so ids cannot be probed.
 
 1. **Report** — field app: tap *Report* → pick the type (category pre-selected), take a photo → *Submit*. It is saved on the phone first, shows a case number like `TN1-OBS-2026-00041` as soon as it syncs, and works with no signal (outbox, photos upload after the text, SHA-256 checked on the server). QR poster: scan → choose language → type + photo → *Submit* → case number and a status link.
 2. **Triage** — officer: open the report → tap a matrix cell → *Assign* (the action is pre-filled: owner from the area, due date from the band rule). Extreme band or *danger now* asks for an interim control and sends the stop-work alert to the site head and HSE manager.
-3. **Close** — owner: *Complete* with an after-photo (refused without one). Verifier: compare before/after → *Effective*. The last verified action closes the report and the reporter is told (also anonymous reporters, through the seal).
+3. **Close** — owner: *Complete* with an after-photo (refused without one). Safety officer: compare before/after → *Effective*. The last verified action closes the report and the reporter is told (also anonymous reporters, through the seal).
 4. **Inspect** — *Start inspection* → template → answer (a Fail asks for photo, note and a draft action; submit is blocked until every failed item has an action) → sign → *Submit*. Score, any-Fail result, repeat findings and a locked printable report.
 5. **Set up a site** — console: *Sites → New site* → name/code → pick the industry → *Create*. Default areas, categories, templates and a QR poster per area are ready to print.
 
@@ -48,6 +52,30 @@ Posters and inspection reports open in a new tab through a **5-minute signed lin
 | Push | Web Push (VAPID) for the installed web app; email through SMTP |
 
 One container serves the API, the three front ends and the library.
+
+## Run it locally with Docker (Windows, macOS or Linux; nothing else to install)
+
+```bash
+docker compose up -d --build --wait          # from the repository root: PostgreSQL + the Portal with synthetic demo data
+curl http://localhost:8080/api/v1/health     # {"ok":true,...} means the server reached its database
+docker compose exec -T app cat /run/pilot-app/demo-password    # the password of every demo login (SO-TN1, WORKER-TN3-1 ...)
+docker compose exec -T app cat /run/pilot-app/admin-password   # the password of ADMIN01
+```
+
+Field app: http://localhost:8080/ · console: http://localhost:8080/admin/ · library: http://localhost:8080/library/. Stop with `docker compose down`; add `-v` to delete the demo database too.
+
+Backend tests without Python or PostgreSQL on the machine (each run rebuilds a throw-away test database):
+
+```bash
+docker compose -f portal/compose.test.yaml run --rm tests                       # photos on disk
+docker compose -f portal/compose.test.yaml run --rm -e STORAGE_DRIVER=db tests  # photos in PostgreSQL
+```
+
+Browser test of the STP/ETP chain against that preview (needs Node 22 and an installed Chrome or Edge):
+
+```bash
+DEMO_PASSWORD=$(docker compose exec -T app cat /run/pilot-app/demo-password) node portal/e2e/environment.cjs
+```
 
 ## Run it locally
 
@@ -74,7 +102,7 @@ python -m safeworks                          # http://localhost:8080   field app
 | `AUD01` | Auditor (all sites, read only, time-limited) | |
 | `SO-TN1` | Site safety officer, TN1 | same pattern for TN2, TN3, KA1, KA2 |
 | `SH-TN1` | Site head, TN1 | MFA |
-| `VER-TN1` | Verifier, TN1 | |
+| `VER-TN1` | Verifier, TN1 | reads only; closures are approved by safety officers (`SO-TN1`, `SO2-TN1`) since 4 Dec 2026 |
 | `OWN-TN1-1` … `OWN-TN1-3` | Action owners, TN1 | |
 | `WORKER-TN1-1` … `WORKER-TN1-5` | Reporters (workers), TN1 | |
 

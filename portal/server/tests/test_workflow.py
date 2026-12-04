@@ -78,8 +78,14 @@ def test_verifier_separation_and_close_loop(ctx):
     aid, oid = ctx.ids["completedAction"], ctx.ids["completedObs"]
     assert ctx.verify(aid, "OWN1").status_code == 403
     assert ctx.verify(aid, "W1").status_code in (403, 404)
-    r = ctx.verify(aid, "VER1")
-    assert r.status_code == 200 and r.json()["status"] == "verified" and r.json()["verifierName"] == "Verifier One"
+    denied = ctx.verify(aid, "VER1")  # the separate verifier role no longer approves closures
+    assert denied.status_code == 403 and "safety officer" in denied.json()["error"]
+    assert ctx.get("VER1", f"/api/v1/actions/{aid}").json()["can"]["verify"] is False
+    assert ctx.verify(aid, "SH1").status_code == 403  # nor does the plant or project head
+    assert ctx.get("SH1", f"/api/v1/actions/{aid}").json()["can"]["verify"] is False
+    assert ctx.get("HSE", f"/api/v1/actions/{aid}").json()["can"]["verify"] is True  # the EHS Head may, at any site
+    r = ctx.verify(aid, "SO3")
+    assert r.status_code == 200 and r.json()["status"] == "verified" and r.json()["verifierName"] == "Officer Three"
     o = ctx.get("SO1", f"/api/v1/observations/{oid}").json()
     assert o["status"] == "closed" and "Mid-rail fitted" in o["closureSummary"]
     # officer edits the summary before the notice goes; the closure job then tells the reporter
@@ -91,7 +97,7 @@ def test_verifier_separation_and_close_loop(ctx):
     n = ctx.get("W1", "/api/v1/me/notifications").json()["items"]
     assert any(x["recordId"] == oid and x["eventType"] == "observation_closed" and "Rail fitted" in x["body"] for x in n)
     # the officer may verify too (officer+), but the completer never
-    assert ctx.verify(aid, "VER1").status_code == 409  # already verified
+    assert ctx.verify(aid, "SO3").status_code == 409  # already verified
 
 
 def test_not_effective_reopens(ctx):
@@ -102,9 +108,9 @@ def test_not_effective_reopens(ctx):
     old_due = a["dueAt"]
     run(lambda c: c.execute("update actions set due_at = now() - interval '2 days' where id = $1", uuid.UUID(a["id"])))
     assert ctx.complete(a["id"]).status_code == 200
-    r = ctx.verify(a["id"], "VER1", "not_effective", "")
+    r = ctx.verify(a["id"], "SO3", "not_effective", "")
     assert r.status_code == 400  # reason required
-    r = ctx.verify(a["id"], "VER1", "not_effective", "Only one side done")
+    r = ctx.verify(a["id"], "SO3", "not_effective", "Only one side done")
     assert r.status_code == 200
     x = r.json()
     assert x["status"] == "reopened" and x["ownerUserId"] == ctx.ids["own1"] and x["reopenCount"] == 1
@@ -167,7 +173,7 @@ def test_duplicates_and_merge(ctx):
     d = ctx.triage_assign(first["id"])
     aid = d["actions"][0]["id"]
     assert ctx.complete(aid).status_code == 200
-    assert ctx.verify(aid, "VER1").status_code == 200
+    assert ctx.verify(aid, "SO3").status_code == 200
     run(lambda c: c.execute("update observations set closed_at = now() - interval '31 minutes' where id = $1", uuid.UUID(first["id"])))
     from safeworks.jobs import closure_notices
     run_job(ctx, closure_notices)
@@ -254,7 +260,7 @@ def test_inspection_blocks_any_fail_and_report(ctx):
     # the raised action verified → run closes
     aid = [a for a in d["answers"] if a["actionId"]][0]["actionId"]
     assert ctx.complete(aid).status_code == 200
-    assert ctx.verify(aid, "VER1").status_code == 200
+    assert ctx.verify(aid, "SO3").status_code == 200
     assert ctx.get("SO1", f"/api/v1/inspections/runs/{run_['id']}").json()["status"] == "closed"
     # reopen by HSE marks the report superseded
     r = ctx.post("HSE", f"/api/v1/inspections/runs/{run_['id']}/reopen", {"reason": "Photo missing"})

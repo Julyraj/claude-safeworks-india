@@ -1,8 +1,8 @@
 /* More: the rest of the app on phones — inspections, scan, notifications, outbox, settings, library, sign out. */
 import { Link } from "react-router-dom";
 import { useI18n } from "../../shared/i18n";
-import { IconClipboard, IconQr, IconBell, IconInbox, IconSettings, IconBook, IconLogout, IconWalk, IconKeyboard } from "../../shared/icons";
-import { useSession, isOfficer, isVerifier } from "../session";
+import { IconClipboard, IconQr, IconBell, IconInbox, IconSettings, IconBook, IconLogout, IconWalk, IconKeyboard, IconChart } from "../../shared/icons";
+import { useSession, isOfficer, isVerifier, isOverseer, inSiteGroup } from "../session";
 import { useSync } from "../offline/sync";
 import { useNotifications, useObservations, useActions } from "../offline/store";
 import { SyncBanner } from "../components/common";
@@ -27,6 +27,32 @@ export default function More({ onLogout }: { onLogout: () => void }) {
       <div className="more-grid">
         {triage ? <Link to="/reports?tab=triage"><IconInbox /> {t("nav.triage")}<span className="cnt">{triage}</span></Link> : null}
         {verify ? <Link to="/actions?tab=verify"><IconWalk /> {t("nav.verify")}<span className="cnt">{verify}</span></Link> : null}
+        {isOfficer(me)||isOverseer(me)||inSiteGroup(me)?<Link to="/overview"><IconChart /> {t(isOverseer(me)||me?.roles.some((r)=>r.role==="hse_manager")?"nav.overviewAll":"nav.overview")}</Link>:null}
+        {isOfficer(me)||isOverseer(me)||inSiteGroup(me)?<Link to="/site-group"><IconInbox /> {t("nav.siteGroup")}</Link>:null}
+        <Link to="/safety-audits"><IconClipboard /> {t("nav.safetyAudits")}</Link>
+        {isOfficer(me)||isOverseer(me)?<Link to="/investigations"><IconClipboard /> {t("nav.investigations")}</Link>:null}
+        {isOfficer(me)||isOverseer(me)?<Link to="/examinations"><IconClipboard /> {t("nav.examinations")}</Link>:null}
+        <Link to="/fire"><IconClipboard /> {t("nav.fire")}</Link>
+        <Link to="/emergency-plans"><IconClipboard /> {t("nav.emergencyPlans")}</Link>
+        <Link to="/drills"><IconClipboard /> {t("nav.drills")}</Link>
+        <Link to="/health-records"><IconClipboard /> {t("nav.healthRecords")}</Link>
+        <Link to="/due"><IconClipboard /> {t("nav.due")}</Link>
+        <Link to="/chemicals"><IconClipboard /> {t("nav.chemicals")}</Link>
+        <Link to="/spills"><IconClipboard /> {t("nav.spills")}</Link>
+        <Link to="/changes"><IconClipboard /> {t("nav.changes")}</Link>
+        <Link to="/water"><IconClipboard /> {t("nav.water")}</Link>
+        <Link to="/waste"><IconClipboard /> {t("nav.waste")}</Link>
+        <Link to="/trees"><IconClipboard /> {t("nav.trees")}</Link>
+        <Link to="/esg"><IconClipboard /> {t("nav.esg")}</Link>
+        <Link to="/environment"><IconClipboard /> {t("nav.environment")}</Link>
+        {isOfficer(me)||isOverseer(me)?<Link to="/standards"><IconClipboard /> {t("nav.standards")}</Link>:null}
+        <Link to="/audits"><IconClipboard /> {t("nav.audits")}</Link>
+        {isOfficer(me)||isOverseer(me)?<Link to="/management-reviews"><IconClipboard /> {t("nav.reviews")}</Link>:null}
+        <Link to="/site-forms"><IconClipboard /> {t("nav.forms")}</Link>
+        {isOfficer(me)||isOverseer(me)?<Link to="/shift-reports"><IconChart /> {t("nav.shifts")}</Link>:null}
+        <Link to="/permits"><IconClipboard /> {t("nav.permits")}</Link>
+        <Link to="/toolbox"><IconClipboard /> {t("nav.toolbox")}</Link>
+        <Link to="/insights"><IconChart /> {t("nav.charts")}</Link>
         <Link to="/inspections"><IconClipboard /> {t("nav.inspections")}</Link>
         <Link to="/scan"><IconQr /> {t("nav.scan")}</Link>
         <Link to="/notifications"><IconBell /> {t("nav.notifications")}{unread ? <span className="cnt">{unread}</span> : null}</Link>

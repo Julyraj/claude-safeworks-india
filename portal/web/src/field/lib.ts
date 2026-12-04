@@ -108,8 +108,8 @@ export function obsTitle(o: { type: ObservationType; categoryCodes: string[]; de
   const desc = o.description?.trim();
   return desc ? `${head} — ${desc.length > 60 ? desc.slice(0, 57) + "…" : desc}` : head;
 }
-export const TYPE_CLASS: Record<ObservationType, string> = { good_practice: "good", unsafe_act: "act", unsafe_condition: "cond", near_miss: "near" };
-export const TYPE_TONE: Record<ObservationType, "green" | "amber" | "orange" | "red"> = { good_practice: "green", unsafe_act: "amber", unsafe_condition: "orange", near_miss: "red" };
+export const TYPE_CLASS: Record<ObservationType, string> = { good_practice: "good", unsafe_act: "act", unsafe_condition: "cond", near_miss: "near", accident: "near", injury: "near", occupational_illness: "cond", property_damage: "cond", environmental_event: "cond", unclassified: "cond" };
+export const TYPE_TONE: Record<ObservationType, "green" | "amber" | "orange" | "red"> = { good_practice: "green", unsafe_act: "amber", unsafe_condition: "orange", near_miss: "red", accident: "red", injury: "red", occupational_illness: "amber", property_damage: "amber", environmental_event: "amber", unclassified: "amber" };
 
 /* ---------------------------------------------------------------- templates */
 export function templatesFor(ref: RefData, site: Site | null, area: Area | null, assetClass: string | null): TemplateVersion[] {

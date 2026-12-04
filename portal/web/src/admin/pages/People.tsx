@@ -1,7 +1,7 @@
 /* People (workers directory without logins) and contractors in one screen with tabs. CRUD, site assignment, CSV import with preview. */
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useI18n } from "../../shared/i18n";
+import { useI18n, MULTI_LANG } from "../../shared/i18n";
 import type { ImportResult, Lang, Person, ReporterType } from "../../shared/types";
 import { Button, DataTable, EmptyState, ErrorCard, Field, Input, Pagination, Pill, SearchEmpty, Select, Sheet, Tabs, Toggle, useToast, type Column } from "../../shared/ui";
 import { IconHelmet, IconPlus, IconEdit, IconTrash } from "../../shared/icons";
@@ -10,11 +10,12 @@ import { useScope } from "../scope";
 import { useAuth } from "../auth";
 import { CountLine, CsvImport, ExportButton, FilterSelect, PageHead, RegisterSearch, SavedFilters, langOptions, useRegister } from "../components";
 import { ContractorsTab } from "./Contractors";
+import { DepartmentsTab } from "./Departments";
 
 const WORKER_TYPES: ReporterType[] = ["employee", "contractor", "temporary", "visitor"];
 type PersonAdmin = Person & { siteIds?: string[]; phone?: string };
 
-export default function People({ tab: initial = "people" }: { tab?: "people" | "contractors" }) {
+export default function People({ tab: initial = "people" }: { tab?: "people" | "contractors" | "departments" }) {
   const { t } = useI18n();
   const nav = useNavigate();
   const { siteId, siteName } = useScope();
@@ -22,8 +23,8 @@ export default function People({ tab: initial = "people" }: { tab?: "people" | "
   return (
     <>
       <PageHead title={t("nav.people")} sub={siteId ? siteName(siteId) : t("top.allSites")} />
-      <Tabs value={tab} onChange={(v) => nav(v === "people" ? "/people" : "/contractors")} tabs={[{ value: "people", label: t("people.tab") }, { value: "contractors", label: t("contractors.tab") }]} />
-      <div style={{ marginTop: 14 }}>{tab === "people" ? <PeopleTab /> : <ContractorsTab />}</div>
+      <Tabs value={tab} onChange={(v) => nav(`/${v}`)} tabs={[{ value: "people", label: t("people.tab") }, { value: "contractors", label: t("contractors.tab") }, { value: "departments", label: t("departments.tab") }]} />
+      <div style={{ marginTop: 14 }}>{tab === "people" ? <PeopleTab /> : tab === "contractors" ? <ContractorsTab /> : <DepartmentsTab />}</div>
     </>
   );
 }
@@ -37,7 +38,7 @@ function PeopleTab() {
   const [edit, setEdit] = useState<Partial<PersonAdmin> | null>(null);
   const [importing, setImporting] = useState(false);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const canEdit = (perms.isAdmin || perms.canTriage) && !perms.readOnly;
+  const canEdit = perms.canConfigurePeople && !perms.readOnly; // the main administrator; a site administrator for their own site
   const rows = (reg.data?.items ?? []).filter((p) => !hidden.has(p.id));
   const remove = (p: PersonAdmin) => {
     setHidden((h) => new Set(h).add(p.id));
@@ -102,7 +103,7 @@ function PersonSheet({ p, onClose, onSaved }: { p: Partial<PersonAdmin>; onClose
         <Field label={t("common.employer")}><Select value={f.employerId ?? ""} onChange={(e) => setF({ ...f, employerId: e.target.value || null })}><option value="">{t("common.ownCompany")}</option>{contractors.data.filter((c) => !c.isOwnCompany).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
         <Field label={t("common.trade")}><Input value={f.trade ?? ""} onChange={(e) => setF({ ...f, trade: e.target.value })} maxLength={60} list="trades-list" /></Field>
         <Field label={t("people.workerType")}><Select value={f.workerType} onChange={(e) => setF({ ...f, workerType: e.target.value as ReporterType })}>{WORKER_TYPES.map((w) => <option key={w} value={w}>{t(`obs.reporterType.${w}`)}</option>)}</Select></Field>
-        <Field label={t("common.language")}><Select value={f.preferredLanguage} onChange={(e) => setF({ ...f, preferredLanguage: e.target.value as Lang })}>{langOptions.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</Select></Field>
+        {MULTI_LANG ? <Field label={t("common.language")}><Select value={f.preferredLanguage} onChange={(e) => setF({ ...f, preferredLanguage: e.target.value as Lang })}>{langOptions.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</Select></Field> : null}
       </div>
       <datalist id="trades-list">{["civil", "steel_fixing", "shuttering", "scaffolding", "electrical", "welding", "painting", "plumbing", "rigging", "operators", "housekeeping", "security"].map((x) => <option key={x} value={x} />)}</datalist>
       <Field label={t("contractors.sites")}><div className="chips-select">{sites.map((s) => <button key={s.id} type="button" className="chip" aria-pressed={(f.siteIds ?? []).includes(s.id)} onClick={() => setF({ ...f, siteIds: (f.siteIds ?? []).includes(s.id) ? (f.siteIds ?? []).filter((x) => x !== s.id) : [...(f.siteIds ?? []), s.id] })}>{s.code} · {pick(s.name)}</button>)}</div></Field>

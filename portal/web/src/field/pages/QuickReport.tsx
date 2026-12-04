@@ -1,9 +1,11 @@
+import {FieldEmergency} from "../../shared/Emergency";
+import {api as emergencyApi} from "../api";
 /* The one-screen quick report (brief §15.2): location chip → 2×2 type grid → suggested categories → camera strip →
    describe (with mic) → fixed on the spot → danger now → anonymous → Submit. Saves to the phone first and shows the
    pending number; the case number appears when sync returns it. Drafts autosave and survive a crash. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import type { ObservationCreate, ObservationType, ReporterType } from "../../shared/types";
+import type { ObservationCreate, ObservationOrigin, ObservationType, ReporterType } from "../../shared/types";
 import { useI18n } from "../../shared/i18n";
 import { Button, Chip, ChipBar, Field, Input, Pill, Select, Sheet, Textarea, Toggle, useToast, SuccessMark, Skeleton } from "../../shared/ui";
 import { IconThumbUp, IconHand, IconHazard, IconNearMiss, IconMapPin, IconClock, IconStop, IconEyeOff, IconForward, IconCheck } from "../../shared/icons";
@@ -11,7 +13,8 @@ import { useBeforeUnload, useGeo } from "../../shared/hooks";
 import { fmtDateTime } from "../../shared/format";
 import { isNative } from "../../shared/api";
 import { uuid } from "../../shared/storage";
-import { useSession } from "../session";
+import { useSession, isOfficer } from "../session";
+import { TriageSheet } from "../components/triage";
 import { useDraft, useObservations, useRefData, useActions } from "../offline/store";
 import { getOutbox, getMedia, deleteOutbox } from "../offline/db";
 import { submitObservation } from "../offline/commands";
@@ -58,6 +61,10 @@ export default function QuickReport() {
   const { data: actions } = useActions();
   const geo = useGeo(true);
   const fixId = params.get("fix");
+  // safety officers say where their point came from; a link from a checklist carries the run
+  const originRun = params.get("run");
+  const [origin, setOrigin] = useState<ObservationOrigin>(() => (originRun ? "checklist" : params.get("origin") === "safety_walk" ? "safety_walk" : "general"));
+  const [originNote, setOriginNote] = useState("");
   const { value: d, set, ready, restored, clear, dirty } = useDraft<ReportDraft>(fixId ? `quickreport:fix:${fixId}` : "quickreport", fresh());
   const [submitted, setSubmitted] = useState<{ clientUuid: string; title: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -132,7 +139,7 @@ export default function QuickReport() {
 
   const chooseType = (type: ObservationType) => {
     set((p) => {
-      const next = { ...p, type };
+      const next = { ...p, type, imminentDanger: type === "good_practice" ? false : p.imminentDanger };  // good practice is never a stop-work alarm
       const allowed = categoriesFor(ref, site, type);
       next.categoryCodes = p.categoryCodes.filter((c) => allowed.some((a) => a.code === c));
       if (!p.touchedCategory && next.categoryCodes.length === 0) {
@@ -168,6 +175,7 @@ export default function QuickReport() {
         channel: isNative ? "app" : "web", reporterType, anonymous: d.anonymous, type: d.type!, categoryCodes: d.categoryCodes, description: d.description.trim(), descriptionLang: lang,
         fixedOnSpot: d.fixedOnSpot, immediateAction: d.fixedOnSpot ? d.immediateAction.trim() : undefined, imminentDanger: d.imminentDanger, employerInvolvedId: d.employerInvolvedId, trade: d.trade || undefined,
         extra: Object.keys(d.extra).length ? d.extra : undefined, media: [...d.photos.map((p) => p.ref), ...(d.voice ? [d.voice.ref] : [])],
+        ...(isOfficer(me, d.siteId) && origin !== "general" ? { origin, originRunId: origin === "checklist" ? originRun : null, originNote: originNote.trim() } : {}),
       };
       const title = obsTitle(create, ref, t, pick);
       const bytes = [...d.photos.map(photoBytes), ...(d.voice ? [{ ref: d.voice.ref, blob: d.voice.blob }] : [])];
@@ -218,7 +226,7 @@ export default function QuickReport() {
       {/* 2. type */}
       <div className="label" style={{ marginBottom: 6 }}>{t("report.type")}<span className="req" aria-hidden>*</span></div>
       <div className="type-grid" role="group" aria-label={t("report.type")}>
-        {([["good_practice", <IconThumbUp key="g" />], ["unsafe_act", <IconHand key="a" />], ["unsafe_condition", <IconHazard key="c" />], ["near_miss", <IconNearMiss key="n" />]] as [ObservationType, JSX.Element][]).map(([ty, icon]) => (
+        {([["good_practice", <IconThumbUp key="g" />], ["unsafe_act", <IconHand key="a" />], ["unsafe_condition", <IconHazard key="c" />], ["near_miss", <IconNearMiss key="n" />], ...(["accident", "injury", "occupational_illness", "property_damage", "environmental_event", "unclassified"] as const).map(ty => [ty, <IconHazard key={ty} />])] as [ObservationType, JSX.Element][]).map(([ty, icon]) => (
           <button key={ty} type="button" className={`type-btn ${TYPE_CLASS[ty]}`} aria-pressed={d.type === ty} onClick={() => chooseType(ty)} data-testid={`type-${ty}`}>
             <span className="ico">{icon}</span>
             <span>{t(`type.${ty}`)}</span>
@@ -279,14 +287,28 @@ export default function QuickReport() {
       ) : null}
 
       {/* 7. danger now */}
-      <div className={d.imminentDanger ? "danger-toggle" : undefined} style={{ marginTop: 4 }}>
+{d.type !== "good_practice" ? (
+            <div className={d.imminentDanger ? "danger-toggle" : undefined} style={{ marginTop: 4 }}>
+        {d.imminentDanger&&d.siteId&&<FieldEmergency api={emergencyApi} site={d.siteId} fallback={me?.approvedEmergencyInstructions?.[d.siteId]}/>}
         <Toggle danger label={<span className="row" style={{ gap: 6 }}><IconStop size={18} /> {t("report.dangerNow")}</span>} hint={t("report.dangerHint")} checked={d.imminentDanger} onChange={(v) => set((p) => ({ ...p, imminentDanger: v }))} />
       </div>
+      ) : null}
+
+      {isOfficer(me, d.siteId) ? (
+        <div className="card" style={{ marginTop: 8 }} data-testid="origin-box">
+          <Field label={t("origin.label")} hint={t("origin.hint")}>
+            <Select value={origin} onChange={(e) => setOrigin(e.target.value as ObservationOrigin)} data-testid="origin">
+              {(["general", "safety_walk", "checklist"] as ObservationOrigin[]).map((o) => <option key={o} value={o}>{t("origin." + o)}</option>)}
+            </Select>
+          </Field>
+          {origin !== "general" ? <Field label={t("origin.note")}><Input maxLength={200} value={originNote} onChange={(e) => setOriginNote(e.target.value)} placeholder={t("origin.notePlaceholder")} data-testid="origin-note" /></Field> : null}
+        </div>
+      ) : null}
 
       {/* 8. anonymous */}
       <Toggle label={<span className="row" style={{ gap: 6 }}><IconEyeOff size={18} /> {t("report.anonymous")}</span>} hint={t("report.anonymousHint")} checked={d.anonymous} onChange={(v) => set((p) => ({ ...p, anonymous: v }))} />
 
-      <button type="button" className="btn ghost sm" onClick={() => setMoreOpen((m) => !m)} aria-expanded={moreOpen} style={{ marginTop: 6 }}>{moreOpen ? t("common.less") : t("report.moreDetails")}</button>
+      <button type="button" className="btn ghost sm" onClick={() => setMoreOpen((m) => !m)} aria-expanded={moreOpen} data-testid="more-details" style={{ marginTop: 6 }}>{moreOpen ? t("common.less") : t("report.moreDetails")}</button>
       {moreOpen ? (
         <div style={{ marginTop: 8 }}>
           <Field label={t("report.employerInvolved")} optional>
@@ -358,9 +380,15 @@ export function LocationSheet({ siteId, areaId, assetId, onClose, onPick }: { si
 function Submitted({ clientUuid, title, onAnother }: { clientUuid: string; title: string; onAnother: () => void }) {
   const { t } = useI18n();
   const nav = useNavigate();
+  const { me } = useSession();
   const { data: observations } = useObservations();
   const rec = observations.find((o) => o.clientUuid === clientUuid);
   const caseNo = rec?.caseNo || "";
+  // 2.1 "Report and assign": an officer of the site scores the risk and assigns the owner straight away. It is the normal
+  // triage command, queued behind the report, so it works offline and goes through the same server checks.
+  const [assign, setAssign] = useState(false);
+  const [assigned, setAssigned] = useState(false);
+  const canAssign = !!rec && !assigned && isOfficer(me, rec.siteId) && (rec.status === "submitted" || rec.status === "returned");
   return (
     <div className="page">
       <div className="success-screen" data-testid="submitted">
@@ -374,8 +402,11 @@ function Submitted({ clientUuid, title, onAnother }: { clientUuid: string; title
           <Button variant="primary" size="lg" onClick={onAnother}><IconCheck size={18} /> {t("report.another")}</Button>
           <Button size="lg" onClick={() => nav(`/o/${rec?.id ?? clientUuid}`)}>{t("report.view")}</Button>
         </div>
+        {canAssign ? <Button variant="subtle" size="lg" onClick={() => setAssign(true)} data-testid="report-assign">{t("report.assignNow")}</Button> : null}
+        {assigned ? <p className="small" data-testid="report-assigned">{t("report.assignQueued")}</p> : null}
         <Button variant="ghost" onClick={() => nav("/")}>{t("nav.home")}</Button>
       </div>
+      {assign && rec ? <TriageSheet obs={rec} onClose={() => setAssign(false)} onDone={() => { setAssign(false); setAssigned(true); }} /> : null}
     </div>
   );
 }

@@ -11,7 +11,7 @@ from ..i18n import pick, t
 from ..media import create_media_rows
 from ..notify import link_for, notify, users_with_roles
 from ..numbers import next_case_no
-from ..rbac import AuthUser, require_officer, require_scope
+from ..rbac import AuthUser, require_officer, require_scope, require_writer
 from ..reports import store_run_report
 from ..schemas import ActionDraft, Answer, RunStartRequest, RunSubmitRequest
 from ..settings import org_settings
@@ -85,11 +85,15 @@ def _visible(q: dict, answers_by_code: dict[str, Any]) -> bool:
 # ---------- start ----------
 
 async def start(conn, actor: AuthUser, payload: RunStartRequest) -> dict:
+    require_writer(actor)
     existing = await db.one("select id, case_no from inspection_runs where client_uuid = $1", [payload.client_uuid.lower()], conn)
     if existing:
         raise DuplicateRecord(existing["id"], existing["case_no"], "inspection_run")
     site = await get_site(conn, payload.site_id)
     require_scope(actor, site["id"])
+    if not actor.is_officer_plus(site["id"]):
+        # PPE, machinery, vehicle and other checklists are the safety officers' own inspections (company rule, December 2026)
+        raise forbidden("Checklists and inspections are filled in by the safety officers of the site.", key="err.inspection_officer_only")
     version = await db.one("select v.*, t.org_id, t.code from inspection_template_versions v join inspection_templates t on t.id = v.template_id where v.id = $1",
                            [payload.template_version_id], conn)
     if not version or version["org_id"] != actor.org_id:
@@ -134,7 +138,28 @@ async def start(conn, actor: AuthUser, payload: RunStartRequest) -> dict:
 
 # ---------- answers ----------
 
+def _check_value(q: dict, value: Any) -> None:
+    """A number question takes a number; a choice question takes one of its own options (or N.A.). The phone's form
+    only offers valid values; this keeps scripts, old apps and edited sync payloads honest."""
+    if value is None or value == "" or value == []:
+        return
+    at = q["answer_type"]
+    bad = False
+    if at == "number":
+        try:
+            bad = isinstance(value, bool) or float(value) != float(value)  # NaN
+        except (TypeError, ValueError):
+            bad = True
+    elif at in ("pass_fail_na", "single_choice", "multi_choice") and q["response_set"]:
+        allowed = {str(o.get("value")).lower() for o in q["response_set"]} | NA_VALUES
+        values = value if isinstance(value, list) else [value]
+        bad = (at != "multi_choice" and isinstance(value, list) and len(value) > 1) or any(str(v).lower() not in allowed for v in values)
+    if bad:
+        raise bad_request(f"Answer not valid for question {q['code'] or q['id']}.", key="err.answer_invalid", question=q["code"] or "")
+
+
 async def _upsert_answer(conn, run: dict, actor: AuthUser, q: dict, a: Answer, settings: dict) -> dict | None:
+    _check_value(q, a.value)
     flag, score, _ = _evaluate(q, a.value)
     existing = await db.one("select * from inspection_answers where run_id = $1 and question_id = $2 and repeat_index = $3", [run["id"], q["id"], a.repeat_index], conn)
     if existing and existing["answered_at"] and a.answered_at and existing["answered_at"] > a.answered_at:

@@ -2,7 +2,7 @@
    Run: node portal/e2e/e2e-real.cjs  (see portal/e2e/README.md; WIPES the database in DATABASE_URL)
    Each user has their own browser context (390×844 for field users, 1280×800 for the console). Every context fails the
    run on a console error or a failed request, except the refusals the test provokes on purpose (declared with allow()). */
-const { chromium } = require("playwright");
+const { launchBrowser, BROWSER } = require("./browsers.cjs");
 const { spawn, spawnSync } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -121,7 +121,7 @@ async function apiLogin(login, password, kind = "field") {
 const trackers = [];
 function newTracker(label) {
   // a fetch cancelled because the test navigates away (net::ERR_ABORTED) is not a failure of the app
-  const t = { label, errors: [], allowList: [/requestfailed .* net::ERR_ABORTED$/] };
+  const t = { label, errors: [], allowList: [/requestfailed .* (net::ERR_ABORTED|NS_BINDING_ABORTED)$/]  /* a request cancelled by navigating away (Chrome, Firefox) */ };
   t.allow = (re) => { t.allowList.push(re); return () => { t.allowList = t.allowList.filter((x) => x !== re); }; };
   t.allowed = (s) => t.allowList.some((re) => re.test(s));
   trackers.push(t);
@@ -176,8 +176,14 @@ async function toastSuccess(page, label) {
 }
 async function fieldLogin(page, login, password = DEMO_PW) {
   await page.goto(`${BASE}/`);
-  await page.locator('input[autocomplete="username"]').fill(login);
-  await page.locator('input[type="password"]').fill(password);
+  await page.waitForLoadState("networkidle");  // the sign-in form must have finished starting before typing
+  const user = page.locator('input[autocomplete="username"]');
+  const pass = page.locator('input[type="password"]');
+  await until(async () => {
+    if ((await user.inputValue()) !== login) await user.fill(login);
+    if ((await pass.inputValue()) !== password) await pass.fill(password);
+    return (await user.inputValue()) === login && (await pass.inputValue()) === password;
+  }, "sign-in fields hold the typed text");
   await page.locator('button[type="submit"]').click();
   await page.locator('[data-testid="home-report"]').waitFor({ timeout: 30000 });
 }
@@ -196,7 +202,7 @@ const label = (page, text) => page.getByLabel(new RegExp("^" + text.replace(/[.*
   try {
     server = await startServer();
     console.log(`server ${BASE} (fresh database, demo seed)`);
-    browser = await chromium.launch();
+    browser = await launchBrowser();
 
     // reference ids
     const ids = Object.fromEntries(sql("select employee_code as code, id::text from users where employee_code <> ''").map((r) => [r.code, r.id]));
@@ -229,7 +235,7 @@ const label = (page, text) => page.getByLabel(new RegExp("^" + text.replace(/[.*
     const media1 = await until(async () => { const d = (await api(tok["WORKER-TN1-1"], "GET", `/observations/${obs1.id}`)).data; return d.media.length && d.media.every((m) => m.uploadStatus !== "pending") && d.media; }, "photo uploaded");
     check("1. photo uploaded with SHA-256 match", media1.length === 1 && media1[0].hashMatch === true && media1[0].uploadStatus !== "failed", JSON.stringify(media1.map((m) => [m.uploadStatus, m.hashMatch])));
     // offline: second report, anonymous
-    const unallowOffline = W.t.allow(/ERR_INTERNET_DISCONNECTED|net::ERR_|Failed to load resource|Failed to fetch/);
+    const unallowOffline = W.t.allow(/ERR_INTERNET_DISCONNECTED|net::ERR_|NS_ERROR_OFFLINE|NetworkError when attempting to fetch|Failed to load resource|Failed to fetch/);  // Chrome and Firefox wording
     await W.ctx.setOffline(true);
     await W.page.getByRole("button", { name: "Report another" }).click();
     await W.page.locator('[data-testid="type-near_miss"]').waitFor();
@@ -316,8 +322,14 @@ const label = (page, text) => page.getByLabel(new RegExp("^" + text.replace(/[.*
     await fieldLogin(O.page, "OWN-TN1-1");
     await O.page.goto(`${BASE}/a/${act1.id}`);
     await O.page.locator('[data-testid="complete-open"]').click();
-    await O.page.locator(".sheet textarea").nth(0).fill("Guard rail, mid-rail and toe board fitted along the 14 m edge");
-    await O.page.locator(".sheet textarea").nth(1).fill("No edge protection step in the slab pour sequence; added to the method statement");
+    await until(async () => (await O.page.locator(".sheet textarea").count()) === 2, "both text boxes of the Complete sheet");  // typing before the sheet settles could land both texts in one box
+    // The sheet may re-render once while it settles and drop typed text, so re-type until both boxes hold it.
+    await until(async () => {
+      const box = O.page.locator(".sheet textarea");
+      if (!(await box.nth(0).inputValue()).startsWith("Guard rail")) await box.nth(0).fill("Guard rail, mid-rail and toe board fitted along the 14 m edge");
+      if (!(await box.nth(1).inputValue()).startsWith("No edge protection")) await box.nth(1).fill("No edge protection step in the slab pour sequence; added to the method statement");
+      return (await box.nth(0).inputValue()).startsWith("Guard rail") && (await box.nth(1).inputValue()).startsWith("No edge protection");
+    }, "both Complete texts filled");
     await O.page.locator('[data-testid="complete-submit"]').click();
     await O.page.locator('[data-testid="after-photo-error"]').waitFor();
     check("3. complete without an after-photo is refused", true);
@@ -425,6 +437,21 @@ const label = (page, text) => page.getByLabel(new RegExp("^" + text.replace(/[.*
     check("5. report opens via the signed link (no token in the URL)", /\/api\/v1\/links\/inspection-runs\/.+\/report\?t=/.test(reportUrl) && !reportUrl.includes(tok["SO-TN1"]) && !/access_token/.test(reportUrl) && (await reportPage.content()).includes(run.caseNo), reportUrl.replace(/t=[^&]+/, "t=…"));
     await reportPage.screenshot({ path: path.join(SHOTS, `${String(++shotN).padStart(2, "0")}-inspection-report.png`) });
     await reportPage.close();
+    const failureRecord = sql("select a.action_id,v.version from inspection_answers a join inspection_runs r on r.id=a.run_id join inspection_template_versions v on v.id=r.template_version_id where a.run_id=$1 and a.action_id is not null",[run.id])[0];
+    const correctiveOwner = await apiLogin("OWN-TN1-2", DEMO_PW);
+    const fixPhoto = fs.readFileSync(path.join(__dirname,"../server/tests/fixtures/photo-2.jpg"));
+    const uid = crypto.randomUUID();
+    const fin = await api(correctiveOwner,"POST","/actions/"+failureRecord.action_id+"/complete",{clientUuid:crypto.randomUUID(),completionNote:"Inspection defect repaired",causeAddressed:"Replacement fitted",capturedAt:new Date().toISOString(),media:[{clientUuid:uid,kind:"photo",purpose:"after",mime:"image/jpeg",bytes:fixPhoto.length,sha256:crypto.createHash("sha256").update(fixPhoto).digest("hex"),capturedAt:new Date().toISOString()}]});
+    if(fin.status!==200)throw Error(JSON.stringify(fin.data));
+    for(const u of fin.data.uploads){const up=await fetch(BASE+u.url,{method:"PUT",headers:{Authorization:"Bearer "+correctiveOwner,"Content-Type":"image/jpeg"},body:fixPhoto});if(!up.ok)throw Error("Inspection after-photo upload failed");}
+    const verified = await api(tok["VER-TN1"],"POST","/actions/"+failureRecord.action_id+"/verify",{clientUuid:crypto.randomUUID(),result:"effective",method:"re_inspection",capturedAt:new Date().toISOString()});
+    const auditToken = await apiLogin("AUD01",DEMO_PW,"admin");
+    const locked = await api(auditToken,"POST","/inspections/runs/"+run.id+"/report-link",{});
+    const retrieved = await S.ctx.newPage();await retrieved.goto(BASE+locked.data.url);
+    const frozenText=await retrieved.locator("body").innerText();
+    check("F. inspection action independently verified, closed run and auditor's exact template revision",verified.status===200 && sql("select status from inspection_runs where id=$1",[run.id])[0].status==="closed" && frozenText.includes(run.caseNo) && new RegExp("version\\s+"+failureRecord.version,"i").test(frozenText));
+    await shot(retrieved,"inspection-auditor-revision");await retrieved.close();
+
     assertClean(S.t, "5");
 
     /* ======================================================= 6. QR form without login, in Tamil */
@@ -565,8 +592,9 @@ const label = (page, text) => page.getByLabel(new RegExp("^" + text.replace(/[.*
     await P.goto(`${BASE}/admin/sites/${tn7.id}`);
     await label(P, "District").fill("Krishnagiri (Hosur)");
     await P.locator(".sticky-foot").getByRole("button", { name: "Save" }).click();
-    await P.locator(".toast.success").last().waitFor();
-    check("7. site details saved (the loaded record is PUT back)", sql("select district from sites where id = $1::uuid", [tn7.id])[0].district === "Krishnagiri (Hosur)");
+    // An earlier "Saved" toast may still be on screen, so wait for the value in the database, not the toast.
+    await until(async () => sql("select district from sites where id = $1::uuid", [tn7.id])[0].district === "Krishnagiri (Hosur)", "site district saved");
+    check("7. site details saved (the loaded record is PUT back)", true);
     await P.goto(`${BASE}/admin/sites/${tn7.id}/equipment`);
     await P.getByRole("button", { name: "Import CSV" }).first().click();
     await label(P, "Or paste CSV").fill("tag_no,asset_class,make_model,serial_no,swl_kg,area_code,next_exam_due\nCR-01,lifting_appliance,ACE 14XW,SN1234,14000,STORE,2027-03-31\nFE-07,extinguisher,ABC 6 kg,FE7781,,COLD,2027-01-15");

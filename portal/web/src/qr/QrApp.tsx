@@ -1,10 +1,12 @@
+import PermitLive from "../shared/PermitLive";
+import {DangerInstructions} from "../shared/Emergency";
 /* The no-login report form behind an area or asset QR poster (brief §5.1, §15.2, §8.9): language first, site and area
    pre-filled, type → categories → up to 3 photos (blur available) → describe → fixed on the spot → danger now →
    anonymous (or optional name + phone) → Submit. Honeypot field for bots. Works once loaded even when the network
    drops: the report is queued in IndexedDB and sent when the browser is online again. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Lang, ObservationType, PublicStatus, QrInfo, QrObservationCreate, QrObservationResponse } from "../shared/types";
-import { useI18n, LANG_NAMES, LANGS } from "../shared/i18n";
+import { useI18n, LANG_NAMES, LANGS, MULTI_LANG } from "../shared/i18n";
 import { Button, Card, Chip, ErrorCard, Field, Input, Pill, Progress, Skeleton, SuccessMark, Textarea, Timeline, Toggle, useToast } from "../shared/ui";
 import { IconThumbUp, IconHand, IconHazard, IconNearMiss, IconMapPin, IconStop, IconEyeOff, IconCopy, IconWifiOff, IconLanguage, IconCheck } from "../shared/icons";
 import { createApi, ApiError, errorKey } from "../shared/api";
@@ -30,7 +32,7 @@ function route(): { kind: "form"; token: string } | { kind: "status"; caseNo: st
 export function QrApp() {
   const { t, lang, setLang } = useI18n();
   const r = useMemo(route, []);
-  const [chosen, setChosen] = useState(() => !!safeGet(LANG_CHOSEN));
+  const [chosen, setChosen] = useState(() => !MULTI_LANG || !!safeGet(LANG_CHOSEN)); // nothing to choose while English is the only language
   if (!chosen) {
     return (
       <div className="login-wrap">
@@ -43,6 +45,8 @@ export function QrApp() {
       </div>
     );
   }
+  const permit=location.pathname.match(/^\/q\/permit\/([^/]+)\/?$/);
+  if(permit)return <><Header title={t("app.name")}/><PermitLive token={permit[1]}/></>;
   if (r.kind === "status") return <StatusPage caseNo={r.caseNo} s={r.s} />;
   if (r.kind === "form") return <FormPage token={r.token} />;
   return <div className="login-wrap"><Card className="login-card"><h1 style={{ fontSize: 22 }}>{t("app.name")}</h1><p>{t("qr.noToken")}</p></Card></div>;
@@ -54,14 +58,14 @@ function Header({ title, sub }: { title: string; sub?: string }) {
   return (
     <header className="topbar">
       <div className="brand grow"><span className="mark">SW</span><div style={{ minWidth: 0 }}><h1 className="truncate">{title}</h1>{sub ? <div className="sub truncate">{sub}</div> : null}</div></div>
-      <div style={{ position: "relative" }}>
+      {MULTI_LANG ? <div style={{ position: "relative" }}>
         <Button variant="ghost" onClick={() => setOpen((o) => !o)} aria-label={t("common.language")} aria-expanded={open}><IconLanguage size={18} /> <span lang={lang}>{LANG_NAMES[lang]}</span></Button>
         {open ? (
           <div className="card" style={{ position: "absolute", right: 0, top: "100%", zIndex: 50, minWidth: 160, padding: 6, color: "var(--ink)" }} role="menu">
             {LANGS.map((l) => <button key={l} type="button" role="menuitem" lang={l} className="btn ghost block" style={{ justifyContent: "flex-start" }} aria-pressed={lang === l} onClick={() => { setLang(l); setOpen(false); }}>{LANG_NAMES[l]}</button>)}
           </div>
         ) : null}
-      </div>
+      </div> : null}
     </header>
   );
 }
@@ -210,7 +214,7 @@ function ReportForm({ info, token, lang, onSubmitted, toastErr }: { info: QrInfo
       </div>
       <div className="label" style={{ marginBottom: 6 }}>{t("report.type")}<span className="req" aria-hidden>*</span></div>
       <div className="type-grid" role="group" aria-label={t("report.type")}>
-        {([["good_practice", <IconThumbUp key="g" />], ["unsafe_act", <IconHand key="a" />], ["unsafe_condition", <IconHazard key="c" />], ["near_miss", <IconNearMiss key="n" />]] as [ObservationType, JSX.Element][]).map(([ty, icon]) => (
+        {([["good_practice", <IconThumbUp key="g" />], ["unsafe_act", <IconHand key="a" />], ["unsafe_condition", <IconHazard key="c" />], ["near_miss", <IconNearMiss key="n" />], ...(["accident", "injury", "occupational_illness", "property_damage", "environmental_event", "unclassified"] as const).map(ty => [ty, <IconHazard key={ty} />])] as [ObservationType, JSX.Element][]).map(([ty, icon]) => (
           <button key={ty} type="button" className={`type-btn ${TYPE_CLASS[ty]}`} aria-pressed={type === ty} onClick={() => chooseType(ty)} data-testid={`type-${ty}`}><span className="ico">{icon}</span><span>{t(`type.${ty}`)}</span></button>
         ))}
       </div>
@@ -229,6 +233,7 @@ function ReportForm({ info, token, lang, onSubmitted, toastErr }: { info: QrInfo
       </div>
       <Toggle label={t("report.fixedOnSpot")} hint={t("report.fixedHint")} checked={fixed} onChange={setFixed} />
       {fixed ? <Field label={t("report.whatDidYouDo")} required error={errs.immediate}><Textarea rows={2} maxLength={300} value={immediate} onChange={(e) => setImmediate(e.target.value)} /></Field> : null}
+      {danger&&<DangerInstructions instructions={info.emergency}/>}
       <div className={danger ? "danger-toggle" : undefined}><Toggle danger label={<span className="row" style={{ gap: 6 }}><IconStop size={18} /> {t("report.dangerNow")}</span>} hint={t("report.dangerHint")} checked={danger} onChange={setDanger} /></div>
       <Toggle label={<span className="row" style={{ gap: 6 }}><IconEyeOff size={18} /> {t("report.anonymous")}</span>} hint={t("qr.anonymousHint")} checked={anon} onChange={setAnon} />
       {!anon ? (

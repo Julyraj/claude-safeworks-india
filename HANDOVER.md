@@ -1,5 +1,11 @@
 # SafeWorks — complete handover (updated 2 December 2026)
 
+**Changed on 4 December 2026 (same branch):** how the product works for a company with a head office, construction sites and plants — new roles (in-charge, department head, head-office safety officer, CEO), the site group for approved observations, permit approvers named at site set-up, officer-only checklists, safety audits assigned by the EHS Head, and a site dashboard and an EHS Head dashboard with CSV and printed reports. Guide: [the hierarchy guide](portal/docs/HIERARCHY.md). The same day added a **site administrator** for each site or plant beside the main administrator: the main administrator creates sites and names their administrators; a site administrator adds and edits the people, logins, roles and locations of one site only; people are listed by site, and a person who works at several sites is added at each by that site's administrator (same guide, "Administrators"; migration 022).
+
+**Latest work (2 and 3 December 2026): branch `feature/ehs-environment-ims`** (emergency plans, contacts and drills, occupational-health records with restricted access, and a due list with reminders, were added on 3 December) adds the STP/ETP monitoring chain, the consent register, the standards and evidence register, fire equipment with impairments that block permits, consent renewals, internal audits with findings, management reviews, gap reviews and a site evidence pack, a chemical register with safety data sheets, spill records and change requests, and water meters with a site balance, a waste register, a tree register and ESG reporting periods, on top of the pilot branch below. Start with [the pilot handover](portal/docs/PILOT.md) (baseline, how to try it, test results, where to resume) and [the environment guide](portal/docs/ENVIRONMENT.md). This repository is the copy `Julyraj/claude-safeworks-india`; GitHub Actions is disabled here.
+
+The December 2026 EHS pilot is on the separate branch `feature/ehs-pilot-workflows`. Its handover records the verified browser and restore results, reviewer decisions, and the procedure for evaluating the pilot. [Pilot handover](portal/docs/PILOT.md) · [Paper register coverage](portal/docs/PILOT-COVERAGE.md) · [Browser evidence](portal/docs/pilot-evidence/README.md)
+
 > **Status: Library 4.0 and Portal 2.0 are merged into `main`** (2 Nov 2026). CI was green on the merge (server tests, Docker, one-command Arm install, Android APK); latest releases `v4.0.9` (library APK) and `portal-v2.0.10` (Portal APK). The Render test server is **down**: its free database expired on 24 Nov 2026 and the owner chose to leave it (section 2.2). Production hosting is planned in `portal/docs/HOSTING.md`, not started.
 >
 > **This repository is a copy.** `Julyraj/claude-safeworks-india` was copied from `Julyraj/safeworks-india` on 1 Dec 2026 with all branches, tags and history. GitHub Actions is **disabled** here (no CI, no releases, no link-check issues) and it is **not** connected to Render; the original repository is the one Render and CI were set up on. Issues, releases and secrets were not copied.
@@ -69,7 +75,7 @@ Rebuilt to the owner's Portal Build Brief (Parts 1–3) and the request: "3 step
 | `AUD01` | Auditor (all sites, read only, time-limited) | |
 | `SO-TN1` | Site safety officer, TN1 | same pattern for TN2, TN3, KA1, KA2 |
 | `SH-TN1` | Site head, TN1 | MFA required |
-| `VER-TN1` | Verifier, TN1 | |
+| `VER-TN1` | Verifier, TN1 | reads only; closures are approved by safety officers (`SO-TN1`, `SO2-TN1`) since 4 Dec 2026 |
 | `OWN-TN1-1` … `OWN-TN1-3` | Action owners, TN1 | |
 | `WORKER-TN1-1` … `WORKER-TN1-5` | Reporters (workers), TN1 | |
 
@@ -105,7 +111,7 @@ Portal 1.x logins (`SO-PS01-1`, `SUP-PS01-1`, `VIEW01` …) no longer exist: 2.0
 4. Decide production hosting before the pilot. Recommended: Lightsail Mumbai (plan and steps: `portal/docs/HOSTING.md`). First decide the production address, because it is printed in every QR poster. The Render test server has been down since its database expired on 24 Nov 2026.
 5. Optional, paid or account-bound: SMTP for emails, Firebase for Android push, WhatsApp provider (Phase 2), a domain name.
 6. Delete the merged GitHub branches `feature/document-downloads` and `feature/safeworks-2.0` (both fully contained in `main`; Claude's GitHub proxy can't delete branches). Say what to do with the three unmerged branches listed in section 9.
-7. Translations are drafts — have site staff review Hindi, Tamil and Kannada.
+7. Translations are drafts — have site staff review Hindi, Tamil and Kannada. Since 4 Dec 2026 the product offers English only (`LANGUAGES` setting, `portal/docs/DECISIONS.md`); the review is needed before the other languages are switched on again.
 
 ---
 

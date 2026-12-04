@@ -17,8 +17,9 @@ from urllib.parse import unquote, urlparse
 import anyio
 
 from . import db
+from .audit import audit
 from .config import config
-from .i18n import pick, t
+from .i18n import norm_lang, pick, t
 from .notify import link_for, notify, send_email, users_with_roles
 from .retention import dry_run
 from .scheduling import ensure_scheduled_run, mark_missed
@@ -193,15 +194,17 @@ async def ladder_job(c) -> None:
                     recipients = [a["owner_user_id"]]
                     kind = "action_overdue" if offset > 0 else ("action_due_today" if offset == 0 else "action_due_soon")
                 elif step["recipient"] == "verifier":
-                    recipients = await users_with_roles(c, a["site_id"], ["verifier"], org["id"])
+                    # "verifier" in a reminder ladder means whoever approves the closure: the site's safety officers
+                    recipients = await users_with_roles(c, a["site_id"], ["site_safety_officer"], org["id"])
                     kind = "action_overdue"
                 else:
                     recipients = await users_with_roles(c, a["site_id"], [step["recipient"]], org["id"])
                     kind = "action_overdue"
                 email = step.get("channel") in ("email", "both")
                 params = {"caseNo": a["case_no"], "title": a["title"], "site": a["site_code"], "due": fmt_dt(a["due_at"]), "owner": a["owner_name"], "band": a["band"]}
+                # Extreme-band reminders and escalations are urgent: never held by quiet hours or the daily push cap
                 await notify(c, org_id=org["id"], recipients=recipients, event_type=kind, record_type="action", record_id=a["id"], key=kind, params=params,
-                             link=link_for("action", a["id"]), email=email)
+                             link=link_for("action", a["id"]), email=email, critical=a["band"] == "extreme")
                 await c.execute(
                     "insert into action_events (action_id, event_type, body, payload) values ($1, $2, $3, $4)",
                     a["id"], "escalated" if offset > 0 and step["recipient"] != "owner" else "reminder_sent", f"{step['recipient']} {offset:+d} min", {"step": step},
@@ -226,16 +229,17 @@ async def ladder_job(c) -> None:
                 officers = await users_with_roles(c, s["id"], ["site_safety_officer"], org["id"])
                 oldest = late_sla[0]
                 await notify(c, org_id=org["id"], recipients=officers, event_type="triage_sla", record_type="observation", record_id=oldest["id"], key="triage_sla",
-                             params={"count": len(late_sla), "site": s["code"], "caseNo": oldest["case_no"], "received": fmt_dt(oldest["received_at"])}, link="/inbox")
+                             params={"count": len(late_sla), "site": s["code"], "caseNo": oldest["case_no"], "received": fmt_dt(oldest["received_at"])}, link="/reports?tab=triage")
             if late_esc and await _once(c, f"triage_escalate:{s['id']}:{today}"):
                 heads = await users_with_roles(c, s["id"], ["site_head"], org["id"])
                 oldest = late_esc[0]
                 await notify(c, org_id=org["id"], recipients=heads, event_type="triage_sla", record_type="observation", record_id=oldest["id"], key="triage_escalate",
-                             params={"count": len(late_esc), "site": s["code"], "caseNo": oldest["case_no"], "days": esc}, link="/inbox", email=True)
+                             params={"count": len(late_esc), "site": s["code"], "caseNo": oldest["case_no"], "days": esc}, link="/reports?tab=triage", email=True)
                 for o in late_esc:
                     await c.execute("insert into escalations (org_id, record_type, record_id, level, reason, target_user_ids) values ($1,'observation',$2,1,'triage_sla',$3) on conflict do nothing",
                                     org["id"], o["id"], heads)
-        # verification SLA: verifier, then officer, then site head
+        # verification SLA: the safety officers, again the safety officers, then the site head (who is told and cannot
+        # approve) together with the EHS Head (who can)
         completed = await db.q(
             """select a.*, s.code as site_code, r.verify_within_hours from actions a join sites s on s.id = a.site_id
                  left join due_date_rules r on r.org_id = a.org_id and r.band = a.band and (r.site_id = a.site_id or r.site_id is null)
@@ -251,7 +255,7 @@ async def ladder_job(c) -> None:
             level = 1 if overdue_h < hours * 2 else 2 if overdue_h < hours * 3 else 3
             if not await _once(c, f"verify_sla:{a['id']}:{level}"):
                 continue
-            roles = {1: ["verifier"], 2: ["site_safety_officer"], 3: ["site_head"]}[level]
+            roles = {1: ["site_safety_officer"], 2: ["site_safety_officer"], 3: ["site_head", "hse_manager"]}[level]
             recipients = await users_with_roles(c, a["site_id"], roles, org["id"])
             await notify(c, org_id=org["id"], recipients=[r for r in recipients if r not in (a["owner_user_id"], a["completed_by"])], event_type="verification_sla", record_type="action",
                          record_id=a["id"], key="verification_sla", params={"caseNo": a["case_no"], "completed": fmt_dt(a["completed_at"]), "hours": hours}, link=link_for("action", a["id"]))
@@ -315,7 +319,7 @@ async def closure_notices(c) -> None:
 # ---------------------------------------------------------------- digests
 
 async def _digest_for(c, org_id: str, user: dict, sites: list[str], weekly: bool) -> list[str]:
-    lang = user["language"] or "en"
+    lang = norm_lang(user["language"])
     lines = []
     backlog = await c.fetchval("select count(*) from observations where site_id = any($1::uuid[]) and status in ('submitted','returned')", sites)
     overdue = await c.fetchval("select count(*) from actions where site_id = any($1::uuid[]) and status in ('open','in_progress','reopened','disputed') and due_at < now() and ($2::bool or owner_user_id = $3)",
@@ -413,10 +417,43 @@ async def _last(key: str) -> datetime | None:
     return row["at"] if row else None
 
 
+async def expire_permits(c) -> None:
+    sites=await db.q("""select distinct site_id from work_permits where valid_until<=now()
+                      and state in ('submitted','authorized','accepted','active','suspended') order by site_id""",[],c)
+    for site in sites:
+        await c.execute("select pg_advisory_xact_lock(hashtextextended($1,0))","permits:"+site["site_id"])
+        rows=await db.q("""update work_permits set state='expired',handover_to=null,version=version+1,updated_at=now()
+                       where site_id=$1 and valid_until<=now() and state in ('submitted','authorized','accepted','active','suspended')
+                       returning id,site_id,revision,version""",[site["site_id"]],c)
+        for row in rows:
+            await c.execute("insert into permit_events(permit_id,revision,version,operation,detail) values($1,$2,$3,'expire','{}')",
+                            row["id"],row["revision"],row["version"])
+            await audit(c,org_id=str(await c.fetchval("select org_id from sites where id=$1",site["site_id"])),action="transition",actor_role="scheduler",
+                        record_type="work_permit",record_id=row["id"],site_id=site["site_id"],changes={"operation":"expire","revision":row["revision"]})
+
+async def missed_samples_job(c) -> None:
+    """Open an exception for each planned STP/ETP sample whose whole period passed without a usable result."""
+    from .routes.environment import missed_samples_job as run
+
+    await run(c)
+
+
+async def register_reminders_job(c) -> None:
+    """Tell the people responsible about what is due soon or overdue in the registers (once per stage)."""
+    from .reminders import reminders_job as run
+
+    await run(c)
+
+
 async def tick_minute() -> None:
+    await _run_guarded("expire_permits", timedelta(seconds=50), expire_permits)
     await _run_guarded("critical_ack_watcher", timedelta(seconds=50), critical_ack_watcher)
     if _due_daily(await _last("inspection_scheduler"), dtime(0, 30)):
         await _run_guarded("inspection_scheduler", timedelta(minutes=5), inspection_scheduler)
+    if _due_daily(await _last("missed_samples"), dtime(1, 0)):
+        await _run_guarded("missed_samples", timedelta(minutes=30), missed_samples_job)
+    if _due_daily(await _last("register_reminders"), dtime(6, 0)):
+        await _run_guarded("register_reminders", timedelta(minutes=30), register_reminders_job)
     if _due_daily(await _last("digest_daily"), dtime(7, 30)):
         await _run_guarded("digest_daily", timedelta(hours=1), digests, False)
     if _due_daily(await _last("digest_weekly"), dtime(7, 0), weekday=0):

@@ -363,6 +363,15 @@ PRIVACY_NOTICE = {
     "kn": "ನಿಮ್ಮ ಉದ್ಯೋಗದಾತರ ಸುರಕ್ಷತಾ ಕಾರ್ಯಕ್ರಮ ನಡೆಸಲು SafeWorks ನಿಮ್ಮ ಹೆಸರು, ಉದ್ಯೋಗಿ ಕೋಡ್, ಫೋನ್ ಮತ್ತು ನೀವು ಸಲ್ಲಿಸುವ ವರದಿಗಳನ್ನು ಸಂಗ್ರಹಿಸುತ್ತದೆ (DPDP ಕಾಯ್ದೆ 2023). ಅನಾಮಧೇಯ ವರದಿಗಳಲ್ಲಿ ಹೆಸರು ಇರುವುದಿಲ್ಲ. ದತ್ತಾಂಶವನ್ನು ಶಾಸನಬದ್ಧ ಅವಧಿ ಮತ್ತು ಕನಿಷ್ಠ ಒಂದು ವರ್ಷ ಇಡಲಾಗುತ್ತದೆ; ನಿಮ್ಮ HSE ವ್ಯವಸ್ಥಾಪಕರ ಮೂಲಕ ಪ್ರವೇಶ, ತಿದ್ದುಪಡಿ ಅಥವಾ ಅಳಿಸುವಿಕೆ ಕೇಳಬಹುದು.",
 }
 
+# Demo departments (code, en, hi, ta, kn). Translations are drafts for site staff to review.
+DEPARTMENTS = [
+    ("CIVIL", "Civil works", "सिविल कार्य", "சிவில் பணிகள்", "ಸಿವಿಲ್ ಕಾಮಗಾರಿ"),
+    ("ELEC", "Electrical", "विद्युत", "மின்சாரம்", "ವಿದ್ಯುತ್"),
+    ("MAINT", "Maintenance", "रखरखाव", "பராமரிப்பு", "ನಿರ್ವಹಣೆ"),
+    ("HSE", "Health, safety and environment", "स्वास्थ्य, सुरक्षा और पर्यावरण", "சுகாதாரம், பாதுகாப்பு மற்றும் சுற்றுச்சூழல்", "ಆರೋಗ್ಯ, ಸುರಕ್ಷತೆ ಮತ್ತು ಪರಿಸರ"),
+    ("STORES", "Stores and logistics", "भंडार और लॉजिस्टिक्स", "சரக்கு மற்றும் போக்குவரத்து", "ಉಗ್ರಾಣ ಮತ್ತು ಸಾಗಣೆ"),
+]
+
 TRADES = ["civil", "steel fixing", "shuttering", "scaffolding", "electrical", "welding", "painting", "plumbing", "rigging", "operators", "housekeeping", "security"]
 
 # ---------------------------------------------------------------- demo observations (4 languages)
@@ -392,4 +401,49 @@ DEMO_OBSERVATIONS = [
     ("unsafe_act", ["VEHICLE"], "en", "Forklift driven with raised forks across the loading bay; pedestrian walkway blocked by pallets."),
     ("unsafe_condition", ["PRESSURE"], "en", "Air receiver safety valve seal broken; gauge reads above the marked limit."),
     ("near_miss", ["CHEM"], "en", "Caustic drum tipped during manual handling at the tank farm; splash missed the operator's face by a hand's width."),
+]
+
+
+# ---------------------------------------------------------------- standards register (references only, never the text)
+# (code, title, category, publisher, [(edition, amendment, publication status, publisher's catalogue link)])
+# Every row is seeded Unverified. The statuses below were read from the publishers' catalogues and secondary sources on
+# 2 December 2026 as a starting point; a named reviewer confirms each one in the console before a site can adopt it.
+STANDARDS_NOTE = "Seeded as a starting point on 2 December 2026. Confirm against the publisher's catalogue before adoption."
+STANDARDS = [
+    ("ISO 45001", "Occupational health and safety management systems - Requirements with guidance for use", "standard", "ISO",
+     [("2018", "Amd 1:2024", "published", "https://www.iso.org/standard/63787.html")]),
+    ("ISO 14001", "Environmental management systems - Requirements with guidance for use", "standard", "ISO",
+     [("2026", "", "published", "https://www.iso.org/"), ("2015", "Amd 1:2024", "withdrawn", "https://www.iso.org/standard/60857.html")]),
+    ("ISO 19011", "Guidelines for auditing management systems", "guidance", "ISO",
+     [("2026", "", "published", "https://www.iso.org/"), ("2018", "", "withdrawn", "https://www.iso.org/standard/70017.html")]),
+    ("ISO 45002", "Occupational health and safety management systems - General guidelines for implementing ISO 45001", "guidance", "ISO",
+     [("2023", "", "published", "https://www.iso.org/")]),
+    ("ISO 45003", "Psychological health and safety at work - Guidelines for managing psychosocial risks", "guidance", "ISO",
+     [("2021", "", "published", "https://www.iso.org/")]),
+    ("ISO 45004", "Occupational health and safety management - Guidelines on performance evaluation", "guidance", "ISO",
+     [("2024", "", "published", "https://www.iso.org/")]),
+    ("ISO 31000", "Risk management - Guidelines", "guidance", "ISO", [("2018", "", "published", "https://www.iso.org/")]),
+    ("ISO 50001", "Energy management systems - Requirements with guidance for use", "standard", "ISO", [("2018", "", "published", "https://www.iso.org/")]),
+    ("ISO 46001", "Water efficiency management systems - Requirements with guidance for use", "standard", "ISO", [("2019", "", "published", "https://www.iso.org/")]),
+    ("ISO 14064-1", "Greenhouse gases - Quantification and reporting at the organization level", "standard", "ISO", [("2018", "", "published", "https://www.iso.org/")]),
+    ("ISO 12100", "Safety of machinery - General principles for design - Risk assessment and risk reduction", "standard", "ISO", [("2010", "", "published", "https://www.iso.org/")]),
+    ("ISO 7010", "Graphical symbols - Safety colours and safety signs - Registered safety signs", "standard", "ISO", [("2019", "", "published", "https://www.iso.org/")]),
+]
+
+# ---------------------------------------------------------------- demonstration plants (synthetic; the limits are examples only)
+# (site, kind, plant code, name, design capacity in KLD, [(key, point, parameter, unit, source, frequency, example min, example max)])
+DEMO_POINTS = [("IN", "Inlet", "inlet"), ("AER", "Aeration tank", "treatment"), ("OUT", "Treated outlet", "outlet"), ("REUSE", "Reuse line", "reuse")]
+DEMO_PLANTS = [
+    ("TN3", "etp", "ETP-1", "Example effluent treatment plant", 120, [
+        ("ph_out", "OUT", "pH", "pH", "operator", "daily", 5.5, 9.0),
+        ("cod_out", "OUT", "COD", "mg/L", "laboratory", "weekly", None, 250),
+        ("bod_out", "OUT", "BOD", "mg/L", "laboratory", "monthly", None, 30),
+        ("tss_out", "OUT", "TSS", "mg/L", "laboratory", "weekly", None, 100),
+        ("do_aer", "AER", "Dissolved oxygen", "mg/L", "instrument", "daily", None, None),
+    ]),
+    ("TN1", "stp", "STP-1", "Example sewage treatment plant", 40, [
+        ("ph_out", "OUT", "pH", "pH", "operator", "daily", 5.5, 9.0),
+        ("bod_out", "OUT", "BOD", "mg/L", "laboratory", "monthly", None, 30),
+        ("tss_out", "OUT", "TSS", "mg/L", "laboratory", "weekly", None, 100),
+    ]),
 ]

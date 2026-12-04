@@ -2,7 +2,7 @@
    (diagnostics into a mailto / copy), server address on the native app, theme, about. */
 import { useEffect, useState } from "react";
 import type { Lang, Preferences } from "../../shared/types";
-import { useI18n, LANG_NAMES } from "../../shared/i18n";
+import { useI18n, LANG_NAMES, MULTI_LANG } from "../../shared/i18n";
 import { Button, Card, CardHead, Field, Select, Sheet, Toggle, useToast, Pill } from "../../shared/ui";
 import { IconLogout, IconShield, IconSend, IconCopy, IconSun, IconMoon, IconInfo } from "../../shared/icons";
 import { errorKey, isNative, serverBase } from "../../shared/api";
@@ -62,12 +62,14 @@ export default function Settings({ onLogout }: { onLogout: () => void }) {
   return (
     <div className="page" style={{ maxWidth: 720 }}>
       <div className="page-head"><h1>{t("nav.settings")}</h1></div>
+      {MULTI_LANG ? (
+        <Card style={{ marginBottom: 12 }}>
+          <CardHead title={t("common.language")} />
+          <LangGrid value={lang} onChange={changeLang} />
+          <p className="small muted" style={{ margin: "8px 0 0" }}>{t("settings.langHint", { name: LANG_NAMES[lang] })}</p>
+        </Card>
+      ) : null}
       <Card>
-        <CardHead title={t("common.language")} />
-        <LangGrid value={lang} onChange={changeLang} />
-        <p className="small muted" style={{ margin: "8px 0 0" }}>{t("settings.langHint", { name: LANG_NAMES[lang] })}</p>
-      </Card>
-      <Card style={{ marginTop: 12 }}>
         <CardHead title={t("settings.appearance")} />
         <div className="segmented" role="group" aria-label={t("settings.appearance")}>
           {(["auto", "light", "dark"] as const).map((v) => <button key={v} type="button" aria-pressed={theme === v} onClick={() => setTheme(v)}>{v === "light" ? <IconSun size={16} /> : v === "dark" ? <IconMoon size={16} /> : null} {t(`settings.theme.${v}`)}</button>)}

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import math
 import secrets
+from datetime import timedelta
 from typing import Any
 
 from .. import db
@@ -14,7 +15,7 @@ from ..i18n import t
 from ..media import create_media_rows
 from ..notify import link_for, notify, users_with_roles
 from ..numbers import next_case_no
-from ..rbac import AuthUser, require_officer, require_scope
+from ..rbac import GROUP_ROLES, AuthUser, require_officer, require_scope, require_writer
 from ..schemas import CommentBody, ObservationCreate, QrObservationCreate, ReplyBody, TriageRequest
 from ..settings import org_settings
 from ..views import OBS_SELECT, action_summary, comment as comment_view, first_thumb, media_for, observation_summary, triage_record
@@ -57,10 +58,14 @@ async def reporter_id(conn, o: dict) -> str | None:
 
 # ---------- create ----------
 
+FUTURE_SKEW = timedelta(minutes=5)  # phone clocks drift a little; more than this ahead is treated as wrong
+
+
 async def create(conn, actor: AuthUser | None, payload: ObservationCreate | QrObservationCreate, *, site: dict, area_id: str | None, asset_id: str | None,
                  channel: str, device_id: str = "", qr_contact: dict | None = None) -> tuple[dict, list[dict]]:
     """Create an observation (app/web/on_behalf by a signed-in user, or a QR report without an account).
     Returns (observation row, uploads)."""
+    require_writer(actor)
     existing = await db.one("select id, case_no from observations where client_uuid = $1", [payload.client_uuid.lower()], conn)
     if existing:
         raise DuplicateRecord(existing["id"], existing["case_no"], "observation")
@@ -77,10 +82,29 @@ async def create(conn, actor: AuthUser | None, payload: ObservationCreate | QrOb
         raise bad_request("Choose the area (no GPS fix).", key="err.area_required")
     if not payload.description.strip() and not payload.media:
         raise bad_request("Describe what you observed.", key="err.description_required")
+    # The phone and the QR form check these too; the server is the last line (a script or an old app must not skip them).
+    if not payload.category_codes:
+        raise bad_request("Choose at least one category.", key="err.category_required")
+    if payload.fixed_on_spot and not (payload.immediate_action or "").strip():
+        raise bad_request("Say what you did to make it safe.", key="err.immediate_action_required")
     if payload.category_codes:
         valid = await db.q("select code from categories where org_id = $1 and code = any($2::text[]) and deleted_at is null", [org_id, payload.category_codes], conn)
         if len(valid) != len(set(payload.category_codes)):
             raise bad_request("Choose at least one category.", key="err.category_required")
+        if hasattr(payload, "extra"):  # signed-in reports carry the category's extra fields (the QR form does not ask them)
+            given = getattr(payload, "extra", {}) or {}
+            fields = await db.q("select extra_fields from categories where org_id = $1 and code = any($2::text[]) and deleted_at is null", [org_id, payload.category_codes], conn)
+            for f in (x for r in fields for x in (r["extra_fields"] or [])):
+                if f.get("required") and given.get(f.get("key")) in (None, "", []):
+                    raise bad_request("Fill in the required details for this category.", key="err.extra_required")
+    origin, origin_run_id, origin_note = getattr(payload, "origin", "general"), getattr(payload, "origin_run_id", None), getattr(payload, "origin_note", "") or ""
+    if origin != "general":
+        # A safety walk or a checklist is the safety officer's work; a worker's or supervisor's report is a general observation.
+        if not actor or not actor.is_officer_plus(site["id"]):
+            raise forbidden("Only a safety officer of this site records a safety-walk or checklist point.", key="err.origin_officer_only")
+    if origin_run_id:
+        if origin != "checklist" or not await db.one("select 1 from inspection_runs where id = $1 and site_id = $2", [origin_run_id, site["id"]], conn):
+            raise bad_request("Choose a checklist run of this site.", key="err.origin_run_unknown")
     settings = await org_settings(org_id, conn)
     received = now()
     case_no = await next_case_no(conn, site["code"], "observation", received)
@@ -98,16 +122,25 @@ async def create(conn, actor: AuthUser | None, payload: ObservationCreate | QrOb
         extra["onBehalfOf"] = on_behalf.model_dump(by_alias=True)
     if qr_contact and qr_contact.get("employerName"):
         extra["employerName"] = qr_contact["employerName"]
+    # A capture time in the future (a phone with a wrong clock) is not trusted: the report keeps the time it reached the
+    # server, and the claimed time is kept with the report's details for the record.
+    imminent_danger = bool(payload.imminent_danger) and payload.type != "good_practice"  # good practice never raises a stop-work alert
+    captured_at = payload.captured_at
+    if captured_at.tzinfo is None:  # no offset sent: India time, as everywhere else in the API
+        captured_at = captured_at.replace(tzinfo=db.TZ)
+    if captured_at > received + FUTURE_SKEW:
+        extra["capturedAtClaimed"] = captured_at.isoformat()
+        captured_at = received
     status_secret = secrets.token_urlsafe(12) if channel == "qr" else ""
     row = await db.one(
         """insert into observations (client_uuid, org_id, site_id, area_id, asset_id, case_no, lat, lng, accuracy_m, captured_at, received_at, device_id, channel,
                                      reporter_type, reporter_user_id, anonymous, reporter_contact_enc, type, category_codes, task_observed, description, description_lang,
-                                     fixed_on_spot, immediate_action, imminent_danger, employer_involved_id, trade, status_secret)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28) returning id""",
-        [payload.client_uuid.lower(), org_id, site["id"], area_id, asset_id, case_no, payload.lat, payload.lng, payload.accuracy_m, payload.captured_at, received, device_id,
+                                     fixed_on_spot, immediate_action, imminent_danger, employer_involved_id, trade, status_secret, origin, origin_run_id, origin_note)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31) returning id""",
+        [payload.client_uuid.lower(), org_id, site["id"], area_id, asset_id, case_no, payload.lat, payload.lng, payload.accuracy_m, captured_at, received, device_id,
          channel, payload.reporter_type, reporter_user_id, anonymous, contact_enc, payload.type, payload.category_codes, getattr(payload, "task_observed", "") or "",
-         payload.description, payload.description_lang, payload.fixed_on_spot, payload.immediate_action or "", payload.imminent_danger, employer,
-         getattr(payload, "trade", "") or "", status_secret], conn,
+         payload.description, payload.description_lang, payload.fixed_on_spot, payload.immediate_action or "", imminent_danger, employer,
+         getattr(payload, "trade", "") or "", status_secret, origin, origin_run_id, origin_note], conn,
     )
     obs_id = row["id"]
     if extra:
@@ -121,15 +154,15 @@ async def create(conn, actor: AuthUser | None, payload: ObservationCreate | QrOb
     await audit(conn, org_id=org_id, actor=actor, actor_role="public" if not actor else "", action="create", record_type="observation", record_id=obs_id, site_id=site["id"],
                 device_id=device_id,
                 changes={"caseNo": case_no, "type": payload.type, "categoryCodes": payload.category_codes, "channel": channel, "anonymous": anonymous,
-                         "imminentDanger": payload.imminent_danger, "fixedOnSpot": payload.fixed_on_spot, "areaId": area_id, "media": len(payload.media)})
+                         "imminentDanger": imminent_danger, "fixedOnSpot": payload.fixed_on_spot, "areaId": area_id, "media": len(payload.media), "origin": origin})
     o = await load(conn, obs_id)
     lang = settings.get("defaultLanguage", "en")
-    params = {"caseNo": case_no, "type": t(TYPE_LABEL[payload.type], lang, org_id), "site": site_label(site, lang), "area": area_suffix(o.get("area_name"), lang),
+    params = {"caseNo": case_no, "type": t(TYPE_LABEL.get(payload.type, "label."+payload.type), lang, org_id), "site": site_label(site, lang), "area": area_suffix(o.get("area_name"), lang),
               "description": (payload.description or "")[:160], "minutes": settings.get("criticalAckMinutes", 30)}
     officers = await users_with_roles(conn, site["id"], ["site_safety_officer"], org_id)
     await notify(conn, org_id=org_id, recipients=officers, event_type="new_report", record_type="observation", record_id=obs_id, key="new_report", params=params,
                  link=link_for("observation", obs_id), exclude=[actor.id if actor else None])
-    if payload.imminent_danger:
+    if imminent_danger:
         await send_critical_alert(conn, o, params, exclude=[actor.id if actor else None])
     return o, uploads
 
@@ -201,7 +234,8 @@ async def triage(conn, actor: AuthUser, obs_id: str, payload: TriageRequest) -> 
         employer = payload.employer_involved_id or o["employer_involved_id"]
         await db.execute(
             """update observations set category_codes = $2, likelihood = $3, severity = $4, risk_score = $5, risk_band = $6, risk_matrix_version_id = $7, is3786_code = $8,
-                                       employer_involved_id = $9, trade = coalesce($10, trade), status = 'action_assigned', triaged_by = $11, triaged_at = now() where id = $1""",
+                                       employer_involved_id = $9, trade = coalesce($10, trade), status = 'action_assigned', triaged_by = $11, triaged_at = now(),
+                                       shared_at = coalesce(shared_at, now()) where id = $1""",
             [o["id"], cats, payload.likelihood, payload.severity, score, band, matrix["id"], payload.is3786_code, employer, payload.trade, actor.id], conn,
         )
         to_status = "action_assigned"
@@ -215,6 +249,7 @@ async def triage(conn, actor: AuthUser, obs_id: str, payload: TriageRequest) -> 
         changes.update({"band": band, "likelihood": payload.likelihood, "severity": payload.severity, "is3786Code": payload.is3786_code, "actions": [a["case_no"] for a in created_actions]})
         if critical:
             await send_critical_alert(conn, o, {**params, "description": f"{band}: {o['description'][:140]}"}, exclude=[actor.id])
+        await post_to_group(conn, o, created_actions, params, actor)
     elif d == "accept_fixed_on_spot":
         summary = o["immediate_action"] or payload.reason_text or t("sys.closure_summary_none", lang, org_id)
         await db.execute(
@@ -279,7 +314,7 @@ async def triage(conn, actor: AuthUser, obs_id: str, payload: TriageRequest) -> 
         inc = await db.one(
             """insert into incidents (org_id, site_id, case_no, observation_id, event_class, learned_at, status, created_by)
                values ($1,$2,$3,$4,$5,$6,'escalated',$7) returning id""",
-            [org_id, o["site_id"], o["case_no"], o["id"], "near_miss" if o["type"] == "near_miss" else "dangerous_occurrence", learned, actor.id], conn,
+            [org_id, o["site_id"], o["case_no"], o["id"], o["type"] if o["type"] in ("near_miss","accident","injury","occupational_illness","property_damage","environmental_event") else "dangerous_occurrence", learned, actor.id], conn,
         )
         await db.execute(
             """update observations set status = 'escalated', escalated_incident_id = $2, learned_at = $3, triaged_by = $4, triaged_at = coalesce(triaged_at, now()),
@@ -287,6 +322,10 @@ async def triage(conn, actor: AuthUser, obs_id: str, payload: TriageRequest) -> 
                                        risk_matrix_version_id = coalesce($9, risk_matrix_version_id) where id = $1""",
             [o["id"], inc["id"], learned, actor.id, payload.likelihood, payload.severity, score, band, matrix["id"] if matrix else None], conn,
         )
+        await conn.execute("""insert into incident_notices(incident_id,state,rule_snapshot)
+                              values($1,'requires_review',$2)""", inc["id"],
+                           {"jurisdiction":site["state"], "siteType":site["establishment_type"], "ruleSet":site["rule_set_code"],
+                            "eventClass":o["type"], "status":"unverified"})
         to_status = "escalated"
         changes.update({"incidentId": inc["id"], "learnedAt": learned})
         targets = await users_with_roles(conn, o["site_id"], ["site_safety_officer", "site_head", "hse_manager"], org_id)
@@ -308,9 +347,40 @@ async def triage(conn, actor: AuthUser, obs_id: str, payload: TriageRequest) -> 
     return await detail(conn, actor, obs_id)
 
 
+# ---------- the site group ----------
+
+async def group_members(conn, site_id: str, org_id: str, department_ids: list[str | None]) -> list[str]:
+    """Who hears about a post: the plant or project head, and the in-charges and heads of the departments responsible.
+    A group member with no department (a construction site in-charge or site manager) hears about every post."""
+    heads = await users_with_roles(conn, site_id, ["site_head"], org_id)
+    wanted = [d for d in department_ids if d]
+    rows = await db.q(
+        """select distinct r.user_id from user_site_roles r join users u on u.id = r.user_id left join people p on p.id = u.person_id
+            where r.site_id = $1 and r.role::text = any($2::text[]) and u.status = 'active' and (r.expires_at is null or r.expires_at > now())
+              and (p.department_id is null or p.department_id = any($3::uuid[]))""",
+        [site_id, sorted(GROUP_ROLES), wanted], conn)
+    return heads + [r["user_id"] for r in rows]
+
+
+async def post_to_group(conn, o: dict, actions: list[dict], params: dict, actor: AuthUser) -> None:
+    """The safety officer has approved the report and named who is responsible and by when: tell the site group."""
+    if not actions:
+        return
+    first = actions[0]
+    dept = await db.one("select name_i18n, code from departments where id = $1", [first.get("department_id")], conn) if first.get("department_id") else None
+    members = await group_members(conn, o["site_id"], o["org_id"], [a.get("department_id") for a in actions])
+    await notify(conn, org_id=o["org_id"], recipients=members, event_type="group_post", record_type="observation", record_id=o["id"], key="group_post",
+                 params={**params, "owner": first.get("owner_name") or "", "department": ((dept or {}).get("name_i18n") or {}).get("en") or (dept or {}).get("code") or "-",
+                         "due": fmt_dt(first["due_at"]), "actions": len(actions)},
+                 link=link_for("observation", o["id"]), exclude=[actor.id, *[a["owner_user_id"] for a in actions]])
+    await audit(conn, org_id=o["org_id"], actor=actor, action="update", record_type="observation", record_id=o["id"], site_id=o["site_id"],
+                changes={"postedToSiteGroup": True, "members": len(set(members))})
+
+
 # ---------- comments, replies, reopen, ack ----------
 
 async def add_comment(conn, actor: AuthUser, obs_id: str, payload: CommentBody) -> dict:
+    require_writer(actor)
     o = await load(conn, obs_id)
     mine = await is_mine(conn, actor, o)
     if not (mine or actor.is_officer_plus(o["site_id"])):
@@ -427,6 +497,12 @@ async def close_if_done(conn, actor: AuthUser | None, obs_id: str) -> bool:
     await touch(conn, "observations", obs_id)
     await audit(conn, org_id=o["org_id"], actor=actor, actor_role="system" if actor is None else "", action="transition", record_type="observation", record_id=obs_id,
                 site_id=o["site_id"], changes={"status": ["action_assigned", "closed"], "closureSummary": summary[:300]})
+    if o.get("shared_at"):  # the site group saw it opened; it hears that the safety officer has approved the closure
+        depts = await db.q("select distinct department_id from actions where source_type = 'observation' and source_id = $1", [obs_id], conn)
+        members = await group_members(conn, o["site_id"], o["org_id"], [d["department_id"] for d in depts])
+        await notify(conn, org_id=o["org_id"], recipients=members, event_type="group_closed", record_type="observation", record_id=obs_id, key="group_closed",
+                     params={"caseNo": o["case_no"], "summary": summary[:200], "approver": actor.name if actor else ""}, link=link_for("observation", obs_id),
+                     exclude=[actor.id if actor else None])
     return True
 
 
@@ -499,6 +575,8 @@ async def can_view(conn, viewer: AuthUser, o: dict) -> tuple[bool, bool]:
         return False, False
     if viewer.can_view_site(o["site_id"]):
         return True, False
+    if o.get("shared_at") and viewer.in_site_group(o["site_id"]):
+        return True, False  # posted to the site group by the safety officer
     return await _linked_action_user(conn, viewer, o), False
 
 
@@ -548,6 +626,7 @@ async def detail(conn, viewer: AuthUser, obs_id: str, *, with_duplicates: bool =
         "severity": o["severity"], "riskScore": o["risk_score"], "riskMatrixVersionId": o["risk_matrix_version_id"], "is3786Code": o["is3786_code"],
         "masterObservationId": o["master_observation_id"], "masterCaseNo": o.get("master_case_no"), "escalatedIncidentId": o["escalated_incident_id"], "learnedAt": o["learned_at"],
         "closureSummary": o["closure_summary"], "media": media, "triage": [triage_record(d) for d in decisions], "comments": visible_comments,
+        "originRunId": o.get("origin_run_id"), "originRunCaseNo": o.get("origin_run_case_no"),
         "actions": [action_summary(a) for a in acts], "reporterContact": contact,
         "can": {"triage": officer and o["status"] in ("submitted", "returned"), "comment": mine or officer or bool(acts and await _linked_action_user(conn, viewer, o)),
                 "reopen": officer and o["status"] == "closed", "ackCritical": bool(o["imminent_danger"] or o["risk_band"] == "extreme") and not o["critical_acked_at"] and

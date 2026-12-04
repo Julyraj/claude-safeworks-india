@@ -13,6 +13,7 @@ import { useAuth } from "../auth";
 import type { SiteSetupResult } from "../types";
 import { CsvImport, I18nInput, KV, PageHead, ReasonSheet, StatusTag, UserPicker, ChipsSelect } from "../components";
 import { AssetsRegister } from "./Assets";
+import PermitApprovers from "../../shared/PermitApprovers";
 
 const EST_TYPES: EstablishmentType[] = ["factory", "hazardous_process_factory", "construction_site", "mine", "port", "plantation", "office", "other"];
 const AREA_TYPES: AreaType[] = ["production", "utilities", "store", "yard", "scaffold_zone", "excavation_zone", "substation", "office", "canteen", "gate", "labour_camp", "loading_bay", "other"];
@@ -26,7 +27,7 @@ export default function Sites() {
   const nav = useNavigate();
   const loc = useLocation();
   if (loc.pathname.endsWith("/sites/new")) return <SiteWizard onDone={(sid) => nav(`/sites/${sid}`)} />;
-  if (id) return <SiteDetail id={id} tab={(tab as "details" | "areas" | "equipment" | "qr") ?? "details"} />;
+  if (id) return <SiteDetail id={id} tab={(tab as "details" | "areas" | "approvers" | "equipment" | "qr") ?? "details"} />;
   return <SiteList />;
 }
 
@@ -46,6 +47,8 @@ function SiteList() {
     { key: "name", label: t("sites.name"), render: (s) => <div><div className="cell-title">{pick(s.name)}</div><div className="cell-sub">{s.district}{s.district && s.state ? ", " : ""}{s.state}</div></div> },
     { key: "type", label: t("sites.type"), render: (s) => <div>{t(`est.${s.establishmentType}`)}<div className="cell-sub">{s.industryCode ?? "—"} · {t(`sites.gov.${s.appropriateGovernment}`)}</div></div> },
     { key: "ruleSet", label: t("sites.ruleSet"), render: (s) => { const rs = ruleSets.data?.find((r) => r.code === s.ruleSetCode); return s.ruleSetCode ? <div><span className="mono-sm">{s.ruleSetCode}</span> <StatusTag label={rs?.status} /><div className="cell-sub">{s.ruleSetEffectiveFrom ? `${t("sites.effectiveFrom")} ${fmtDate(s.ruleSetEffectiveFrom, lang)}` : ""}</div></div> : <span className="muted">{t("sites.noRuleSet")}</span>; } },
+    { key: "people", label: t("sites.col.people"), render: (s) => <div data-testid={`people-${s.code}`}>{s.workerCount != null ? t("sites.peopleOf", { added: s.peopleCount ?? 0, planned: s.workerCount }) : t("sites.peopleAdded", { added: s.peopleCount ?? 0 })}<div className="cell-sub">{t("sites.locations", { count: s.areaCount ?? 0 })}</div></div>, width: 170 },
+    { key: "admins", label: t("sites.col.admins"), render: (s) => s.admins?.length ? <div data-testid={`admins-${s.code}`}>{s.admins.map((a) => a.name).join(", ")}</div> : <span className="muted">{t("sites.noAdmin")}</span>, width: 180 },
     { key: "matrix", label: t("nav.riskMatrix"), render: (s) => { const m = matrices.data.find((x) => x.id === s.riskMatrixVersionId); return m ? `${m.name} v${m.version}` : <span className="muted">{t("sites.matrixDefault")}</span>; }, width: 150 },
     { key: "active", label: t("common.status"), render: (s) => <Pill tone={s.active ? "green" : "grey"}>{s.active ? t("sites.active") : t("sites.inactive")}</Pill>, width: 100 },
   ];
@@ -202,7 +205,7 @@ function SiteWizard({ onDone }: { onDone: (siteId: string) => void }) {
 }
 
 /* ------------------------------------------------------------------ detail */
-function SiteDetail({ id, tab }: { id: string; tab: "details" | "areas" | "equipment" | "qr" }) {
+function SiteDetail({ id, tab }: { id: string; tab: "details" | "areas" | "approvers" | "equipment" | "qr" }) {
   const { t, pick } = useI18n();
   const nav = useNavigate();
   const { sites, reloadSites } = useScope();
@@ -215,10 +218,11 @@ function SiteDetail({ id, tab }: { id: string; tab: "details" | "areas" | "equip
   return (
     <>
       <PageHead title={pick(s.name)} sub={`${s.code} · ${t(`est.${s.establishmentType}`)} · ${s.district}, ${s.state}`} tools={<Link className="btn sm" to="/sites">{t("sites.allSites")}</Link>} />
-      <Tabs value={tab} onChange={(v) => nav(`/sites/${id}/${v}`)} tabs={[{ value: "details", label: t("sites.tab.details") }, { value: "areas", label: t("sites.tab.areas") }, { value: "equipment", label: t("nav.equipment") }, { value: "qr", label: t("nav.qr") }]} />
+      <Tabs value={tab} onChange={(v) => nav(`/sites/${id}/${v}`)} tabs={[{ value: "details", label: t("sites.tab.details") }, { value: "areas", label: t("sites.tab.areas") }, { value: "approvers", label: t("sites.tab.approvers") }, { value: "equipment", label: t("nav.equipment") }, { value: "qr", label: t("nav.qr") }]} />
       <div style={{ marginTop: 14 }}>
-        {tab === "details" ? <SiteForm site={s} onSaved={(ns) => { state.setData(ns); void reloadSites(); }} /> : null}
+        {tab === "details" ? <><SiteAccess site={s} onChanged={() => { state.reload(); void reloadSites(); }} /><SiteForm site={s} onSaved={(ns) => { state.setData({ ...s, ...ns }); void reloadSites(); }} /></> : null}
         {tab === "areas" ? <AreasTab siteId={id} /> : null}
+        {tab === "approvers" ? <div className="sw-register" style={{ margin: 0, padding: 0 }}><PermitApprovers api={api} site={id} /></div> : null}
         {tab === "equipment" ? <AssetsRegister siteId={id} /> : null}
       </div>
     </>
@@ -241,7 +245,10 @@ function SiteForm({ site, onSaved }: { site: Site; onSaved: (s: Site) => void })
   useEffect(() => { setF(site); }, [site]);
   useEffect(() => { loadIndustries().catch(() => undefined); }, [loadIndustries]);
   const rs = ruleSets.data?.find((r) => r.code === f.ruleSetCode);
-  const readOnly = perms.readOnly || !perms.isAdmin;
+  // The main administrator edits every site; a site administrator edits the details of their own. The rule set, the
+  // risk matrix, the planned number of employees and switching the site off are not a site administrator's.
+  const readOnly = perms.readOnly || !perms.isSiteAdmin(site.id);
+  const mainOnly = readOnly || !perms.isAdmin;
   const save = async () => {
     setBusy(true); setErr(""); setRuleErr("");
     try {
@@ -270,7 +277,7 @@ function SiteForm({ site, onSaved }: { site: Site; onSaved: (s: Site) => void })
             <div className="full"><Field label={t("sites.address")}><Textarea rows={2} value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} disabled={readOnly} maxLength={300} /></Field></div>
             <Field label={t("sites.industry")}><Select value={f.industryCode ?? ""} onChange={(e) => setF({ ...f, industryCode: e.target.value || null })} disabled={readOnly}><option value="">—</option>{industries.data.map((i) => <option key={i.code} value={i.code}>{pick(i.name)}</option>)}{f.industryCode && !industries.data.some((i) => i.code === f.industryCode) ? <option value={f.industryCode}>{f.industryCode}</option> : null}</Select></Field>
             <Field label={t("sites.gov")} hint={t("sites.govHint")}><Select value={f.appropriateGovernment} onChange={(e) => setF({ ...f, appropriateGovernment: e.target.value as "state" | "centre" })} disabled={readOnly}><option value="state">{t("sites.gov.state")}</option><option value="centre">{t("sites.gov.centre")}</option></Select></Field>
-            <Field label={t("sites.workerCount")} optional><Input type="number" min={0} value={f.workerCount ?? ""} onChange={(e) => setF({ ...f, workerCount: e.target.value === "" ? null : Number(e.target.value) })} disabled={readOnly} /></Field>
+            <Field label={t("sites.workerCount")} optional hint={t("sites.workerCountHint", { added: site.peopleCount ?? 0 })}><Input type="number" min={0} value={f.workerCount ?? ""} onChange={(e) => setF({ ...f, workerCount: e.target.value === "" ? null : Number(e.target.value) })} disabled={mainOnly} data-testid="planned-employees" /></Field>
             <UserPicker label={t("sites.siteHead")} value={f.siteHeadUserId ?? ""} valueName={headName || undefined} siteId={site.id} roleHint="site_head" onChange={(uid, u) => { setF({ ...f, siteHeadUserId: uid || null }); setHeadName(u?.name ?? ""); }} hint={f.siteHeadUserId && !headName ? t("sites.siteHeadSet") : undefined} />
           </div>
           <Toggle label={t("sites.hazardous")} hint={t("sites.hazardousHint")} checked={f.hazardousProcess} onChange={(v) => setF({ ...f, hazardousProcess: v })} disabled={readOnly} />
@@ -288,14 +295,14 @@ function SiteForm({ site, onSaved }: { site: Site; onSaved: (s: Site) => void })
           <Card>
             <CardHead title={t("sites.rules")} kicker={t("status.tagHint")} />
             <Field label={t("sites.ruleSet")} hint={rs ? <span className="row" style={{ gap: 6 }}><StatusTag label={rs.status} />{!rs.enabled ? <Pill tone="red">{t("rules.disabled")}</Pill> : null}<span>{rs.name} · {rs.regime}</span></span> : t("sites.ruleSetHint")} error={ruleErr}>
-              <Select value={f.ruleSetCode ?? ""} onChange={(e) => setF({ ...f, ruleSetCode: e.target.value || null })} disabled={readOnly}>
+              <Select value={f.ruleSetCode ?? ""} onChange={(e) => setF({ ...f, ruleSetCode: e.target.value || null })} disabled={mainOnly}>
                 <option value="">—</option>
                 {(ruleSets.data ?? []).map((r) => <option key={r.code} value={r.code}>{r.code} · {r.name}{!r.enabled ? ` (${t("rules.disabled")})` : ""}</option>)}
               </Select>
             </Field>
-            <Field label={t("sites.effectiveFrom")} hint={t("sites.effectiveHint")}><Input type="date" value={f.ruleSetEffectiveFrom?.slice(0, 10) ?? ""} onChange={(e) => setF({ ...f, ruleSetEffectiveFrom: e.target.value || null })} disabled={readOnly} /></Field>
+            <Field label={t("sites.effectiveFrom")} hint={t("sites.effectiveHint")}><Input type="date" value={f.ruleSetEffectiveFrom?.slice(0, 10) ?? ""} onChange={(e) => setF({ ...f, ruleSetEffectiveFrom: e.target.value || null })} disabled={mainOnly} /></Field>
             <Field label={t("nav.riskMatrix")} hint={t("sites.matrixHint")}>
-              <Select value={f.riskMatrixVersionId ?? ""} onChange={(e) => setF({ ...f, riskMatrixVersionId: e.target.value || null })} disabled={readOnly}>
+              <Select value={f.riskMatrixVersionId ?? ""} onChange={(e) => setF({ ...f, riskMatrixVersionId: e.target.value || null })} disabled={mainOnly}>
                 <option value="">{t("sites.matrixDefault")}</option>
                 {matrices.data.filter((m) => m.status !== "draft").map((m) => <option key={m.id} value={m.id}>{m.name} v{m.version} · {t(`matrix.status.${m.status}`)} · {m.statusLabel}</option>)}
               </Select>
@@ -317,12 +324,57 @@ function SiteForm({ site, onSaved }: { site: Site; onSaved: (s: Site) => void })
       {!readOnly ? (
         <div className="sticky-foot">
           <span className="small muted" style={{ alignSelf: "center", marginRight: "auto" }}>{t("sites.version", { v: site.version, at: fmtDate(site.updatedAt, lang) })}</span>
-          {site.active ? <Button variant="danger" onClick={() => setDel(true)}><IconTrash size={16} />{t("sites.deactivate")}</Button> : null}
+          {site.active && perms.isAdmin ? <Button variant="danger" onClick={() => setDel(true)}><IconTrash size={16} />{t("sites.deactivate")}</Button> : null}
           <Button type="submit" variant="primary" loading={busy}>{t("common.save")}</Button>
         </div>
       ) : null}
       {del ? <ReasonSheet danger title={t("sites.deactivate")} body={t("sites.deactivateBody")} confirmLabel={t("sites.deactivate")} onClose={() => setDel(false)} onConfirm={async (reason) => { await api.del(`/admin/sites/${site.id}`, { reason }); await reloadSites(); toast.success(t("sites.deactivated")); nav("/sites"); }} /> : null}
     </Form>
+  );
+}
+
+/* ------------------------------------------------------------------ people and access */
+/** What has been set up at the site (people added against the planned number, locations) and who administers it.
+    The main administrator names and removes the site administrators here. */
+function SiteAccess({ site, onChanged }: { site: Site; onChanged: () => void }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const { perms } = useAuth();
+  const [login, setLogin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const main = perms.isAdmin && !perms.readOnly;
+  const add = async () => {
+    setBusy(true); setErr("");
+    try {
+      const u = await api.post<{ name: string }>(`/admin/sites/${site.id}/members`, { login: login.trim(), role: "site_admin" });
+      toast.success(t("sites.adminAdded", { name: u.name, site: site.code })); setLogin(""); onChanged();
+    } catch (e) { setErr(errMessage(e)); } finally { setBusy(false); }
+  };
+  const remove = async (a: { id: string; name: string }) => {
+    try { await api.del(`/admin/sites/${site.id}/members/${a.id}?role=site_admin`); toast.success(t("sites.adminRemoved", { name: a.name })); onChanged(); } catch (e) { toast.error(errMessage(e)); }
+  };
+  return (
+    <Card className="site-access" data-testid="site-access">
+      <CardHead title={t("sites.access")} kicker={t("sites.accessHint")} action={perms.canConfigurePeople && perms.isSiteAdmin(site.id) ? <Link className="btn sm" to="/users">{t("sites.addPeople")}</Link> : undefined} />
+      <div className="form-grid">
+        <div><div className="small muted">{t("sites.col.people")}</div><strong data-testid="people-count">{site.workerCount != null ? t("sites.peopleOf", { added: site.peopleCount ?? 0, planned: site.workerCount }) : t("sites.peopleAdded", { added: site.peopleCount ?? 0 })}</strong></div>
+        <div><div className="small muted">{t("sites.tab.areas")}</div><strong>{t("sites.locations", { count: site.areaCount ?? 0 })}</strong></div>
+      </div>
+      <div style={{ marginTop: 12 }}>
+        <div className="section-title">{t("sites.col.admins")}</div>
+        {site.admins?.length ? (
+          <div className="list-compact" data-testid="site-admins">{site.admins.map((a) => <div className="li" key={a.id}><strong>{a.name}</strong><span className="sp">{a.employeeCode}</span>{main ? <Button size="sm" variant="ghost" onClick={() => void remove(a)}>{t("common.remove")}</Button> : null}</div>)}</div>
+        ) : <p className="small muted" data-testid="site-admins">{t("sites.noAdmin")}</p>}
+        {main ? (
+          <div className="row" style={{ gap: 8, marginTop: 8, alignItems: "flex-end" }}>
+            <Field label={t("sites.adminLogin")} hint={t("sites.adminLoginHint")}><Input value={login} onChange={(e) => setLogin(e.target.value)} maxLength={200} data-testid="site-admin-login" /></Field>
+            <Button onClick={() => void add()} disabled={!login.trim()} loading={busy} data-testid="give-site-admin">{t("sites.giveAdmin")}</Button>
+          </div>
+        ) : null}
+        {err ? <div className="error-card" role="alert" style={{ marginTop: 8 }}><p style={{ margin: 0 }}>{err}</p></div> : null}
+      </div>
+    </Card>
   );
 }
 

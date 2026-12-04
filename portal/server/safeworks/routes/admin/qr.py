@@ -16,7 +16,7 @@ from ...audit import audit
 from ...config import config
 from ...errors import not_found
 from ...http import JSON, json_body, opt_uuid, uuid_param
-from ...i18n import LANGS, pick, t
+from ...i18n import enabled, pick, t
 from ...rbac import AuthUser
 from ...schemas import PosterLinkBody, QrCodeIn, QrCodeUpdate, ReasonBody, parse
 from ...security import qr_token
@@ -123,7 +123,7 @@ async def _poster_qr(qr_id: str, user: AuthUser) -> tuple[dict, tuple]:
 
 
 def _poster_options(lang: str | None, size: str | None) -> tuple[list[str], str]:
-    langs = [l for l in (lang or "en,hi,ta,kn").split(",") if l in LANGS] or ["en"]
+    langs = [l for l in (lang or "en,hi,ta,kn").split(",") if l in enabled()] or ["en"]
     return langs, ("A5" if (size or "A4").upper() == "A5" else "A4")
 
 

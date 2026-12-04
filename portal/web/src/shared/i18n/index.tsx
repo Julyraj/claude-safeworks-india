@@ -11,15 +11,74 @@ import sharedEn from "./shared.en.json";
 import sharedHi from "./shared.hi.json";
 import sharedTa from "./shared.ta.json";
 import sharedKn from "./shared.kn.json";
+import envEn from "./env.en.json";
+import envHi from "./env.hi.json";
+import envTa from "./env.ta.json";
+import envKn from "./env.kn.json";
+import fireEn from "./fire.en.json";
+import fireHi from "./fire.hi.json";
+import fireTa from "./fire.ta.json";
+import fireKn from "./fire.kn.json";
+import rnwEn from "./renewals.en.json";
+import rnwHi from "./renewals.hi.json";
+import rnwTa from "./renewals.ta.json";
+import rnwKn from "./renewals.kn.json";
+import audEn from "./audits.en.json";
+import audHi from "./audits.hi.json";
+import audTa from "./audits.ta.json";
+import audKn from "./audits.kn.json";
+import chemEn from "./chemicals.en.json";
+import chemHi from "./chemicals.hi.json";
+import chemTa from "./chemicals.ta.json";
+import chemKn from "./chemicals.kn.json";
+import susEn from "./sustain.en.json";
+import susHi from "./sustain.hi.json";
+import susTa from "./sustain.ta.json";
+import susKn from "./sustain.kn.json";
+import drlEn from "./drills.en.json";
+import drlHi from "./drills.hi.json";
+import drlTa from "./drills.ta.json";
+import drlKn from "./drills.kn.json";
+import hltEn from "./health.en.json";
+import hltHi from "./health.hi.json";
+import hltTa from "./health.ta.json";
+import hltKn from "./health.kn.json";
+import dueEn from "./due.en.json";
+import dueHi from "./due.hi.json";
+import dueTa from "./due.ta.json";
+import dueKn from "./due.kn.json";
+import hierEn from "./hier.en.json";
+import hierHi from "./hier.hi.json";
+import hierTa from "./hier.ta.json";
+import hierKn from "./hier.kn.json";
 
 export type Pack = Record<string, string>;
 export type Packs = Record<Lang, Pack>;
 
-export const LANGS: Lang[] = ["en", "hi", "ta", "kn"];
+/** Every language with a pack in the repository. */
+export const ALL_LANGS: Lang[] = ["en", "hi", "ta", "kn"];
+/** The languages people are offered. English only for now (owner decision, 4 December 2026): the Hindi, Tamil and
+ *  Kannada packs stay in the build and are not offered. Building with VITE_LANGUAGES=en,hi,ta,kn (the LANGUAGES
+ *  setting of the Docker build, which the server reads too) offers them again. Every picker and every per-language
+ *  editor is drawn from this list. */
+const OFFERED = String(import.meta.env.VITE_LANGUAGES || "en").split(",").map((x) => x.trim().toLowerCase());
+export const LANGS: Lang[] = ALL_LANGS.filter((l) => l === "en" || OFFERED.includes(l));
+/** False while English is the only language: pickers are then not shown at all. */
+export const MULTI_LANG = LANGS.length > 1;
+/** A saved or requested language that is not offered is shown as English. */
+export function offered(l: Lang | null | undefined): Lang { return l && LANGS.includes(l) ? l : "en"; }
 export const LANG_NAMES: Record<Lang, string> = { en: "English", hi: "हिन्दी", ta: "தமிழ்", kn: "ಕನ್ನಡ" };
+/** Picker labels: the language's own name plus its English name, so anyone can find it. */
+export const LANG_LABELS: Record<Lang, string> = { en: "English", hi: "हिन्दी · Hindi", ta: "தமிழ் · Tamil", kn: "ಕನ್ನಡ · Kannada" };
 export const LANG_KEY = "sw.lang";
 
-const SHARED: Packs = { en: sharedEn, hi: sharedHi, ta: sharedTa, kn: sharedKn };
+// env.<lang>.json: STP/ETP, consents and the standards register (kept apart so each pack stays reviewable)
+// fire.<lang>.json: fire equipment and impairments
+// hier.<lang>.json: the company hierarchy (role names), site group, permit approvers, safety audits and dashboards; merged last so its role names win
+const SHARED: Packs = {
+  en: { ...sharedEn, ...envEn, ...fireEn, ...rnwEn, ...audEn, ...chemEn, ...susEn, ...drlEn, ...hltEn, ...dueEn, ...hierEn }, hi: { ...sharedHi, ...envHi, ...fireHi, ...rnwHi, ...audHi, ...chemHi, ...susHi, ...drlHi, ...hltHi, ...dueHi, ...hierHi },
+  ta: { ...sharedTa, ...envTa, ...fireTa, ...rnwTa, ...audTa, ...chemTa, ...susTa, ...drlTa, ...hltTa, ...dueTa, ...hierTa }, kn: { ...sharedKn, ...envKn, ...fireKn, ...rnwKn, ...audKn, ...chemKn, ...susKn, ...drlKn, ...hltKn, ...dueKn, ...hierKn },
+};
 
 const missing = new Set<string>();
 let onMissing: ((key: string, lang: Lang) => void) | null = null;
@@ -72,7 +131,7 @@ export function pick(obj: I18n | Record<string, string> | string | null | undefi
 
 export function mergePacks(...sets: Partial<Packs>[]): Packs {
   const out: Packs = { en: {}, hi: {}, ta: {}, kn: {} };
-  for (const set of sets) for (const l of LANGS) Object.assign(out[l], set[l] ?? {});
+  for (const set of sets) for (const l of ALL_LANGS) Object.assign(out[l], set[l] ?? {});
   return out;
 }
 
@@ -81,8 +140,8 @@ export function readSavedLang(fallback: Lang = "en"): Lang {
     const v = localStorage.getItem(LANG_KEY) as Lang | null;
     if (v && LANGS.includes(v)) return v;
   } catch { /* storage unavailable */ }
-  const nav = (navigator.language || "en").slice(0, 2) as Lang;
-  return LANGS.includes(nav) ? nav : fallback;
+  // English until the person picks another language (Settings, or their account's saved language after sign-in).
+  return fallback;
 }
 
 export function saveLang(lang: Lang) {
@@ -101,11 +160,11 @@ interface Ctx {
 const I18nCtx = createContext<Ctx | null>(null);
 
 export function I18nProvider({ packs, initial, children }: { packs: Partial<Packs>; initial?: Lang; children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(initial ?? readSavedLang());
+  const [lang, setLangState] = useState<Lang>(offered(initial ?? readSavedLang()));
   const [overrides, setOverrides] = useState<Partial<Record<Lang, Pack>>>({});
   const merged = useMemo(() => mergePacks(SHARED, packs), [packs]);
   const t = useMemo(() => makeT(lang, merged, overrides), [lang, merged, overrides]);
-  const setLang = useCallback((l: Lang) => { saveLang(l); setLangState(l); }, []);
+  const setLang = useCallback((l: Lang) => { const on = offered(l); saveLang(on); setLangState(on); }, []);
   useEffect(() => { saveLang(lang); }, [lang]);
   const value = useMemo<Ctx>(() => ({ lang, setLang, t, pick: (o) => pick(o, lang), setOverrides }), [lang, setLang, t]);
   return <I18nCtx.Provider value={value}>{children}</I18nCtx.Provider>;

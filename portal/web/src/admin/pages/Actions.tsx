@@ -39,7 +39,7 @@ export default function Actions() {
 
   return (
     <>
-      <PageHead title={t("nav.actions")} sub={siteId ? siteName(siteId) : t("top.allSites")} tools={<ExportButton onExport={() => downloadCsv("/exports/actions.csv", reg.queryParams, "actions.csv")} />} />
+      <PageHead title={t("nav.actions")} sub={siteId ? siteName(siteId) : t("top.allSites")} tools={<><ExportButton onExport={() => downloadCsv("/exports/actions.csv", reg.queryParams, "actions.csv")} label="CSV" /><ExportButton onExport={() => downloadCsv("/exports/actions.xlsx", reg.queryParams, "actions.xlsx")} label="Excel" /></>} />
       <div className="filters">
         <RegisterSearch reg={reg} placeholder={t("act.searchPh")} />
         <FilterSelect label={t("common.status")} value={reg.filters.status ?? ""} onChange={(v) => reg.setFilter("status", v)} options={STATUSES.map((s) => ({ value: s, label: t(`action.status.${s}`) }))} />
@@ -105,7 +105,7 @@ function ActionDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
             </div>
           ) : null}
           <KV rows={[
-            { k: t("act.sourceCol"), v: d.sourceCaseNo ? <Link to={d.sourceType === "observation" ? `/observations/${d.sourceId}` : d.sourceType === "inspection_answer" ? `/inspections?q=${d.sourceCaseNo}` : "#"}>{t(`act.source.${d.sourceType}`)} {d.sourceCaseNo}</Link> : t(`act.source.${d.sourceType}`) },
+            { k: t("act.sourceCol"), v: d.sourceCaseNo ? <Link to={d.sourceType === "observation" ? `/observations/${d.sourceId}` : d.sourceType === "inspection_answer" ? `/inspections?q=${d.sourceCaseNo}` : d.safetyAuditId ? `/safety-audits/${d.safetyAuditId}` : "#"}>{t(`act.source.${d.sourceType}`)} {d.sourceCaseNo}</Link> : t(`act.source.${d.sourceType}`) },
             { k: t("common.owner"), v: d.ownerName }, { k: t("triage.responsibleEmployer"), v: d.responsibleEmployerId ? employerName(d.responsibleEmployerId) || d.responsibleEmployerId : t("common.ownCompany") },
             { k: t("common.area"), v: areaName(d.siteId, d.areaId) || "—" }, { k: t("triage.actionType"), v: t(`action.type.${d.actionType}`) }, { k: t("triage.controlLevel"), v: t(`control.${d.controlLevel}`) },
             { k: t("common.dueDate"), v: `${fmtDateTime(d.dueAt, lang)}${d.dueAt !== d.originalDueAt ? ` (${t("act.originally")} ${fmtDateTime(d.originalDueAt, lang)})` : ""}` },

@@ -7,6 +7,32 @@ Prices and policies below were checked on 3 Nov 2026 from the providers' pages; 
 
 ---
 
+## 0. Free test server: Render + Neon (added 3 December 2026)
+
+For showing the pilot build on the internet at no cost. **Demo data only.** It is not the production plan below.
+
+| Piece | Where | Free-plan limit |
+|---|---|---|
+| The app | Render, free web service, Singapore | Sleeps after 15 minutes without use and takes about a minute to wake. While it sleeps nothing runs: no morning reminders, no escalations |
+| The database | Neon, free plan | 1 GB, no backups, pauses when idle. It has **no expiry date**, which is why it replaces Render's free database (that one expires after 30 days) |
+| Photos and documents | Inside the database | Count towards the 1 GB |
+
+What you do (about 30 minutes). Passwords and the connection string are yours to type; nobody else needs them.
+
+1. **Neon.** Sign up at neon.com (no card). Create a project: name `safeworks`, PostgreSQL 16, region **AWS Singapore** (the same city as the Render server). On the project page press **Connect**, switch **Connection pooling off**, and copy the connection string. It starts with `postgresql://` and ends with `sslmode=require&channel_binding=require`. Paste it as it is; the app drops the last setting, which its driver cannot use.
+2. **Render.** Dashboard → **New → Blueprint** → choose `Julyraj/claude-safeworks-india`. If the repository is not listed, use "Configure account" to give Render's GitHub app access to it. Set **Blueprint Path** to `render.free.yaml`.
+3. Render asks for three values: `DATABASE_URL` (the Neon string), `SEED_ADMIN_PASSWORD` (for the `ADMIN01` login; 8 or more characters with letters and numbers) and `DEMO_PASSWORD` (for the sample users; leave empty to reuse the admin password). Press **Apply**.
+4. Wait for the first deploy (about 10 minutes: it builds the image, creates the tables and loads the demo company). The address is shown at the top of the service page, like `https://safeworks-pilot.onrender.com`. `/api/v1/health` should answer `{"ok":true…}`.
+5. Open the address for the field app and `/admin/` for the console. Sign in with the sample users (`SO-TN1`, `OWN-TN1-1`, `WORKER-TN1-1`, `HSE01` …) and the demo password. Site heads and the HSE manager set up an authenticator app at first sign-in.
+6. If the old `safeworks-portal` service from the original repository is still in your Render workspace, suspend or delete it: free services share 750 hours a month.
+
+Things to know:
+
+- The blueprint deploys the branch `feature/ehs-environment-ims` on every push, because the pilot work is not on `main` yet and this repository has no CI checks to wait for. After pull request #1 is merged, change `branch` in `render.free.yaml` to `main`.
+- Do not delete and recreate the Render service casually: it would make a new encryption key, and health findings, phone numbers and authenticator secrets stored under the old key could no longer be read. Reset the Neon database at the same time if you do.
+- To start again with a clean demo company: in Neon, delete the project's database contents (or create a new project and replace `DATABASE_URL`), then redeploy.
+- Neon is a new company holding the data. That is acceptable for synthetic demo users and not for real workers; real use goes to the production plan below.
+
 ## 1. The clock
 
 | Date | What happens |

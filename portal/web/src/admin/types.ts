@@ -78,5 +78,5 @@ export type AttentionKind =
 
 export interface AttentionItem { kind: AttentionKind; count: number; tone: "red" | "orange" | "amber" | "blue" | "grey"; to: string; detail?: string }
 
-export const ADMIN_ROLES: Role[] = ["admin", "hse_manager", "site_head", "site_safety_officer", "auditor"];
+export const ADMIN_ROLES: Role[] = ["admin", "hse_manager", "site_head", "site_safety_officer", "auditor", "ceo", "ho_safety_officer"];
 export const STATUS_LABELS: StatusLabel[] = ["verified_primary", "verified_secondary", "voluntary_standard", "company_standard", "reference_to_confirm"];

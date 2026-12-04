@@ -1,6 +1,6 @@
 /* Organisation settings: name / legal name / address / phone, MFA-required roles, SLAs, quiet hours, caps, duplicate window, languages, photo quality. */
 import { useEffect, useState } from "react";
-import { useI18n, LANGS, LANG_NAMES } from "../../shared/i18n";
+import { useI18n, LANGS, LANG_NAMES, MULTI_LANG } from "../../shared/i18n";
 import type { Lang, Role } from "../../shared/types";
 import { Button, Card, CardHead, ErrorCard, Field, Form, Input, Select, Skeleton, Textarea, useToast } from "../../shared/ui";
 import { useLoad } from "../../shared/hooks";
@@ -9,7 +9,7 @@ import { useAuth } from "../auth";
 import type { OrgSettingsAdmin } from "../types";
 import { ChipsSelect, PageHead, StatusTag } from "../components";
 
-const MFA_ROLES: Role[] = ["admin", "hse_manager", "site_head", "site_safety_officer", "auditor", "verifier", "action_owner"];
+const MFA_ROLES: Role[] = ["admin", "ceo", "hse_manager", "ho_safety_officer", "site_head", "department_head", "site_incharge", "site_safety_officer", "auditor", "verifier", "action_owner"];
 
 export default function Settings() {
   const { t } = useI18n();
@@ -49,10 +49,12 @@ export default function Settings() {
           <Field label={t("settings.mfaRoles")} hint={<span className="row" style={{ gap: 6 }}>{t("settings.mfaRolesHint")} {label("mfa_roles")}</span>}>
             <ChipsSelect ariaLabel={t("settings.mfaRoles")} options={MFA_ROLES.map((r) => ({ value: r, label: t(`role.${r}`) }))} value={f.mfaRequiredRoles} onChange={(v) => canEdit && setF({ ...f, mfaRequiredRoles: v })} />
           </Field>
+          {MULTI_LANG ? (<>
           <Field label={t("settings.languages")} hint={t("settings.languagesHint")}>
             <ChipsSelect ariaLabel={t("settings.languages")} options={LANGS.map((l) => ({ value: l, label: LANG_NAMES[l] }))} value={f.languages} onChange={(v) => canEdit && setF({ ...f, languages: LANGS.filter((l) => v.includes(l) || l === "en") })} />
           </Field>
           <Field label={t("settings.defaultLanguage")}><Select value={f.defaultLanguage} onChange={(e) => setF({ ...f, defaultLanguage: e.target.value as Lang })} disabled={!canEdit}>{f.languages.map((l) => <option key={l} value={l}>{LANG_NAMES[l]}</option>)}</Select></Field>
+          </>) : null}
         </Card>
         <Card>
           <CardHead title={t("settings.slas")} kicker={t("status.tagHint")} />

@@ -5,6 +5,8 @@ Responses are built as plain camelCase dicts by `views.py` (fast path through or
 """
 from __future__ import annotations
 
+import re
+
 from datetime import datetime
 from typing import Any, ClassVar, Literal, TypeVar
 
@@ -15,21 +17,22 @@ from typing_extensions import Annotated
 from .errors import bad_request
 
 Lang = Literal["en", "hi", "ta", "kn"]
-Role = Literal["reporter", "action_owner", "verifier", "site_safety_officer", "site_head", "hse_manager", "admin", "auditor"]
+Role = Literal["reporter", "action_owner", "verifier", "site_safety_officer", "site_incharge", "department_head", "site_head", "ho_safety_officer",
+               "hse_manager", "ceo", "admin", "site_admin", "auditor"]
 Band = Literal["low", "moderate", "high", "extreme"]
-ObservationType = Literal["good_practice", "unsafe_act", "unsafe_condition", "near_miss"]
+ObservationType = Literal["good_practice", "unsafe_act", "unsafe_condition", "near_miss", "accident", "injury", "occupational_illness", "property_damage", "environmental_event", "unclassified"]
 Channel = Literal["app", "web", "qr", "on_behalf"]
 ReporterType = Literal["employee", "contractor", "temporary", "visitor"]
 EstablishmentType = Literal["factory", "hazardous_process_factory", "construction_site", "mine", "port", "plantation", "office", "other"]
 AreaType = Literal["production", "utilities", "store", "yard", "scaffold_zone", "excavation_zone", "substation", "office", "canteen", "gate", "labour_camp", "loading_bay", "other"]
-AssetClass = Literal["lifting_appliance", "lifting_gear", "pressure_plant", "boiler", "extinguisher", "first_aid_box", "ladder", "scaffold", "harness", "earth_pit", "insulating_mat", "rcd", "earth_moving", "vehicle", "machine", "other"]
+AssetClass = Literal["lifting_appliance", "lifting_gear", "pressure_plant", "boiler", "extinguisher", "first_aid_box", "ladder", "scaffold", "harness", "earth_pit", "insulating_mat", "rcd", "earth_moving", "vehicle", "machine", "other", "hydrant", "hose_reel", "fire_alarm", "smoke_detector", "sprinkler", "fire_pump", "emergency_light", "fire_exit", "assembly_point"]
 ControlLevel = Literal["elimination", "substitution", "engineering", "administrative", "ppe"]
 ActionType = Literal["correction", "corrective", "preventive", "improvement"]
 VerificationMethod = Literal["re_inspection", "observation_sampling", "recurrence_check", "audit"]
 TriageDecision = Literal["accept_assign", "accept_fixed_on_spot", "return_to_reporter", "reviewed_no_action", "merge_duplicate", "discard", "escalate_incident"]
 AnswerType = Literal["pass_fail_na", "number", "text", "photo", "signature", "date", "single_choice", "multi_choice"]
 StatusLabel = Literal["verified_primary", "verified_secondary", "voluntary_standard", "company_standard", "reference_to_confirm"]
-SourceType = Literal["observation", "inspection_answer", "incident", "root_cause", "examination", "committee_recommendation", "permit_audit", "manual"]
+SourceType = Literal["observation", "inspection_answer", "incident", "root_cause", "examination", "committee_recommendation", "permit_audit", "manual", "environmental_exception", "audit_finding", "chemical_spill", "drill_finding"]
 RunTrigger = Literal["scheduled", "spot", "after_incident", "after_change", "weather_event"]
 
 Str500 = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
@@ -183,6 +186,10 @@ class ObservationCreate(In):
     extra: dict[str, Any] = Field(default_factory=dict)
     media: list[MediaRef] = Field(default_factory=list)
     on_behalf_of: OnBehalfOf | None = None
+    # Where the point came from. Only a safety officer may say "safety walk" or "checklist"; everyone else's is general.
+    origin: Literal["general", "safety_walk", "checklist"] = "general"
+    origin_run_id: UuidStr | None = None
+    origin_note: Str500 = ""
 
 
 class ActionDraft(In):
@@ -192,6 +199,7 @@ class ActionDraft(In):
     action_type: ActionType = "corrective"
     control_level: ControlLevel = "administrative"
     owner_user_id: UuidStr
+    department_id: UuidStr | None = None  # the department responsible; the responsible person's own when left out
     responsible_employer_id: UuidStr | None = None
     band: Band | None = None
     due_at: datetime | None = None
@@ -441,6 +449,13 @@ class QrObservationCreate(In):
 
 
 # ---------- admin ----------
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v):
+        return _phone_ok(v)
+
+
 class I18nText(Loose):
     en: Str500 = ""
     hi: Str500 | None = None
@@ -458,7 +473,7 @@ class WorkingCalendar(In):
 
 
 class SiteIn(Edit):
-    echo_keys = frozenset({"areas", "qrCodes"})
+    echo_keys = frozenset({"areas", "qrCodes", "peopleCount", "areaCount", "admins"})
 
     code: Annotated[str, StringConstraints(pattern=r"^[A-Z0-9]{2,6}$")] | None = None
     name: I18nText | None = None
@@ -542,6 +557,23 @@ class RoleGrant(In):
     expires_at: datetime | None = None
 
 
+class MemberIn(In):
+    """Add a person who already has an account to a site, by their exact employee code or email."""
+    login: Annotated[str, StringConstraints(min_length=1, max_length=200, strip_whitespace=True)]
+    role: Role
+    medical_data: bool = False
+
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")  # same rule as the console form
+PHONE_RE = re.compile(r"^[+\d][\d\s-]{6,15}$")  # same rule as the console and QR forms
+
+
+def _phone_ok(v):
+    if v and not PHONE_RE.match(v):
+        raise ValueError("Enter a valid phone number.")
+    return v
+
+
 class UserCreate(In):
     name: Str200
     employee_code: Str200 = ""
@@ -549,6 +581,7 @@ class UserCreate(In):
     login_type: Literal["employee_code", "email", "enrolment_code"] = "employee_code"
     language: Lang = "en"
     employer_id: UuidStr | None = None
+    department_id: UuidStr | None = None
     trade: Str200 = ""
     phone: Annotated[str, StringConstraints(max_length=30)] = ""
     roles: list[RoleGrant] = Field(default_factory=list)
@@ -557,23 +590,41 @@ class UserCreate(In):
     @field_validator("email")
     @classmethod
     def _email(cls, v: str) -> str:
-        if v and ("@" not in v or " " in v):
+        if v and not EMAIL_RE.match(v):
             raise ValueError("Enter a valid email address.")
         return v.lower()
 
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v):
+        return _phone_ok(v)
+
 
 class UserUpdate(Edit):
-    echo_keys = frozenset({"personId", "status", "mfaEnabled", "mustChangePassword", "lockedUntil", "failedAttempts", "lastLoginAt", "roles", "employerName", "devices"})
+    echo_keys = frozenset({"personId", "status", "mfaEnabled", "mustChangePassword", "lockedUntil", "failedAttempts", "lastLoginAt", "roles", "employerName", "departmentName", "devices"})
 
     name: Str200 | None = None
     email: Str200 | None = None
     employee_code: Str200 | None = None
     language: Lang | None = None
     employer_id: UuidStr | None = None
+    department_id: UuidStr | None = None  # sent as null → no department; left out → unchanged
     trade: Str200 | None = None
     phone: Annotated[str, StringConstraints(max_length=30)] | None = None
     expires_at: datetime | None = None
     login_type: Literal["employee_code", "email", "enrolment_code"] | None = None
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str | None) -> str | None:
+        if v and not EMAIL_RE.match(v):
+            raise ValueError("Enter a valid email address.")
+        return v
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v):
+        return _phone_ok(v)
 
 
 class RolesBody(In):
@@ -590,10 +641,27 @@ class PersonIn(Edit):
 
     full_name: Str200
     employer_id: UuidStr | None = None
+    department_id: UuidStr | None = None
     phone: Annotated[str, StringConstraints(max_length=30)] = ""
     preferred_language: Lang = "en"
     trade: Str200 = ""
     worker_type: Literal["employee", "contract", "contractor", "temporary", "visitor"] = "employee"
+    active: bool = True
+    site_ids: list[UuidStr] = Field(default_factory=list)  # the sites the person is listed under (migration 022)
+    reason: Str2000 = ""
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v):
+        return _phone_ok(v)
+
+
+class DepartmentIn(Edit):
+    echo_keys = frozenset({"memberCount"})
+
+    code: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,20}$")]
+    name: I18nText
+    sort: int = 0
     active: bool = True
     reason: Str2000 = ""
 
@@ -606,10 +674,22 @@ class ContractorIn(Edit):
     contact_name: Str200 = ""
     phone: Annotated[str, StringConstraints(max_length=30)] = ""
     email: Str200 = ""
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        if v and not EMAIL_RE.match(v):
+            raise ValueError("Enter a valid email address.")
+        return v
     trades: list[Str200] = Field(default_factory=list)
     site_ids: list[UuidStr] = Field(default_factory=list)
     active: bool = True
     reason: Str2000 = ""
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v):
+        return _phone_ok(v)
 
 
 class ExtraFieldIn(In):

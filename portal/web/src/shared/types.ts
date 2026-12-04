@@ -9,17 +9,31 @@ export type Role =
   | "reporter"
   | "action_owner"
   | "verifier"
-  | "site_safety_officer"
-  | "site_head"
-  | "hse_manager"
-  | "admin"
+  | "site_safety_officer" // safety officer of one site or plant
+  | "site_incharge" // site in-charge (construction site) / department in-charge (plant)
+  | "department_head" // department head (plant) / site manager (construction site)
+  | "site_head" // plant head / project head
+  | "ho_safety_officer" // head-office safety officer: every site, read-only
+  | "hse_manager" // EHS Head
+  | "ceo" // every site, read-only
+  | "admin" // main administrator: every site and plant
+  | "site_admin" // administrator of one site or plant: its people, logins, roles and locations
   | "auditor";
 
-export const STAFF_ROLES: Role[] = ["site_safety_officer", "site_head", "hse_manager", "admin"];
-export const ALL_SITES_ROLES: Role[] = ["hse_manager", "admin", "auditor"];
+export const STAFF_ROLES: Role[] = ["site_safety_officer", "site_head", "hse_manager", "admin", "site_admin"];
+export const ALL_SITES_ROLES: Role[] = ["hse_manager", "admin", "auditor", "ceo", "ho_safety_officer"];
+/** See every record of their sites and change nothing. */
+export const OVERSIGHT_ROLES: Role[] = ["auditor", "ceo", "ho_safety_officer"];
+/** The site group: reads what the safety officer has approved and posted. */
+export const GROUP_ROLES: Role[] = ["site_incharge", "department_head"];
+/** Every role in the order of the company's hierarchy, for pickers. */
+export const ALL_ROLES: Role[] = ["reporter", "action_owner", "verifier", "site_safety_officer", "site_incharge", "department_head", "site_head", "ho_safety_officer", "hse_manager", "ceo", "admin", "site_admin", "auditor"];
+/** What a site administrator may give at their own site (the main administrator names the site administrators). */
+export const SITE_ADMIN_GRANTS: Role[] = ["reporter", "action_owner", "verifier", "site_safety_officer", "site_incharge", "department_head", "site_head"];
+export type ObservationOrigin = "general" | "safety_walk" | "checklist";
 
 export type Band = "low" | "moderate" | "high" | "extreme";
-export type ObservationType = "good_practice" | "unsafe_act" | "unsafe_condition" | "near_miss";
+export type ObservationType = "good_practice" | "unsafe_act" | "unsafe_condition" | "near_miss" | "accident" | "injury" | "occupational_illness" | "property_damage" | "environmental_event" | "unclassified";
 export type ObservationStatus = "submitted" | "returned" | "merged" | "discarded" | "closed" | "action_assigned" | "escalated";
 export type ActionStatus = "open" | "in_progress" | "completed" | "verified" | "reopened" | "disputed" | "cancelled";
 export type RunStatus = "scheduled" | "in_progress" | "completed" | "closed" | "missed" | "cancelled" | "reopened";
@@ -31,7 +45,8 @@ export type AreaType =
   | "office" | "canteen" | "gate" | "labour_camp" | "loading_bay" | "other";
 export type AssetClass =
   | "lifting_appliance" | "lifting_gear" | "pressure_plant" | "boiler" | "extinguisher" | "first_aid_box" | "ladder"
-  | "scaffold" | "harness" | "earth_pit" | "insulating_mat" | "rcd" | "earth_moving" | "vehicle" | "machine" | "other";
+  | "scaffold" | "harness" | "earth_pit" | "insulating_mat" | "rcd" | "earth_moving" | "vehicle" | "machine" | "other"
+  | "hydrant" | "hose_reel" | "fire_alarm" | "smoke_detector" | "sprinkler" | "fire_pump" | "emergency_light" | "fire_exit" | "assembly_point";
 export type ControlLevel = "elimination" | "substitution" | "engineering" | "administrative" | "ppe";
 export type ActionType = "correction" | "corrective" | "preventive" | "improvement";
 export type VerificationMethod = "re_inspection" | "observation_sampling" | "recurrence_check" | "audit";
@@ -63,6 +78,7 @@ export interface EnrolRequest { code: string; newPassword: string; deviceUuid?: 
 
 export interface SiteRole { siteId: string | null; role: Role; medicalData: boolean; expiresAt?: string | null }
 export interface Me {
+  approvedEmergencyInstructions?: Record<string,{instructions:I18n;procedure_ref:string;revision:number;approved_at?:string}>;
   id: string;
   name: string;
   employeeCode: string;
@@ -74,6 +90,7 @@ export interface Me {
   roles: SiteRole[];
   sites: Site[]; // sites in scope (all active sites for all-sites roles)
   employerId: string | null;
+  departmentId?: string | null; // 2.1: company-wide department (null = none)
   org: { id: string; name: string; settings: OrgSettings };
   privacyNoticeVersion: number; // current notice version
   privacyAckedVersion: number | null;
@@ -118,7 +135,10 @@ export interface Site {
   riskMatrixVersionId: string | null;
   hazardousProcess: boolean;
   workingCalendar: { weeklyOff: number[]; shiftStart: string; shiftEnd: string };
-  workerCount: number | null;
+  workerCount: number | null; // the planned number of employees, set by the main administrator
+  peopleCount?: number | null; // people added so far (console only)
+  areaCount?: number | null;
+  admins?: { id: string; name: string; employeeCode: string }[]; // the site administrators (console only)
   siteHeadUserId: string | null;
   active: boolean;
   version: number;
@@ -144,8 +164,9 @@ export interface Contractor {
   id: string; name: string; isOwnCompany: boolean; parentId: string | null; registrationNo: string; contactName: string; phone: string; email: string;
   trades: string[]; siteIds: string[]; active: boolean; updatedAt: string;
 }
-export interface Person { id: string; fullName: string; employerId: string | null; phoneMasked: string; preferredLanguage: Lang; trade: string; workerType: ReporterType; active: boolean }
-export interface DirectoryUser { id: string; name: string; employeeCode: string; employerId: string | null; roles: SiteRole[]; active: boolean }
+export interface Department { id: string; code: string; name: I18n; active: boolean; sort: number; memberCount?: number | null; version: number; updatedAt: string }
+export interface Person { id: string; fullName: string; employerId: string | null; departmentId?: string | null; phoneMasked: string; preferredLanguage: Lang; trade: string; workerType: ReporterType; active: boolean }
+export interface DirectoryUser { id: string; name: string; employeeCode: string; employerId: string | null; departmentId?: string | null; roles: SiteRole[]; active: boolean }
 export interface RiskMatrixVersion {
   id: string; matrixId: string; name: string; size: 3 | 4 | 5; version: number; status: "draft" | "active" | "retired"; effectiveFrom: string | null;
   likelihoodLabels: { v: number; label: I18n }[];
@@ -220,6 +241,9 @@ export interface ObservationCreate {
   extra?: Record<string, unknown>; // category extra fields
   media: MediaRef[]; // text first; bytes follow through POST /media/{clientUuid}
   onBehalfOf?: { name: string; employerId?: string | null } | null;
+  origin?: ObservationOrigin; // safety officers only: where the point came from
+  originRunId?: string | null; // the checklist run, when origin is "checklist"
+  originNote?: string;
 }
 export interface ObservationSummary {
   id: string;
@@ -247,6 +271,9 @@ export interface ObservationSummary {
   totalActions: number;
   criticalAckedAt: string | null;
   mine: boolean; // reported by the viewer (works for anonymous via the seal)
+  origin?: ObservationOrigin;
+  originNote?: string;
+  sharedAt?: string | null; // posted to the site group when a safety officer approved and assigned it
   version: number;
   updatedAt: string;
 }
@@ -256,6 +283,8 @@ export interface TriageRecord {
 }
 export interface Comment { id: string; kind: "comment" | "return_question" | "reporter_reply" | "system" | "rejected_offline_decision"; userName: string | null; body: string; createdAt: string; mine: boolean }
 export interface ObservationDetail extends ObservationSummary {
+  originRunId?: string | null;
+  originRunCaseNo?: string | null; // the checklist the point came from
   assetId: string | null;
   lat: number | null;
   lng: number | null;
@@ -293,6 +322,7 @@ export interface ActionDraft {
   actionType: ActionType;
   controlLevel: ControlLevel;
   ownerUserId: string;
+  departmentId?: string | null; // the department responsible; the responsible person's own when left out
   responsibleEmployerId?: string | null;
   band?: Band; // defaults to the observation's band
   dueAt?: string; // defaults from the due-date rule
@@ -325,14 +355,16 @@ export interface ActionSummary {
   caseNo: string;
   siteId: string;
   areaId: string | null;
-  sourceType: "observation" | "inspection_answer" | "incident" | "root_cause" | "examination" | "committee_recommendation" | "permit_audit" | "manual";
+  sourceType: "observation" | "inspection_answer" | "incident" | "root_cause" | "examination" | "committee_recommendation" | "permit_audit" | "manual" | "safety_audit_point";
   sourceId: string | null;
   sourceCaseNo: string | null;
+  safetyAuditId?: string | null; // the safety audit this point belongs to
   title: string;
   band: Band;
   status: ActionStatus;
   ownerUserId: string;
   ownerName: string;
+  departmentId?: string | null; // the owner's department when the action was assigned
   responsibleEmployerId: string | null;
   dueAt: string;
   originalDueAt: string;
@@ -462,6 +494,7 @@ export interface SyncPullResponse {
   assets: Asset[];
   categories: Category[];
   contractors: Contractor[];
+  departments?: Department[];
   directory: DirectoryUser[]; // people the viewer may assign to or see as names
   matrixVersions: RiskMatrixVersion[];
   dueDateRules: DueDateRule[];
@@ -505,6 +538,7 @@ export interface Dashboard {
 
 /* ---------- public QR form ---------- */
 export interface QrInfo {
+  emergency?: {instructions:I18n;procedure_ref:string;revision:number}|null;
   token: string; site: { id: string; code: string; name: I18n }; area: { id: string; name: I18n } | null; asset: { id: string; tagNo: string; assetClass: AssetClass } | null;
   categories: Category[]; languages: Lang[]; defaultLanguage: Lang; privacyNotice: Record<Lang, string>; orgName: string; maxPhotos: number;
 }
@@ -520,12 +554,25 @@ export interface Paged<T> { items: T[]; total: number; page: number; pageSize: n
 export interface UserAdmin {
   id: string; name: string; personId: string | null; employeeCode: string; email: string; loginType: Me["loginType"]; status: "active" | "suspended" | "deactivated";
   language: Lang; mfaEnabled: boolean; mustChangePassword: boolean; lockedUntil: string | null; failedAttempts: number; expiresAt: string | null; lastLoginAt: string | null;
-  roles: SiteRole[]; employerId: string | null; employerName: string | null; devices: { id: string; platform: string; appVersion: string; lastSeenAt: string; revokedAt: string | null }[]; createdAt: string;
+  roles: SiteRole[]; manageable?: boolean; worksElsewhere?: boolean; employerId: string | null; employerName: string | null; departmentId?: string | null; departmentName?: string | null; devices: { id: string; platform: string; appVersion: string; lastSeenAt: string; revokedAt: string | null }[]; createdAt: string;
 }
-export interface UserCreate { name: string; employeeCode?: string; email?: string; loginType: Me["loginType"]; language: Lang; employerId?: string | null; trade?: string; phone?: string; roles: { siteId: string | null; role: Role; medicalData?: boolean; expiresAt?: string | null }[]; expiresAt?: string | null }
+export interface UserCreate { name: string; employeeCode?: string; email?: string; loginType: Me["loginType"]; language: Lang; employerId?: string | null; departmentId?: string | null; trade?: string; phone?: string; roles: { siteId: string | null; role: Role; medicalData?: boolean; expiresAt?: string | null }[]; expiresAt?: string | null }
 export interface QrCode { id: string; token: string; targetType: "site" | "area" | "asset"; targetId: string; targetName: string; label: string; prefill: Record<string, unknown>; active: boolean; scanCount: number; lastScanAt: string | null; createdAt: string; url: string }
 export interface AuditRow { id: number; at: string; actorName: string | null; actorRole: string; siteCode: string | null; action: string; recordType: string; recordId: string; changes: Record<string, unknown>; reason: string; hash: string }
 export interface AuditVerify { ok: boolean; rows: number; firstBadId: number | null; checkedAt: string }
 export interface TranslationPack { lang: Lang; total: number; translated: number; missing: string[]; overrides: Record<string, string> }
 export interface Health { serverTime: string; version: string; db: "ok" | "error"; storageDriver: "disk" | "db"; queuedEmails: number; failedNotifications24h: number; syncRejected24h: number; devicesByVersion: { appVersion: string; count: number }[]; lastJobRuns: { key: string; at: string }[]; backups: { lastAt: string | null; note: string } }
 export interface ImportResult { created: number; updated: number; skipped: number; errors: { row: number; message: string }[]; tempPasswords?: Record<string, string> } // tempPasswords: users import only, employee code → one-time password
+
+/* ---------------------------------------------------------------- insights (2.1) */
+export type InsightLevel = "me" | "department" | "site";
+export interface InsightCount { key: string; count: number }
+export interface Insights {
+  level: InsightLevel; siteIds: string[]; from: string; to: string; bucket: "week" | "month";
+  departmentId: string | null; departmentName: I18n | null;
+  reports: { total: number; goodPractice: number; atRisk: number; nearMiss: number; open: number; closed: number; dangerNow: number; fixedOnSpot: number };
+  actions: { assigned: number; open: number; overdue: number; awaitingVerification: number; verified: number; onTimePct: number | null };
+  byType: InsightCount[]; byStatus: InsightCount[]; byBand: InsightCount[]; byCategory: InsightCount[]; actionsByStatus: InsightCount[];
+  trend: { period: string; reports: number; atRisk: number; good: number; actionsClosed: number }[];
+  byDepartment: { departmentId: string; code: string; name: I18n; reports: number; assigned: number; open: number; overdue: number }[];
+}

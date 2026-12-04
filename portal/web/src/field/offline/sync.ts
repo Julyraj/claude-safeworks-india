@@ -239,6 +239,7 @@ export async function pull(force = false): Promise<SyncPullResponse | null> {
     ...(full || res.assets?.length ? { assets: mergeById(full ? [] : await refOf("assets"), res.assets, deleted.asset) } : {}),
     ...(full || res.categories?.length ? { categories: mergeById(full ? [] : await refOf("categories"), res.categories, deleted.category) } : {}),
     ...(full || res.contractors?.length ? { contractors: mergeById(full ? [] : await refOf("contractors"), res.contractors, deleted.contractor) } : {}),
+    ...(full || res.departments?.length ? { departments: mergeById(full ? [] : await refOf("departments"), res.departments ?? [], deleted.department) } : {}),
     ...(full || res.directory?.length ? { directory: mergeById(full ? [] : await refOf("directory"), res.directory, deleted.user) } : {}),
     ...(full || res.matrixVersions?.length ? { matrixVersions: mergeById(full ? [] : await refOf("matrixVersions"), res.matrixVersions) } : {}),
     ...(full || res.dueDateRules?.length ? { dueDateRules: full ? res.dueDateRules : mergeById(await refOf("dueDateRules"), res.dueDateRules) } : {}),
@@ -308,9 +309,11 @@ export async function syncNow(): Promise<void> {
       logit("error", `sync crashed: ${errorText(e)}`);
       set({ lastError: errorText(e) });
     } finally {
-      await recount();
       set({ syncing: false });
       running = null;
+      // F27: recount() also schedules the next retry, but skips that while a run is in progress, so it must run after
+      // `running` is cleared; before, a failed attempt was retried only by the 2-minute timer instead of its back-off.
+      await recount();
       if (again) { again = false; void syncNow(); }
     }
   })();
@@ -336,6 +339,9 @@ export async function startSync(): Promise<void> {
   window.addEventListener("offline", onOffline);
   document.addEventListener("visibilitychange", onVisible);
   timer = window.setInterval(() => { if (navigator.onLine) void syncNow(); }, 120_000);
+  // F26: the app can be closed while offline and reopened online without an "online" event. Items that failed only
+  // because there was no connection must not wait out their old backoff, so clear it on start when we are online.
+  if (navigator.onLine) await clearBackoff();
   kick(50);
 }
 export function stopSync() {

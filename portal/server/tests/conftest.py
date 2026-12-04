@@ -23,6 +23,9 @@ sys.path.insert(0, str(SERVER / "scripts"))
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "postgres://safeworks:safeworks@127.0.0.1:55432/safeworks_test")
 os.environ.setdefault("STORAGE_DIR", tempfile.mkdtemp(prefix="sw-test-"))
 os.environ["RUN_JOBS"] = "false"
+# The product offers English only for now. The tests keep all four languages on so the translation machinery stays
+# covered; test_english_only.py switches the others off and checks what people then see.
+os.environ["LANGUAGES"] = "en,hi,ta,kn"
 os.environ["USER_RATE_LIMIT"] = "100000"
 os.environ["QR_PER_IP_HOUR"] = "100000"
 os.environ["EXPORTS_PER_HOUR"] = "100000"
@@ -63,6 +66,9 @@ async def _prepare(ids: dict) -> None:
             a, b = sites["TN1"], sites["TN2"]
             ids["so1"] = await seed.ensure_user(c, org_id, "SO1", "Officer One", pw, [("site_safety_officer", a)], email="so1@test.local", login_type="email")
             ids["so2"] = await seed.ensure_user(c, org_id, "SO2", "Officer Two", pw, [("site_safety_officer", a)])
+            # a third officer who takes no part in the work under test: closures are approved by safety officers, not by the
+            # separate "verifier" role (owner decision, 4 December 2026)
+            ids["so3"] = await seed.ensure_user(c, org_id, "SO3", "Officer Three", pw, [("site_safety_officer", a)])
             ids["sh1"] = await seed.ensure_user(c, org_id, "SH1", "Site Head One", pw, [("site_head", a)])
             ids["ver1"] = await seed.ensure_user(c, org_id, "VER1", "Verifier One", pw, [("verifier", a)])
             ids["own1"] = await seed.ensure_user(c, org_id, "OWN1", "Owner One", pw, [("action_owner", a)], employer_id=own["id"])
@@ -72,6 +78,16 @@ async def _prepare(ids: dict) -> None:
             ids["sob"] = await seed.ensure_user(c, org_id, "SOB", "Officer B", pw, [("site_safety_officer", b)])
             ids["hse"] = await seed.ensure_user(c, org_id, "HSE", "HSE Manager", pw, [("hse_manager", None)], email="hse@test.local", login_type="email")
             ids["aud"] = await seed.ensure_user(c, org_id, "AUD", "Auditor", pw, [("auditor", None)])
+            # the company hierarchy (migration 019): a department with its head and one responsible person, a site in-charge
+            # without a department, and the two read-only accounts above the sites
+            dept = await db.one("insert into departments (org_id, code, name_i18n) values ($1, 'MECH', '{\"en\": \"Mechanical\"}') returning id", [org_id], c)
+            ids["deptMech"] = dept["id"]
+            ids["dh1"] = await seed.ensure_user(c, org_id, "DH1", "Department Head One", pw, [("department_head", a)])
+            ids["si1"] = await seed.ensure_user(c, org_id, "SI1", "Site Incharge One", pw, [("site_incharge", a)])
+            ids["own3"] = await seed.ensure_user(c, org_id, "OWN3", "Owner Three", pw, [("action_owner", a)], employer_id=own["id"])
+            await c.execute("update people set department_id = $1 where id in (select person_id from users where id = any($2::uuid[]))", dept["id"], [ids["dh1"], ids["own3"]])
+            ids["ceo"] = await seed.ensure_user(c, org_id, "CEO", "Chief Executive", pw, [("ceo", None)])
+            ids["hoso"] = await seed.ensure_user(c, org_id, "HOSO", "Head Office Officer", pw, [("ho_safety_officer", None)])
             # the test site head, HSE and admin are exempt from MFA except in the MFA test (which enrols ADMIN01)
             await c.execute("update organisations set settings = settings || '{\"mfaRequiredRoles\": [\"admin\"]}'::jsonb where id = $1", org_id)
             areas = await db.q("select id, code from areas where site_id = $1 order by sort", [a], c)
@@ -154,7 +170,7 @@ class Ctx:
                 assert self.upload(who, u["url"], PHOTO2).status_code == 200
         return r
 
-    def verify(self, action_id: str, who="VER1", result="effective", reason=""):
+    def verify(self, action_id: str, who="SO3", result="effective", reason=""):
         return self.post(who, f"/api/v1/actions/{action_id}/verify", {"clientUuid": str(uuid.uuid4()), "result": result, "method": "re_inspection", "reason": reason, "capturedAt": now_iso()})
 
 
@@ -194,7 +210,7 @@ def ctx():
 
     with TestClient(app) as client:
         c = Ctx(client, ids)
-        for u in ["SO1", "SO2", "SH1", "VER1", "OWN1", "OWN2", "W1", "W2", "SOB", "HSE"]:
+        for u in ["SO1", "SO2", "SO3", "SH1", "VER1", "OWN1", "OWN2", "OWN3", "W1", "W2", "SOB", "HSE", "DH1", "SI1", "CEO", "HOSO"]:
             r = c.login(u)
             assert r.status_code == 200, f"login {u}: {r.text}"
             c.tokens[u] = r.json()["token"]

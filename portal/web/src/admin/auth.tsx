@@ -16,7 +16,8 @@ export interface Perms {
   isSiteHead: (siteId?: string | null) => boolean;
   isOfficer: (siteId?: string | null) => boolean; // site_safety_officer, site_head or hse_manager at the site (or all sites)
   canTriage: boolean; // officer and above somewhere; admin never
-  canConfigurePeople: boolean; // admin
+  isSiteAdmin: (siteId?: string | null) => boolean; // site administrator of the site (of any site when none is given); the main administrator everywhere
+  canConfigurePeople: boolean; // main administrator, or site administrator of a site
   canConfigureSafety: boolean; // hse_manager
   canSiteConfig: (siteId?: string | null) => boolean; // areas, QR, schedules, template copies
   readOnly: boolean; // auditor
@@ -47,7 +48,8 @@ function permsFor(me: Me | null): Perms {
   const has = (r: Role, siteId?: string | null) => roles.some((x) => x.role === r && (x.siteId === null || !siteId || x.siteId === siteId));
   const isHse = has("hse_manager");
   const isAdmin = has("admin");
-  const isAuditor = has("auditor") && !isAdmin && !isHse;
+  // auditor, CEO and head-office safety officer: every menu an auditor has, and nothing can be changed
+  const isAuditor = (has("auditor") || has("ceo") || has("ho_safety_officer")) && !isAdmin && !isHse;
   const officer = (siteId?: string | null) => has("site_safety_officer", siteId) || has("site_head", siteId) || isHse;
   return {
     roles: [...new Set(roles.map((r) => r.role))],
@@ -57,10 +59,11 @@ function permsFor(me: Me | null): Perms {
     isSiteHead: (siteId) => has("site_head", siteId) || isHse,
     isOfficer: officer,
     canTriage: roles.some((r) => r.role === "site_safety_officer" || r.role === "site_head" || r.role === "hse_manager"),
-    canConfigurePeople: isAdmin,
+    isSiteAdmin: (siteId) => isAdmin || has("site_admin", siteId),
+    canConfigurePeople: isAdmin || has("site_admin"),
     canConfigureSafety: isHse,
-    canSiteConfig: (siteId) => isAdmin || officer(siteId),
-    readOnly: isAuditor,
+    canSiteConfig: (siteId) => isAdmin || officer(siteId) || has("site_admin", siteId),
+    readOnly: isAuditor && roles.every((r) => r.role === "auditor" || r.role === "ceo" || r.role === "ho_safety_officer"),
     auditorExpiresAt: roles.find((r) => r.role === "auditor")?.expiresAt ?? null,
     medicalData: roles.some((r) => r.medicalData),
   };

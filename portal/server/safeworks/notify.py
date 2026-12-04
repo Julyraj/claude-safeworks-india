@@ -12,10 +12,10 @@ from typing import Iterable
 
 from . import db
 from .config import config
-from .i18n import t
+from .i18n import norm_lang, t
 from .settings import org_settings
 
-REMINDER_EVENTS = {"action_due_soon", "action_due_today", "action_overdue", "triage_sla", "verification_sla", "inspection_due"}
+REMINDER_EVENTS = {"action_due_soon", "action_due_today", "action_overdue", "triage_sla", "verification_sla", "inspection_due", "register_reminder"}
 
 
 def _parse_hm(s: str, default: dtime) -> dtime:
@@ -68,7 +68,7 @@ async def notify(conn, *, org_id: str, recipients: Iterable[str | None], event_t
     now_local = datetime.now(db.TZ)
     created: list[int] = []
     for u in users:
-        lang = u["language"] or settings.get("defaultLanguage", "en")
+        lang = norm_lang(u["language"] or settings.get("defaultLanguage", "en"))
         title = t(f"ntf.{key}.title", lang, org_id, **params)[:300]
         body = t(f"ntf.{key}.body", lang, org_id, **params)[:2000]
         row = await db.one(

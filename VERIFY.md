@@ -37,6 +37,19 @@ Every value below is configuration or seed data in the app (never hard-coded) an
 
 T1–T9 follow brief §16.3 with each item's reference status (P/S/V/C). Items to confirm first: FA ss.11, 13, 17, 21, 32 as applied through the TN/KA Factories Rules (**C**); BOCW r.189 scaffold tag title (**C**); the BOCW excavation notice lead time (**C**); first-aid box contents per state (**C**); IS 2190:2024 intervals (2010 defaults used, **Unverified**); IS 3521 Part 1:2021 content (**V**, content Unverified); scaffold 14-day interval and ladder intervals (**company standard**, BOCW interval not found).
 
+## Portal — standards register and demonstration consent limits (Standards and evidence; Consents and licences)
+
+| Item | Current value | Status | Where used |
+|---|---|---|---|
+| ISO 45001:2018 + Amd 1:2024 | Published; amendment "Climate action changes" published 2024-02 (iso.org catalogue entry 88428 read on 2 Dec 2026) | **Unverified** in the app until a named reviewer records the check | Seeded edition; a site cannot adopt it until verified |
+| ISO 14001:2026 | Reported published 15 April 2026 as the fourth edition, replacing ISO 14001:2015 and its 2024 amendment (certification-body notices; the iso.org catalogue page was not read directly). Transition end dates differ between sources | **Unverified** | Seeded edition |
+| ISO 14001:2015 + Amd 1:2024 | Reported withdrawn on publication of the 2026 edition | **Unverified** | Seeded as withdrawn so earlier records can keep it |
+| ISO 19011:2026 | Listed as published 2026-05 on ISO's committee page; ISO 19011:2018 withdrawn | **Unverified** | Seeded editions |
+| ISO 45002:2023, 45003:2021, 45004:2024, 31000:2018, 50001:2018, 46001:2019, 14064-1:2018, 12100:2010, 7010:2019 | Edition years entered from general knowledge, not checked against the catalogue in this session | **Unverified** | Seeded editions |
+| Demo consent limits at TN3 ETP-1 and TN1 STP-1 (pH 5.5–9.0, COD ≤ 250 mg/L, BOD ≤ 30 mg/L, TSS ≤ 100 mg/L) | Example numbers on a synthetic "EXAMPLE/CTO/…" approval, only in `seed.py --demo` | **Example, not a legal limit** | Demonstration plants only. A real site records the conditions of its own consent |
+
+To clear a standards row: an HSE manager opens Standards and evidence → the edition → **Record verification**, with the publisher's catalogue link, their name and the date. BIS/IS codes and other references are added the same way and also start Unverified.
+
 ## Library (SafeWorks India) — see `CONTENT-REVIEW.md`
 
 About 30 places where the library text may be out of date (NBC 2016 → SP 7:2026, IBR 2026, IS 15298 Part 2:2024, TN Fire and Rescue Services Act 2025, KA fire NOC threshold, …). Every new industry procedure or checklist item written in version 4.0 with an uncertain number or clause carries "(verify)" in its text.

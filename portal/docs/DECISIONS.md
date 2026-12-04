@@ -14,12 +14,12 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 | 6 | SMS / DLT / worker OTP | Not in 2.0. Workers sign in with an employee code + password or an officer-issued **enrolment code** (free). Staff use email + password + TOTP. | Both OTP channels cost money; enrolment codes meet the "no login friction" goal for the pilot. |
 | 7 | India-region hosting | Render has no India region (Singapore). Oracle Mumbai/Hyderabad or Lightsail Mumbai for production. | Data residency preference, not a legal requirement found. |
 | 8 | User count | Built and load-tested for 150–1,000 users; no per-seat limits anywhere. | — |
-| 9 | Languages per site | English, Hindi, Tamil, Kannada everywhere, per user; translations marked *draft — review by site staff*. | — |
+| 9 | Languages per site | **English only for now** (owner decision, 4 Dec 2026; see the last section). Hindi, Tamil and Kannada are built and parked behind the `LANGUAGES` setting, per user when switched on; translations marked *draft — review by site staff*. | — |
 | 10 | Rule set per site | Seeded as brief §16.5: TN construction → `BOCW_TN_LEGACY`, TN factory → `TN_FACTORY_LEGACY`, KA construction → `BOCW_KA_PROVISIONAL`, KA factory → `KA_FACTORY_LEGACY`. Drafts (`KA_OSH_DRAFT_2026`, `TN_OSH_DRAFT_2022`) ship disabled and cannot be assigned until a reviewer is named. | — |
 | 11 | Legal reviewer | Not named. `rule_sets.reviewed_by` is empty; the admin screen shows which packs are unreviewed. | Needed before Gate C (Phase 2 incidents). |
 | 12 | Data retention | 5 years after closure for observations, actions, inspections (design default); registers per statute; audit log ≥ 1 year. 2.0 only **reports** what retention would erase (dry run); nothing is deleted automatically. | Needs legal review first. |
 | 13 | Anonymity | As brief §8.9: the anonymous reporter's id is stored only in an encrypted seal; no role sees it; "My reports" and the closure notice work through an HMAC. Break-glass database access is not built; it would be a logged manual query under a written legal requirement. | — |
-| 14 | Who verifies | Anyone with the `verifier`, `site_safety_officer`, `site_head` or `hse_manager` role at the site who is neither the owner nor the completer (server returns 403 otherwise). | — |
+| 14 | Who verifies | Anyone with the `site_safety_officer` or `hse_manager` role at the site (the separate `verifier` role and the `site_head` no longer do, owner decisions of 4 Dec 2026) who is neither the owner nor the completer (server returns 403 otherwise). | — |
 | 15 | Pilot site and budget | Not decided. No paid service is enabled in 2.0 (push is Web Push/VAPID, free; email through the company SMTP). | — |
 
 ## Decisions made while building
@@ -34,3 +34,189 @@ The build briefs (`SafeWorks_India_Build_Brief.md`, `SafeWorks_Portal_Build_Brie
 - **Statutory timers are configuration only in 2.0.** `rule_sets` and `timer_rules` are seeded with their status labels and shown in the admin console; incidents (Phase 2) will start clocks from them. Phase 1 "escalate" records `learned_at` and the paper procedure.
 - **Signed links, never tokens in URLs.** Pages that open in a new browser tab (QR posters, inspection reports) cannot send the bearer header, and a token in a URL leaks through history, logs and `Referer`. The client asks for a 5-minute link (`POST …/poster-link`, `POST …/report-link`); the ticket is HMAC-signed with `FILE_SIGNING_SECRET`, bound to the record and the user, scope-checked and audited when issued and re-checked when opened (`GET /api/v1/links/…`). There is no `access_token` parameter.
 - **The console may send back what it loaded.** Admin edit bodies ignore the record's own read-only fields (`id`, `version`, timestamps and the few listed in API.md) but still refuse any other unknown key, so a typo fails loudly while "load → edit → save" stays simple. CSV imports travel as JSON `{csv}`.
+
+## Decisions for the environmental pilot and the standards register (2 Dec 2026)
+
+- **No new roles yet.** A plant operator is any site user an officer assigns to the plant; "environmental officer" is the existing officer-and-above group. A separate environmental-officer role is an owner decision (it changes who may triage safety reports).
+- **Every plant has a named owner.** Automatic exceptions (exceedance, missed sample) need someone to go to without a person choosing at the time.
+- **A limit is never a number in code.** It is a condition row of a recorded approval, confirmed by a second person, selected by the sampling date. A result with no effective condition is "not judged", never a pass.
+- **A plan line points at the approval series and condition number,** not at one revision, so a revised consent applies from its own effective date without rewriting the plan.
+- **Volumes and results are append-only.** A correction supersedes the earlier row; a resample is a second result linked to the first. Reports read the current rows; submitted reports are frozen copies.
+- **Closure is a review, not a status change by the owner:** safety officer or site head, not the owner or investigator, after verified actions and (for an exceedance) a passing resample.
+- **Standards are references.** Code, edition, amendment, status and a catalogue link; never the text. Seeded editions are Unverified and cannot be adopted until a named reviewer verifies them. Controls are written in the site's own words against a clause number.
+- **Evidence links carry no copy of the record.** They hold type, id, label and date; opening a linked record goes through that record's own permission check, so confidential records stay protected.
+- **Language packs for these screens are separate files** (`env.<lang>.json`) merged into the shared pack, so site reviewers get one file per language to check.
+- **STP/ETP entry is online-only for now.** Putting it on the offline command queue is the next usability step for operators.
+
+## Decisions for the due list and reminders (3 Dec 2026)
+
+- **The due list is computed, not stored.** It reads the registers each time, so it cannot disagree with them and nothing has to be ticked off: an item disappears when the work is recorded where it belongs.
+- **Only what was sent is stored,** keyed by kind, record, person, stage and due date. That makes the daily job safe to run twice and gives a new cycle (the next examination, the next review) its own reminders.
+- **Two stages, soon and overdue,** each sent once; overdue repeats only if the rule says so. Reminders use the existing in-app notification with the existing daily push limit.
+- **Lead times are organisation settings with defaults in code,** changed by the HSE manager and audited. They are never legal deadlines; a legal date belongs on the approval's condition.
+- **Recipients are the people already responsible in each register** (responsible person, coordinator, officers, custodian). Officers are added to a named person's item only once it is late.
+- **Health examinations keep their privacy on this list too:** the custodian's item names the person, the person's item names only the programme, and neither appears on an officer's, site head's or auditor's list.
+- **Registers that already notified are left alone** (action due dates, inspections, permits, investigation clocks), so nobody gets two reminders for one thing.
+
+## Decisions for occupational-health records (3 Dec 2026)
+
+- **Access follows a named appointment, not a role.** A site head or HSE manager names the health custodian for a site and can end the appointment. Nobody can name themselves. The `admin` role gives no access and cannot name anyone, so IT administration never reaches medical records.
+- **The employer's view is fitness, not medicine.** Supervisors, officers, verifiers, site heads and auditors see the result, the restriction in work terms and the next due date. Findings, advice, reports and exposure values go to the custodian and the person concerned only.
+- **Sensitive content is encrypted at rest** with the existing field key, and every read is audited as `view_sensitive`, including a person reading their own.
+- **The audit trail and notifications carry no medical content:** only that a result exists, whether it restricts work, and for officers the work restriction itself.
+- **A person outside the three circles gets 404,** not 403, so the reply does not confirm that a record exists.
+- **"Fit" and a restriction cannot be combined;** every other result must say what the person must not do. The form tells the custodian not to write a diagnosis in the restriction.
+- **Corrections are new records.** The corrected one stays and points to its successor. Exposure measurements are voided with a reason.
+- **Health records are not evidence-link types,** so they cannot enter an evidence pack. There is no export of clinical data.
+- **A custodian does not record their own examination or exposure.**
+- **Subjects are site users,** as for competencies. People without a login are not covered yet.
+- **The API lives at `/health-records`** because `/health` is the server's liveness check; a test caught the clash.
+- **No interval, limit or legal statement is built in.** Privacy notice, retention and erasure need a named legal reviewer.
+
+## Decisions for emergency plans and drills (3 Dec 2026)
+
+- **Plans and contacts follow the rule already used for emergency instructions:** an officer writes, a site head who did not write approves, and the site sees only the approved revision. The earlier revision stays in force until then.
+- **The contact list is one approved document,** replaced as a whole, so nobody reads a half-updated list.
+- **A drill names the plan revision it exercised.** A later revision of the plan does not change what an earlier drill tested.
+- **Accountability is two numbers and an explanation:** people expected, people accounted for, and for any shortfall who was missing and how each was found. The record is refused without it.
+- **Attendance names are personal data.** They are shown to the coordinator and the register roles. A worker sees the drill and whether they themselves are listed. The CSV export carries counts, not names.
+- **Findings are gaps or things that worked well.** Only a gap takes a corrective action, and it goes into the shared action register as `drill_finding`.
+- **Closure is independent:** a safety officer or site head who neither coordinated nor recorded the drill, after every gap has an action and every action is verified.
+- **No drill frequency is built in.** The site decides; each plan shows when it was last exercised.
+- **The pages are not for use during an emergency** and say so; the short approved emergency instructions on report forms are unchanged.
+
+## Decisions for water, waste, trees and ESG (2 Dec 2026)
+
+- **Totals are computed, never stored.** A water volume, a waste stock, a tree count and a survival rate are added up from their entries on every read. A late or voided entry therefore changes the figure by itself, and the only stored totals are the frozen versions of an approved ESG period.
+- **A register meter needs a starting reading** before its first reading and after a replacement, reset or estimate. That one rule covers meter replacement and reset and stops an estimated gap from being counted twice.
+- **A reading is attributed to the day it was taken.** A period is complete for a register meter only with a reading on its last day; otherwise the balance says so and the ESG figure stays missing. The owner may later allow a tolerance.
+- **Recycled water is a separate line.** Reuse comes from the treatment plants' daily volumes and is shown beside fresh withdrawal, never inside it.
+- **Wrong entries are voided, not edited,** by an officer with a reason, for water readings and waste generation.
+- **A waste dispatch is settled only by the facility's receipt.** A different quantity needs a reason and a second person. Until then a dispatched total counts as an estimate.
+- **A replacement tree is a new tree in a replacement batch** that points to the tree it replaces. Survival is always "alive of those planted in the batch", so replanting cannot raise it. A moved tree keeps its record.
+- **An ESG figure is missing rather than partial** when its sources are incomplete. It never shows a number that leaves a meter out.
+- **Three people per period:** owner, named reviewer, approving site head. The reviewer is any site user named on the period, not a new role.
+- **A restatement reopens the period and becomes the next version.** Earlier versions are never changed; each keeps its definitions and its source entries. A restatement that changes no figure is refused.
+- **Framework mappings are free text** and stay unverified. No emission factor, legal limit or carbon method is built in.
+
+## Decisions for chemicals, spills and management of change (2 Dec 2026)
+
+- **Stock is never typed.** It is the sum of receipts, issues, transfers, disposals and corrections, so the figure can always be explained.
+- **Hazard classes are labels a person ticks from the supplier's SDS.** The software does not classify chemicals and holds no compatibility table, exposure limit or legal threshold.
+- **Storage compatibility is the site's own rule:** a pair of hazard classes with the procedure it comes from, approved by a second person. It is enforced on every receipt and transfer, and again in the storage review of a change request.
+- **A new chemical is a chemical record in the state "proposed",** created by its change request. That lets the SDS be recorded and approved before the decision, while every movement is refused until a site head approves the change.
+- **Reviews belong to named people, one per topic.** Five topics are mandatory for a chemical. The request shows the site's own consent conditions, permit procedures, competencies and emergency instructions instead of copying them.
+- **A spill record keeps the reporter's words** and adds the identified chemical beside them. Any worker can report without knowing the chemical.
+- **Samples and clean-up waste are on the spill record,** each with a result or a disposal receipt that closure waits for. Waste manifests as a register of their own come with scenario H.
+- **Spill closure is independent:** a safety officer or site head who neither reported nor investigated it, as for environmental exceptions.
+- **No new role.** Receipts and issues use the action-owner role (supervisors and storekeepers); disposals and corrections are the officer's. The owner decides whether a storekeeper role is wanted.
+
+## Decisions for audits, management review and standards transition (2 Dec 2026)
+
+- **An audit copies its editions and clauses when it is planned.** History then needs no special handling: retiring an edition or adopting a new one cannot touch an earlier audit, its findings or its report.
+- **Independence is checked against the controls in scope:** the lead auditor may not own or review any of them, and may not own a finding of their own audit.
+- **The lead auditor is any site user,** not a new role, and works from the field app. Auditor-role accounts stay read-only.
+- **A finding is closed by the lead auditor or a site head, never its owner,** and only after every corrective action has been independently verified in the shared action register.
+- **Management review inputs are computed, not typed,** and frozen when the chair approves. What SafeWorks does not hold (objectives, committee minutes, training coverage) is named on the page instead of being left blank.
+- **A gap review is opened by the adoption itself,** so a site cannot record a revised standard without owners and a date for every existing control.
+- **The evidence pack is server-rendered HTML that prints to PDF,** like the inspection report. It lists records by number and date and never copies report text, reporter identity, witness or health content.
+
+## Decisions for consent renewals (2 Dec 2026)
+
+- **"Granted" is not a status someone picks.** It is a link to a later, confirmed revision of the approval. That reuses the second-person confirmation already required before any result is judged, so a grant cannot exist without the authority's document.
+- **No renewal deadline is built in.** `submit_by` is the site's own target. Statutory lead times vary by state and approval and are not encoded.
+- **Nothing is assumed about validity after expiry.** A result sampled after the expiry date and before a confirmed revision covers it is "not judged". Whether an expired consent with a pending renewal counts as valid is for the legal reviewer.
+- **The responsible person can read their renewal and mark its steps done** without being an officer; recording submission, acknowledgement and decision stays with officers.
+- **Submission history is keyed by approval series and condition number,** so a yearly return recorded under revision 2 is visible when an auditor opens revision 1.
+
+## Decisions for fire equipment and impairments (2 Dec 2026)
+
+- **Fire equipment is equipment.** The nine new classes live in `assets`, so the approved-interval and certificate-history workflow already built for examinations applies without a second register.
+- **The block is the site's rule, not ours.** `blockedByFireImpairment` is a field of the approved permit template, off by default; nothing treats a category name such as "hot work" specially.
+- **An impairment blocks from the moment it is reported** and until the authorised return to service. Authorising the interim measures or recording a test does not lift it.
+- **Running work is not stopped by software.** The impairment lists affected live jobs and notifies their supervisors; suspension stays an authorised human act. Whether to suspend automatically is an open owner decision.
+- **Everyone at the site may see an open impairment and its interim measures;** which jobs it touches and the test record stay with planners, supervisors, verifiers, officers and auditors.
+
+## Decisions for 2.1 (observation reporting and report generation)
+
+Asked for by the owner after comparing with a commercial safety-observation app: report and assign from the phone, open and department reports, close with remarks and a photo, user / department / site charts, one-click Excel.
+
+- **Already in 2.0, kept as is:** one-tap reporting (offline), the officers' open-reports list (Reports → Site with a status filter), closing with a completion note plus a required after-photo, and independent verification (verifier ≠ owner ≠ completer). Workers still see only their own reports; the site list stays with officers and verifiers.
+- **Departments are one company-wide list** (owner's choice), not per site. A person belongs to at most one. `actions.department_id` and `observations.reporter_department_id` are **snapshots** set by a database trigger when the owner (or the named reporter) is set, so history does not move when someone changes department. Anonymous and QR reports never get a department, so a small department can't narrow down an anonymous reporter.
+- **Department members may read their department's actions** (list, detail, sync), not change them: only the owner completes, and verifiers/officers verify, as before.
+- **"Report and assign" is for officers only** (no preference from the owner; this is the default that keeps triage): after an officer of the site submits a report, the success screen offers the normal triage sheet (risk score, owner, due date). It is the ordinary `triage` command queued behind the report, so it works offline and passes the same server checks. Workers still report in one tap and an officer triages.
+- **Charts (`/insights`) are counts only, never names**, at three levels: me, department, site. Every signed-in user may see the site level for their own sites. Charts need a connection; reporting does not.
+- **Excel without a new dependency:** `safeworks/xlsx.py` writes Office Open XML with the standard library (inline strings, so Tamil, Kannada and Hindi open correctly; real dates in India time). CSV stays available. Exports keep the hourly limit and the audit row.
+
+## Decisions for the company hierarchy, site group, permit approvers, safety audits and dashboards (4 Dec 2026)
+
+Asked for by the owner. His four answers: a department head sees the whole plant with a filter for the department; the head-office safety officer sees everything and changes nothing, the EHS Head can do anything; safety audits are a new, simple section beside the ISO-style internal audits; the first permit approval is the site in-charge or site manager on a construction site and the department head or plant head in a plant, named when the location or department is set up.
+
+- **Existing roles were kept and renamed on screen, not replaced.** `hse_manager` is shown as EHS Head, `site_head` as Plant head / Project head, `site_safety_officer` as Safety officer. Four roles were added: `site_incharge`, `department_head`, `ho_safety_officer`, `ceo`. One label covers both kinds of location ("Site in-charge / Department in-charge") because a role is given per site and the site already knows whether it is a construction site or a plant.
+- **Read-only is enforced once, on the server.** An account whose roles are all CEO, head-office safety officer or auditor is refused on every changing request before the route runs; only its own sign-in, preferences and sync are let through. Screens hide the buttons as well, but do not carry the rule.
+- **The head-office safety officer sees reporter names, the CEO does not.** The first does the EHS Head's reading work; the second needs the picture, not the person. (Our choice; the owner did not say.)
+- **A report is posted to the site group at the moment a safety officer accepts and assigns it** (`observations.shared_at`). Before that only the reporter and the safety team see it. The group reads and does not approve. It does not see the reporter's name.
+- **The department responsible is stored on the action.** It follows the responsible person's own department unless the safety officer names another.
+- **Closures are approved by safety officers only** (owner decision, 4 Dec 2026). The separate `verifier` role no longer approves the closure of an action, and no longer closes a spill, a drill or an environmental exception. The plant or project head no longer approves the closure of an action either (second owner decision the same day). Those who approve an action's closure: a safety officer of the location and the EHS Head; never the owner or the person who completed the work. A spill, a drill or an environmental exception is still closed by a safety officer or the plant or project head who did not report, investigate or coordinate it: that rule comes from the earlier decisions for those registers, and the owner confirmed on 4 Dec 2026 that it stays as it is. The `verifier` role still exists and still reads its site's records; nobody needs to be given it. A step in a reminder ladder that names "verifier" now reaches the safety officers, and the first reminder for a closure waiting too long goes to the safety officers; the last one goes to the plant or project head (who is told) and now also to the EHS Head (who can approve). The demo has a second safety officer at every site (`SO2-<site>`) so an independent officer is always available. Open for the owner: whether the `verifier` role should be removed from the list of roles.
+- **Origin is officer-only and has three values**: general, safety walk, checklist. A worker's report is always general; the server refuses the others from anyone who is not a safety officer of that site.
+- **Checklists are officer-only as a hard rule** on the server (safety officer, plant or project head, EHS Head). This changes earlier behaviour, where any assigned person could start one.
+- **The first permit approval exists only where approvers are named for the location**, and is fixed on the permit when it is submitted, so naming approvers later does not change a permit already with the safety officer. Without named approvers the permit goes straight to the safety officer and the page says so.
+- **Stopping running work is "suspend", cancelling is for a permit that has not started.** Isolations stay in place until the hand-back, as before. Both need a reason; the person's name is written into the event.
+- **Safety audit points are not observations.** They live in their own tables until the EHS Head shares the audit; then each becomes an action (source `safety_audit_point`), so reminders, the after-photo and the closure approval are the existing ones. The auditor cannot be the responsible person for a point of their own audit.
+- **"PDF" is the printed page.** The server writes CSV; the page prints with the period and the filters in its heading and the browser saves it as PDF. No PDF library was added: Indic scripts print correctly through the browser, and a new dependency needs the owner's approval.
+- **One dashboard endpoint serves both dashboards.** Whoever holds an all-sites role gets every site; everyone else gets their own. In-charges and department heads get only observations already posted to the group.
+- **Sign-in with a second factor is unchanged**: required for administrators, the EHS Head and plant or project heads by default. The CEO and head-office safety officer can be added in Settings.
+
+## Decisions for the main administrator and site administrators (4 Dec 2026)
+
+The owner asked for an admin panel where the main administrator has every site and plant, creates a site with its
+locations and its number of employees, and gives a "next admin" access to one site or plant; nobody at one site sees
+another, except the EHS Head and the CEO; a manager who works at several sites is added at each by that site.
+
+- **A new role, `site_admin`, beside the existing `admin`** (migration 022). `admin` is the main administrator and is
+  given for all sites; `site_admin` is given for one site, by the main administrator only. A site administrator cannot
+  name another one and cannot change their own roles, so the role cannot spread or be raised from inside a site.
+- **What a site administrator gives** is the site's own roles: worker, responsible person, verifier, safety officer,
+  in-charge, department head, plant or project head. Never a company-wide role.
+- **Role changes by a site administrator touch that site's rows only.** The earlier "replace all roles" would have
+  wiped what the person holds elsewhere; it is now the main administrator's alone.
+- **One person, one account.** A second account for an employee code or email that exists is refused; the site
+  administrator adds the existing person by the exact code or email. Knowing the code is the proof that the person is
+  theirs to add; a wrong code tells them nothing.
+- **An account that opens another site, or the whole company, is not a site administrator's to reset.** Resetting a
+  password or a second sign-in step is a way into the account, and so into the other site. The rule is the same for the
+  name, the status, devices and enrolment codes. Such accounts are the main administrator's.
+- **Seeing is by site.** People lists were already limited to the reader's sites; they now also show, of each person,
+  only the roles held at those sites, and a role filter cannot reveal a role held elsewhere. The worker directory
+  (people without a login) had no site at all and showed the whole company to every console user; it is now kept per
+  site (`person_sites`). People entered before this change who have no login are listed under no site until the main
+  administrator assigns them.
+- **A site administrator takes no safety decision.** Like the main administrator they read the site's records; triage,
+  closures, permits, audits, rule sets, the risk matrix and due-date rules are refused. They are kept out of the lists
+  of people a record can be assigned to.
+- **Second sign-in step.** Wherever the company's setting requires it of `admin`, it is required of `site_admin`.
+- **"How many employees"** is read as the planned number for the site (`sites.worker_count`, set by the main
+  administrator) shown beside the number added so far. It is information, not a limit: refusing to add the 151st worker
+  would leave that worker unable to report a hazard.
+- **Company-wide lists stay company-wide**: departments, contractors, categories, templates, rule sets, settings. The
+  site set-up wizard switches categories and templates on for the company, so it stays with the main administrator.
+
+Open with the owner (built as the safer reading, easy to change):
+
+1. Should the planned number of employees ever block adding more people?
+2. The owner named the EHS Head and the CEO as the only ones who see across sites. The head-office safety officer and
+   auditors (both read-only) were left with their all-sites view, because removing it changes earlier decisions.
+3. May a site administrator name a second administrator for the same site?
+4. Departments and contractors per site instead of company-wide.
+
+## Decisions for English only (4 Dec 2026)
+
+The owner asked to keep everything in English for now.
+
+- **One setting, `LANGUAGES`, default `en`.** It lists the languages people are offered, out of en, hi, ta, kn. The server reads it when it starts; the screens read the same list when they are built (`VITE_LANGUAGES`, passed by the Docker build argument `LANGUAGES`). `docker compose` passes one value to both.
+- **Parked, not deleted.** The Hindi, Tamil and Kannada packs, the per-language fields in the database (`name_i18n` and the like) and each account's saved language stay as they are. `LANGUAGES=en,hi,ta,kn` and a rebuild offer them again.
+- **While a language is not offered, nobody reads it.** Every text a person reads goes through one function on the server (`norm_lang`), so an account saved in Tamil, a browser asking for Tamil, a notification, an e-mail, a printed poster or a report all come out in English. The screens draw every language picker and every per-language editor from one list, and do not show a picker when the list has one entry: phone sign-in and settings, console sign-in, header and account sheet, organisation settings, the Languages page, people and user forms, the QR poster sheet and the QR report page (which no longer asks for a language first).
+- **A choice that is not offered is saved as English**, not refused, so an older copy of the phone app that still sends one keeps working. Saving other preferences therefore replaces a parked account language with English; the person chooses again when languages come back.
+- **Text typed by people is untouched.** A worker can still write a report in Tamil; the description is stored as written.
+- **New work is written in English only** from here on. The other three packs will fall behind: a missing text falls back to English, so nothing breaks, and they need a translation pass before `LANGUAGES` is widened again.
+- **Tests keep both sides covered.** Server tests run with all four languages on, plus `test_english_only.py` for the default. The browser suites skip their translated-screen blocks when the server offers English only and run them when it offers more; `english.cjs` checks whichever mode the preview was built in.

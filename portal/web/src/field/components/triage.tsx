@@ -223,6 +223,7 @@ export function TriageSheet({ obs, duplicates, onClose, onDone }: { obs: Observa
                 <Field label={t("action.problem")} optional><Textarea rows={2} value={d.problem ?? ""} onChange={(e) => setDrafts((ds) => ds.map((x) => (x.key === d.key ? { ...x, problem: e.target.value } : x)))} maxLength={500} /></Field>
                 <div className="row" style={{ alignItems: "flex-start" }}>
                   <Field label={t("common.owner")} required error={errors[`a${i}.owner`]}><UserSelect users={users} value={d.ownerUserId} meId={me?.id} onChange={(id) => setDrafts((ds) => ds.map((x) => (x.key === d.key ? { ...x, ownerUserId: id } : x)))} /></Field>
+                  <Field label={t("triage.department")} hint={t("triage.departmentHint")}><Select value={d.departmentId ?? ""} onChange={(e) => setDrafts((ds) => ds.map((x) => (x.key === d.key ? { ...x, departmentId: e.target.value || null } : x)))} data-testid={`action-department-${i}`}><option value="">{t("triage.departmentOfPerson")}</option>{ref.departments.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.code} · {pick(x.name)}</option>)}</Select></Field>
                   <Field label={t("common.dueDate")} required>
                     <Input type="datetime-local" value={toLocalInput(d.dueAt)} onChange={(e) => setDrafts((ds) => ds.map((x) => (x.key === d.key ? { ...x, dueAt: fromLocalInput(e.target.value) } : x)))} />
                   </Field>

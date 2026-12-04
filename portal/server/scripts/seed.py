@@ -204,7 +204,23 @@ async def seed_base(c) -> tuple[str, str, dict[str, str], str]:
     await seed_templates(c, org_id, admin_id)
     sites = await seed_sites(c, org_id, matrix_version)
     await c.execute("insert into contractors (org_id, name, is_own_company) values ($1, $2, true) on conflict (org_id, name) do nothing", org_id, config.seed_org_name)
+    await seed_standards(c, org_id)
     return org_id, admin_id, sites, admin_pw
+
+
+async def seed_standards(c, org_id: str) -> None:
+    """References only (never the text). Every edition starts Unverified: a named reviewer confirms it against the
+    publisher's catalogue in the console before a site can adopt it."""
+    for code, title, category, publisher, editions in sd.STANDARDS:
+        s = await db.one(
+            """insert into standards (org_id, code, title, category, publisher) values ($1,$2,$3,$4,$5)
+               on conflict (org_id, code) do update set title = excluded.title returning id""",
+            [org_id, code, title, category, publisher], c)
+        for edition, amendment, status, ref in editions:
+            await c.execute(
+                """insert into standard_editions (standard_id, edition, amendment, publication_status, official_ref, verification_note)
+                   values ($1,$2,$3,$4,$5,$6) on conflict (standard_id, edition, amendment) do nothing""",
+                s["id"], edition, amendment, status, ref, sd.STANDARDS_NOTE)
 
 
 # ---------------------------------------------------------------- demo data
@@ -245,7 +261,7 @@ async def seed_demo(c, org_id: str, sites: dict[str, str], demo_pw: str) -> None
     names = ["Arun Kumar", "Priya Lakshmi", "Suresh Babu", "Deepa Nair", "Manoj Gowda", "Kavitha Raj", "Rahul Verma", "Lakshmi Devi", "Vikram Shetty", "Anitha Mohan", "Ramesh Yadav", "Sangeetha Pillai"]
     worker_names = ["Murugan", "Selvam", "Basavaraj", "Ravi", "Kumar", "Shankar", "Mahesh", "Raju", "Velu", "Nagaraj", "Prakash", "Mani"]
     for code, sid in sites.items():
-        lang = "ta" if code.startswith("TN") else "kn"
+        lang = "en"  # everyone starts in English; each person can pick Hindi, Tamil or Kannada in Settings
         u = users[code] = {}
         u["SO"] = await ensure_user(c, org_id, f"SO-{code}", f"{rnd.choice(names)} (SO {code})", pw, [("site_safety_officer", sid)], lang=lang, email=f"so-{code.lower()}@safeworks.local", login_type="email")
         u["SH"] = await ensure_user(c, org_id, f"SH-{code}", f"{rnd.choice(names)} (Site head {code})", pw, [("site_head", sid)], lang="en", email=f"sh-{code.lower()}@safeworks.local", login_type="email")
@@ -262,7 +278,18 @@ async def seed_demo(c, org_id: str, sites: dict[str, str], demo_pw: str) -> None
         for i in range(8):
             await c.execute("insert into people (org_id, full_name, employer_id, phone_enc, phone_last4, preferred_language, trade, worker_type) values ($1,$2,$3,$4,$5,$6,$7,'contract')",
                             org_id, f"{rnd.choice(worker_names)} {rnd.choice(worker_names)}", rnd.choice(list(contractors.values())), encrypt(f"9{rnd.randint(100000000, 999999999)}"), str(rnd.randint(1000, 9999)), lang, rnd.choice(sd.TRADES))
-    say("demo users, contractors and people ready")
+    # departments (2.1): a fixed mapping, so the demo department charts are the same on every install
+    depts = {}
+    for i, (dcode, en, hi, ta, kn) in enumerate(sd.DEPARTMENTS):
+        depts[dcode] = await c.fetchval(
+            """insert into departments (org_id, code, name_i18n, sort) values ($1, $2, $3, $4)
+               on conflict (org_id, lower(code)) where deleted_at is null do update set name_i18n = excluded.name_i18n returning id""",
+            org_id, dcode, {"en": en, "hi": hi, "ta": ta, "kn": kn}, i)
+    member_of = {"SO": "HSE", "SH": "HSE", "VER": "HSE", "OWN1": "CIVIL", "OWN2": "ELEC", "OWN3": "MAINT", "W1": "CIVIL", "W2": "CIVIL", "W3": "ELEC", "W4": "MAINT", "W5": "STORES"}
+    for u in users.values():
+        for key, uid in u.items():
+            await c.execute("update people set department_id = $2 where id = (select person_id from users where id = $1)", uid, depts[member_of[key]])
+    say("demo users, contractors, people and departments ready")
 
     photos = [p.read_bytes() for p in DEMO_PHOTOS[:6]] or []
 
@@ -352,7 +379,7 @@ async def seed_demo(c, org_id: str, sites: dict[str, str], demo_pw: str) -> None
                     if arefs:
                         await upload(arefs, [after])
                 if plan in ("action_verified", "action_reopened"):
-                    ver = await _actor(c, u["VER"])
+                    ver = await _actor(c, u["SO"])  # closures are approved by a safety officer, never by the owner or completer
                     await actions_wf.verify(c, ver, aid, ActionVerifyRequest(clientUuid=str(uuid.uuid4()), result="effective" if plan == "action_verified" else "not_effective", method="re_inspection",
                                                                            reason="" if plan == "action_verified" else "Rail fitted on one side only.", capturedAt=captured + timedelta(days=3)))
                 if plan == "action_disputed":
@@ -381,6 +408,112 @@ async def seed_demo(c, org_id: str, sites: dict[str, str], demo_pw: str) -> None
     say(f"demo observations created: {created} (plus actions, inspection runs and notifications)")
 
 
+def _example_pdf(title: str) -> dict:
+    """A one-page PDF saying the document is an example, so demo approvals carry a real, openable attachment."""
+    import base64
+    import hashlib
+
+    text = f"BT /F1 14 Tf 60 760 Td ({title}) Tj 0 -24 Td (Synthetic example for demonstration. Not issued by any authority.) Tj ET".encode()
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            b"<< /Length %d >>\nstream\n" % len(text) + text + b"\nendstream", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offsets = b"%PDF-1.4\n", []
+    for n, body in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % n + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    return {"name": "example-consent.pdf", "content": base64.b64encode(out).decode(), "sha256": hashlib.sha256(out).hexdigest(), "mime": "application/pdf"}
+
+
+async def seed_hierarchy_demo(c, org_id: str, sites: dict[str, str], demo_pw: str) -> None:
+    """Demo logins for the company hierarchy. Runs on every start and only adds what is missing, so a preview that
+    already holds demo data gets them too. Fixed names: nothing here draws from the random sequence of seed_demo."""
+    wanted = ["CEO01", "HOSO01"] + [f"{k}-{code}" for code in sites for k in ("SI", "DH", "SO2", "SADM")]
+    have = await c.fetchval("select count(*) from users where org_id = $1 and employee_code = any($2::text[])", org_id, wanted)
+    if have == len(wanted):
+        return
+    pw = await hash_password(demo_pw)
+    # above the sites: the CEO and a head-office safety officer see every site and change nothing
+    await ensure_user(c, org_id, "CEO01", "Rajan Iyer (CEO)", pw, [("ceo", None)], email="ceo01@safeworks.local", login_type="email")
+    await ensure_user(c, org_id, "HOSO01", "Fathima Begum (Head-office safety officer)", pw, [("ho_safety_officer", None)], email="hoso01@safeworks.local", login_type="email")
+    depts = {r["code"]: r["id"] for r in await db.q("select id, code from departments where org_id = $1 and deleted_at is null", [org_id], c)}
+    made: dict[str, dict[str, str]] = {}
+    for code, sid in sites.items():
+        # the site group: an in-charge and a department head (the site manager on a construction site)
+        made[code] = {
+            "SI": await ensure_user(c, org_id, f"SI-{code}", f"Karthik Raja (In-charge {code})", pw, [("site_incharge", sid)], email=f"si-{code.lower()}@safeworks.local", login_type="email"),
+            "DH": await ensure_user(c, org_id, f"DH-{code}", f"Shalini Menon (Department head {code})", pw, [("department_head", sid)], email=f"dh-{code.lower()}@safeworks.local", login_type="email"),
+        }
+        # a second safety officer: closures and independent checks are done by an officer who took no part in the work
+        await ensure_user(c, org_id, f"SO2-{code}", f"Anitha Rao (Safety officer 2 {code})", pw, [("site_safety_officer", sid)], email=f"so2-{code.lower()}@safeworks.local", login_type="email")
+        # the site administrator: adds and edits the people, logins, roles and locations of this site only
+        await ensure_user(c, org_id, f"SADM-{code}", f"Lakshmi Nair (Site administrator {code})", pw, [("site_admin", sid)], email=f"sadm-{code.lower()}@safeworks.local", login_type="email")
+        for key, dept in (("SI", "CIVIL"), ("DH", "MAINT")):
+            if dept in depts:
+                await c.execute("update people set department_id = $2 where id = (select person_id from users where id = $1) and department_id is null", made[code][key], depts[dept])
+    # permit approvers, named as part of setting a location up. Only the two Karnataka sites have them in the demo, so
+    # the other sites show the plain route (straight to the safety officer): the construction site names its in-charge
+    # for the whole site, the factory names a head for the maintenance department. Never re-added once someone ended it.
+    hse_id = await c.fetchval("select id from users where org_id = $1 and employee_code = 'HSE01'", org_id)
+    for code, key, dept in (("KA1", "SI", None), ("KA2", "DH", "MAINT")):
+        if code in made and hse_id and (dept is None or dept in depts):
+            await c.execute(
+                """insert into permit_approvers (org_id, site_id, department_id, user_id, assigned_by)
+                   select $1, $2, $3, $4, $5 where not exists (select 1 from permit_approvers where site_id = $2 and user_id = $4)""",
+                org_id, sites[code], depts[dept] if dept else None, made[code][key], hse_id)
+    say("demo logins for the hierarchy ready: SI-<site>, DH-<site>, SO2-<site>, SADM-<site>, CEO01, HOSO01")
+
+
+async def seed_environment_demo(c, org_id: str, sites: dict[str, str]) -> None:
+    """One example ETP (TN3) and one example STP (TN1) with a synthetic consent and an approved monitoring plan.
+    Limits here are examples for the demo only; a real site records its own consent conditions."""
+    if await c.fetchval("select 1 from treatment_plants where org_id = $1", org_id):
+        return
+
+    async def uid(code: str) -> str | None:
+        return await c.fetchval("select id from users where org_id = $1 and lower(employee_code) = lower($2)", org_id, code)
+
+    for site_code, kind, plant_code, name, capacity, lines in sd.DEMO_PLANTS:
+        sid = sites.get(site_code)
+        so, sh, owner = await uid(f"SO-{site_code}"), await uid(f"SH-{site_code}"), await uid(f"OWN-{site_code}-1")
+        if not (sid and so and sh and owner):
+            continue
+        state = await c.fetchval("select state from sites where id = $1", sid)
+        inst = await db.one(
+            """insert into regulatory_instruments (org_id, site_id, series_id, revision, kind, authority, jurisdiction, reference_no, scope,
+                      effective_from, expires_on, document, responsible_user_id, recorded_by, confirmed_by, confirmed_at)
+               values ($1,$2,gen_random_uuid(),1,'consent_to_operate','Example pollution control board (synthetic)',$3,$4,
+                       'Example consent for the demonstration plant. Replace with the approval issued to the site.',
+                       current_date - 400, current_date + 330, $5, $6, $7, $8, now()) returning id, series_id""",
+            [org_id, sid, state, f"EXAMPLE/CTO/{site_code}/001", _example_pdf(f"Example consent to operate - {site_code}"), owner, so, sh], c)
+        items = []
+        for n, (key, point, parameter, unit, source, frequency, lo, hi) in enumerate(lines, 1):
+            item = {"key": key, "pointCode": point, "parameter": parameter, "unit": unit, "source": source, "frequency": frequency,
+                    "conditionSeriesId": None, "conditionNo": "", "controlId": None}
+            if lo is not None or hi is not None:
+                await c.execute(
+                    """insert into instrument_conditions (instrument_id, condition_no, summary, parameter, unit, limit_min, limit_max, monitoring_frequency, owner_user_id)
+                       values ($1,$2,$3,$4,$5,$6,$7,$8,$9)""",
+                    inst["id"], f"EX-{n}", f"Example limit for {parameter} at the treated outlet (demonstration only)", parameter, unit, lo, hi, frequency, owner)
+                item.update(conditionSeriesId=inst["series_id"], conditionNo=f"EX-{n}")
+            items.append(item)
+        plant = await db.one(
+            """insert into treatment_plants (org_id, site_id, kind, code, name, design_capacity_kld, owner_user_id, created_by)
+               values ($1,$2,$3,$4,$5,$6,$7,$8) returning id""", [org_id, sid, kind, plant_code, name, capacity, owner, so], c)
+        for code, pname, stage in sd.DEMO_POINTS:
+            await c.execute("insert into sampling_points (plant_id, code, name, stage) values ($1,$2,$3,$4)", plant["id"], code, pname, stage)
+        for n in (1, 2):
+            op = await uid(f"WORKER-{site_code}-{n}")
+            if op:
+                await c.execute("insert into plant_operators (plant_id, user_id, assigned_by) values ($1,$2,$3)", plant["id"], op, so)
+        await c.execute(
+            """insert into monitoring_plans (plant_id, revision, procedure_ref, items, author_id, approved_by, approved_at)
+               values ($1, 1, 'Example monitoring procedure (demonstration)', $2, $3, $4, now())""", plant["id"], items, so, sh)
+    say("demo plants: ETP-1 at TN3 and STP-1 at TN1 with example consent limits (operators WORKER-<site>-1 and -2, owner OWN-<site>-1)")
+
+
 async def main() -> None:
     demo = "--demo" in sys.argv
     await db.init_pool()
@@ -393,7 +526,11 @@ async def main() -> None:
             demo_pw = os.environ.get("DEMO_PASSWORD") or admin_pw
             async with db.tx() as c:
                 await seed_demo(c, org_id, sites, demo_pw)
-            say("demo users: SO-TN1, SH-TN1, VER-TN1, OWN-TN1-1..3, WORKER-TN1-1..5 (same pattern for TN2, TN3, KA1, KA2), HSE01, AUD01")
+            async with db.tx() as c:
+                await seed_hierarchy_demo(c, org_id, sites, demo_pw)
+            async with db.tx() as c:
+                await seed_environment_demo(c, org_id, sites)
+            say("demo users: SO-TN1, SO2-TN1, SH-TN1, VER-TN1, OWN-TN1-1..3, WORKER-TN1-1..5 (same pattern for TN2, TN3, KA1, KA2), SI-TN1, DH-TN1, HSE01, AUD01, CEO01, HOSO01")
     finally:
         await db.close_pool()
 

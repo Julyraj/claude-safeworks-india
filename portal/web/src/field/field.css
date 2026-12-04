@@ -1,6 +1,10 @@
 /* Field app styles on top of the shared kit: shell layout, home cards, quick-report pieces, blur editor, signature pad,
    outbox rows, QR scanner. Everything uses the tokens so dark mode and the hi-vis primary stay consistent. */
 
+/* v2: on the phone the primary action keeps hi-vis yellow (easy to find in sunlight, with gloves); the console uses dark ink */
+.btn.primary { background: var(--hivis); border-color: var(--hivis); color: var(--hivis-ink); }
+.btn.primary:hover { background: var(--hivis-press); border-color: var(--hivis-press); }
+
 /* ---------- shell ---------- */
 .shell > main { display: flex; flex-direction: column; min-height: 100dvh; }
 .shell .page { width: 100%; }
@@ -11,13 +15,13 @@
 }
 .topbar .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .topbar .brand .mark { width: 28px; height: 28px; border-radius: 7px; background: var(--hivis); color: var(--hivis-ink); display: grid; place-items: center; font-weight: 800; font-family: var(--font-cond); font-size: 15px; flex: none; }
-.topbar .sub { font-size: 12px; opacity: .75; }
+.topbar .sub { font-size: 12px; color: var(--muted); }
 .topbar .badge { top: 4px; right: 4px; }
-.rail .user { margin-top: auto; padding: 12px 10px 4px; border-top: 1px solid rgba(255,255,255,.08); font-size: 13px; color: #c9d4de; }
-.rail .user b { display: block; color: #fff; font-weight: 600; }
-.rail .sync { font-size: 12px; color: #8a99a8; padding: 6px 10px; display: flex; gap: 6px; align-items: center; }
+.rail .user { margin-top: auto; padding: 12px 10px 4px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+.rail .user b { display: block; color: var(--ink); font-weight: 600; }
+.rail .sync { font-size: 12px; color: var(--muted); padding: 6px 10px; display: flex; gap: 6px; align-items: center; }
 .rail .sync .dotc { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
-.rail .sync .dotc.off { background: #8a99a8; } .rail .sync .dotc.bad { background: var(--red); }
+.rail .sync .dotc.off { background: var(--muted); } .rail .sync .dotc.bad { background: var(--red); }
 .rail .report { margin: 6px 0 10px; }
 .bottom-nav a .badge { position: absolute; top: 6px; left: calc(50% + 6px); }
 
@@ -30,8 +34,9 @@
 .stale { font-size: 12px; color: var(--muted); }
 
 /* ---------- home ---------- */
-.home-hero { display: grid; gap: 10px; margin-bottom: 14px; }
-.home-report { min-height: 64px; font-size: 19px; border-radius: var(--r-lg); box-shadow: var(--shadow-2); }
+.home-hero { display: grid; gap: 14px; margin: 4px 0 18px; }
+.home-title { font-size: 26px; margin: 2px 0 0; }
+.home-report { min-height: 64px; font-size: 18px; border-radius: var(--r-lg); box-shadow: 0 8px 24px -10px color-mix(in srgb, var(--hivis) 70%, transparent); }
 .needs { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
 .need-card { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px 14px; text-align: left; }
 .need-card .ico { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-3); color: var(--ink-2); flex: none; }
@@ -52,7 +57,7 @@
 @media (min-width: 961px) { .list-head { top: 0; } }
 .search-row { display: flex; gap: 8px; align-items: center; }
 .search-row .input { min-height: 44px; }
-.group-title { font-family: var(--font-cond); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: 12px; color: var(--muted); margin: 14px 0 6px; display: flex; align-items: center; gap: 8px; }
+.group-title { font-weight: 600; font-size: 13px; color: var(--muted); margin: 14px 0 6px; display: flex; align-items: center; gap: 8px; }
 .group-title::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 .chip .cnt { font-size: 11px; background: rgba(0,0,0,.08); border-radius: 9px; padding: 0 6px; }
 .chip[aria-pressed="true"] .cnt { background: rgba(255,255,255,.25); }
@@ -73,6 +78,8 @@
 .voice audio { flex: 1; min-width: 0; height: 36px; }
 .submit-bar { position: sticky; bottom: calc(68px + var(--safe-bottom)); padding: 10px 0 4px; background: linear-gradient(to top, var(--paper) 70%, transparent); z-index: 20; }
 @media (min-width: 961px) { .submit-bar { bottom: 0; } }
+/* a not-yet-ready Submit is solid grey, not see-through, so the form behind it does not show through */
+.submit-bar .btn:disabled { opacity: 1; background: var(--surface-3); border-color: var(--line); color: var(--muted); box-shadow: none; }
 .danger-toggle { border: 2px solid var(--red); border-radius: var(--r-md); padding: 4px 12px; background: var(--red-tint); }
 .danger-toggle .toggle label { color: var(--red); font-weight: 700; }
 .success-screen { text-align: center; padding: 30px 16px; display: grid; gap: 10px; justify-items: center; }
@@ -95,7 +102,7 @@
 .defaults-note { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
 .dup { border-left: 4px solid var(--amber); }
 .sla { font-variant-numeric: tabular-nums; font-weight: 700; }
-.sla.late { color: var(--red); } .sla.soon { color: var(--orange); }
+.sla.late { color: var(--red); } .sla.soon { color: var(--orange-ink); }
 
 /* ---------- action detail ---------- */
 .due-big { display: flex; align-items: baseline; gap: 10px; }
@@ -160,4 +167,9 @@
 .more-grid .cnt { margin-left: auto; font-size: 12px; background: var(--surface-3); border-radius: 9px; padding: 0 7px; }
 .hint-box { font-size: 13px; color: var(--muted); padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); }
 .list-item.local { border-style: dashed; }
-.repeat { color: var(--orange); font-weight: 700; font-size: 12px; }
+.repeat { color: var(--orange-ink); font-weight: 700; font-size: 12px; }
+
+/* Charts page: two KPI tiles per row on phones */
+.page .kpis { grid-template-columns: repeat(auto-fill, minmax(min(46%, 160px), 1fr)); }
+.page .kpis .kpi { cursor: default; min-height: 80px; }
+.page .kpi .v { font-size: 28px; }

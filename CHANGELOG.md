@@ -1,5 +1,101 @@
 # Changelog
 
+## Portal — charts over the dashboard tables (branch `feature/ehs-environment-ims`, 4 Dec 2026, not released)
+- **Site dashboard and EHS Head dashboard**: one bar over each list, split into its parts with the count of each — observation points (new, open, overdue, waiting for closure approval, closed), permits (waiting, approved, at work, stopped, finished), checklists (in progress, failed, done) and audit points (open, closed). Over the table of sites, one bar a site: overdue, open and closed observations.
+- **Console Dashboard**: bars over its three tables — median days to close for each risk band, reports raised and actions open (overdue and in time) for each department, and repeat findings.
+- A split bar does the job of a pie chart and is easier to compare; the tables stay underneath, and the charts print with the page. Each part names itself on hover and on keyboard focus. Colours were checked for colour-blind readers in light and dark. No chart library, no server change. Texts in English only.
+
+## Portal — main administrator and site administrators (branch `feature/ehs-environment-ims`, 4 Dec 2026, not released)
+- **Site administrator**: a new role for one site or plant, named by the main administrator on the site's page. Adds and edits that site's people, logins, roles, locations, equipment and QR codes, and nothing at any other site. No company settings and no safety decisions.
+- **Main administrator**: the existing administrator, now shown as such. The list of sites shows the employees added against the planned number, the locations and the site administrator of each.
+- **People are seen by site**: lists show only the people of the reader's own sites and only the roles held there. The worker directory is now kept per site (migration 022). The EHS Head, the CEO, the head-office safety officer, auditors and the main administrator still read every site.
+- **A person who works at several sites** keeps one account and is added at each site by that site's administrator with the exact employee code or email. An account that opens more than one site can be reset only by the main administrator.
+- Demo logins `SADM-<site>`; server tests `test_site_admin.py`; browser journey `portal/e2e/site-admin.cjs`. Screens in English only.
+
+## Portal — English only for now (branch `feature/ehs-environment-ims`, 4 Dec 2026, not released)
+- **English only**: nobody is offered a language choice, and every screen, notification, e-mail, poster and report is in English, whatever language an account or a browser asks for. The QR report page opens the form at once.
+- **Parked, not deleted**: Hindi, Tamil and Kannada stay in the repository behind one setting. `LANGUAGES=en,hi,ta,kn` (server setting and Docker build argument) offers them again.
+
+## Portal — company hierarchy, site group, permit approvers, safety audits and dashboards (branch `feature/ehs-environment-ims`, 4 Dec 2026, not released)
+- **Roles for the whole company**: site or department in-charge, department head or site manager, head-office safety officer and CEO, beside the safety officer, the plant or project head and the EHS Head. The CEO and the head-office safety officer see every site and can change nothing.
+- **Site group**: a report is seen first by the safety officers of the same location. When one approves it and names the responsible person, the department and the due date, it is posted to the site group. The responsible person closes it; a safety officer approves the closure.
+- **Where a point came from**: safety officers tag their points as general observation, safety walk or safety checklist, with a comment.
+- **Checklists and inspections** are started and filled by safety officers only.
+- **Permit approvers**: named when a site or department is set up. A permit goes to the head of the location or department first, then to the safety officer. Either can stop the work; the reason and the person are recorded.
+- **Safety audits**: assigned by the EHS Head to a safety officer for a site and a date, kept apart from observations, reviewed once by the EHS Head and shared with the site with a responsible person and a due date for each point.
+- **Closures are approved by safety officers only**: the separate Verifier role can no longer approve the closure of an action or close a spill, drill or environmental exception. The plant or project head no longer approves the closure of an action either. A safety officer of the location or the EHS Head does, and never the person who owns or completed the work. Spill, drill and exception records are still closed by a safety officer or the head who took no part. Every demo site has a second safety officer (`SO2-<site>`).
+- **Dashboards**: a site dashboard and an EHS Head dashboard with filters for site, location, safety officer, open or closed and day, week, month or chosen dates; reports as CSV or a printed page.
+
+## Portal — what is due, and reminders (branch `feature/ehs-environment-ims`, 3 Dec 2026, not released)
+- **What is due**: one list worked out from the registers: expiring approvals, renewals, SDS and emergency plan reviews, planned drills, fire systems to restore, waste dispatches without a receipt, water meters without a reading and health examinations. An item leaves when the work is recorded.
+- **Reminders**: a morning job tells each responsible person once when an item comes due and once when it is overdue, and again while overdue if the rule repeats. Health reminders go to the person and the custodian only.
+- **Rules**: the HSE manager sets how early each reminder starts and how often it repeats. None is a legal deadline.
+
+## Portal — occupational-health records with restricted access (branch `feature/ehs-environment-ims`, 3 Dec 2026, not released)
+- **Health custodian**: named for a site by a site head or HSE manager, never by themselves; an administrator role gives no access.
+- **Programmes and fitness register**: the site's own programmes and intervals, approved by a second person; supervisors and officers see who is fit, any restriction in work terms and the next due date.
+- **Examinations and exposure measurements**: recorded by the custodian; findings, reports and measured values are encrypted, readable only by the custodian and the person concerned, and every read is logged. Corrections keep the earlier record.
+- **My health records**: each person sees and downloads their own results, reports and exposure measurements.
+
+## Portal — emergency plans, contacts and drills (branch `feature/ehs-environment-ims`, 3 Dec 2026, not released)
+- **Emergency plans**: revisions with steps, roles, assembly point and document, approved by a site head who did not write them; every worker can open the approved revision.
+- **Emergency contacts**: one approved list per site with tap-to-call numbers.
+- **Drills**: planned against an approved plan with a named coordinator; recorded with attendance and a headcount that must explain anyone not accounted for; findings, corrective actions in the shared register, a review, and closure by someone who did not run the drill. A worker sees their own attendance, not the list of names.
+
+## Portal — water balance, waste register, tree register and ESG figures (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
+- **Water meters and balance**: borewells, purchased supply, consumption points, discharge points and tanks; readings with starting reading, rollover, labelled estimates and voids; a balance for any period that keeps recycled water apart from fresh withdrawal and names incomplete meters.
+- **Waste register**: streams, what was generated, dispatches with their manifest followed to the facility's receipt; more cannot leave than is stored; a short receipt is explained and accepted by a second person.
+- **Tree register**: batches, bulk import, inspections and care, moves that keep the history, deaths, removals approved by a site head, replacements in their own batch; stock reconciliation and survival per batch that replanting cannot raise.
+- **ESG figures**: metrics with definition, boundary and method; figures added up from the records or entered with a source; a named reviewer who can follow each figure to its entries; approval by a third person; frozen versions and restatements.
+
+## Portal — chemicals, spills and management of change (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
+- **Chemical register**: identity, hazard classes, stock per area as the sum of receipts, issues, transfers, disposals and corrections, and a safety data sheet that a second person approves before workers see it. Every worker can look a chemical up and open its SDS.
+- **Storage rules**: the site's own pairs of hazard classes that must not share an area, approved by a site head; a receipt or transfer that breaks one is refused and names the rule.
+- **Change requests**: a new chemical, equipment, process, contractor or plant modification is reviewed topic by topic by named people and decided by a site head who did not propose it. A new chemical cannot be received before approval.
+- **Spills and releases**: any worker reports at once; the record ties the chemical, area, drain, investigation, samples, clean-up waste and its disposal receipt together and is closed by someone who neither reported nor investigated it.
+
+## Portal — audits, management review and standards transition (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
+- **Internal audits**: programme, independent lead auditor, what was sampled per control, findings with objective evidence, close-out meeting and an approved, frozen report. The audit keeps the standard editions it was carried out against.
+- **Findings**: the owner's correction and cause, corrective actions in the shared action register, closure by the lead auditor or a site head and never the owner, reopening.
+- **Management review**: inputs read from the records for the period, decisions with owner and date, approval by the chair, follow-up, and open decisions carried into the next review.
+- **Revised standard**: adopting a new edition opens a gap review with one line per existing control, each with its owner and a date.
+- **Evidence pack**: one page per site with references, approvals, controls and their evidence index, audits, findings, actions, decisions and gap reviews, by number and date only.
+
+## Portal — consent renewals (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
+- **Renewal file** for each approval: preparation steps with a named responsible person, submission and acknowledgement each with its document, then grant, refusal or withdrawal.
+- **A grant needs the authority's document**: it points at a new revision of the approval that an officer recorded and a different site head confirmed. Until then the renewal stays pending. The earlier revision, its conditions and its document stay retrievable.
+- **Register** shows days to expiry and the state of any renewal; **sent under a condition** records each return or report with its document, across revisions.
+
+## Portal — fire equipment and impairments (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
+- **Fire equipment** joins the equipment register: hydrants, hose reels, alarms, detectors, sprinklers, pumps, emergency lights, exits and assembly points, with the existing inspection intervals and certificate history, and a fire-equipment view with availability and due dates.
+- **Impairments**: report a fire system out of service for areas or the whole site with interim measures; a second person authorises them; a restoration test with its record; a site head who did not test it authorises the return to service.
+- **Permit block**: an approved permit rule can say that the work is blocked while a fire system is impaired in its area. Authorisation, start and shift handover are then refused with the impairment's number, in the user's language. Supervisors see a warning on the permits page and are notified.
+
+## Portal — environmental pilot and standards register (branch `feature/ehs-environment-ims`, 2 Dec 2026, not released)
+- **STP / ETP**: plants with sampling points and assigned operators; an approved monitoring plan; shift log with handover acceptance; daily volumes that keep zero, estimated and missing apart; results from operator, instrument or laboratory with chain of custody and the laboratory report.
+- **Judged against the right limit**: a result is validated by a second person and judged by the confirmed consent condition in force on its sampling date. The result page shows the limit, its source and the management-system control the monitoring serves.
+- **Exceptions**: an exceedance, a missed sample or a reported plant event opens a case for the plant's named owner; investigation, corrective action in the shared action register, a linked resample and an independent closure review. The original result is never changed.
+- **Monthly plant report**: volumes, water balance over complete days, parameter statistics with limit sources, every exception of the month; submitted copies are frozen revisions.
+- **Consents and licences**: approvals with individual conditions, the authority's document, second-person confirmation and revision history.
+- **Standards and evidence**: references with editions (seeded Unverified), site adoption, clause-to-evidence controls, automatic and manual evidence links, independent reviews, an evidence-index export.
+- **Fixes**: text files are checked out with LF everywhere (`.gitattributes`), so the preview container starts from a Windows clone; `portal/compose.test.yaml` runs the backend tests in Docker.
+
+## UI version 2 (branch `v2-ui-redesign`; version 1 stays on `main-d2jizp`)
+- New look for the phone app, console and website library, after shadcn/ui and shadcn-admin: neutral surfaces, Inter font, thin borders, soft focus ring; hi-vis yellow kept for the main action on the phone. All colours WCAG AA in both themes. See `portal/docs/UI-V2.md` for sources and before/after screenshots.
+- Console: light grouped sidebar and a Ctrl+K / ⌘K command menu (open any page, or paste a case number). New plan case EHS-ADM-291.
+- Phone: light top bar, Material-style active pill in the bottom bar, cleaner home screen.
+
+## Portal 2.1 — departments, charts and Excel reports (draft, not released)
+- **Departments**: one company-wide list in the admin console (People & contractors → Departments), a department on each user (also in the user CSV import as `department`), and a *By department* table on the dashboard. An action records its owner's department when assigned; named reports record the reporter's. Anonymous and QR reports never count towards a department.
+- **Field app → Actions → Department**: everything assigned to your department (read-only unless it is yours). Works from the offline copy and refreshes from the server when online.
+- **Field app → Charts** (More → Charts): Mine / Department / Site, for the last 30, 90 or 365 days: reports, hazards, good practice, open and overdue actions, closed-on-time %, a trend chart, and breakdowns by type, risk, category and status; Site adds the department table. Counts only, never names.
+- **Report and assign**: after an officer submits a report, *Score risk and assign owner now* opens the triage sheet at once (works offline).
+- **Excel**: every register exports as `.xlsx` as well as CSV, and **Full report (Excel)** (dashboard and the phone's Charts page, officers) gives one workbook with a Summary, Reports, Actions and Departments sheet. No new library.
+- **Fixes from the QA test plan** (`portal/docs/TEST-PLAN.md`, results in `TEST-RESULTS.md`): a report dated in the future keeps the received time; category and "what you did" (fixed on the spot) are checked on the server; exports limited to officers, site heads, HSE managers, admins and auditors for their own sites; CSV exports guard against spreadsheet formulas; dashboard dates entered the wrong way round are swapped; auditors are read-only in the phone app too; a site needs a name; emails are checked properly; console menus match the server for Notifications log and Health; every phone-app page now opens offline, also ones never opened before. From the second run (F14–F26): Extreme-risk reminders ignore quiet hours and the daily push limit; digest emails show real text; the triage-overdue reminder opens Reports → Triage; auditor accounts always have an expiry (CSV: 30 days); required category details, contractor emails, phone numbers, future-only new due dates and checklist answers are checked on the server; "Danger now" is not offered on good-practice reports; Charts explain when they are offline or out of date; the console case-number jump works from the same register and clears old filters; and work saved offline is sent as soon as the app reopens with signal.
+- **Detailed QA pass** (`portal/docs/QA-DETAILED.md`): fixed MFA re-enrolment with only the password, officers issuing sign-in codes for site heads, lists showing sites where the user only reports, photo overwrite by viewers, an export site-check bypass, reversed-date gaps in Charts and the Excel report, and low-contrast amber/orange text (WCAG AA now passes on 37 screens). `cryptography` upgraded to 50.0.0 (13 known vulnerabilities). Added a Permissions-Policy header. 7 new security tests (70 server tests).
+- **Language**: English is the default everywhere (the browser's own language is no longer used, and every demo user starts in English). Each person picks Hindi, Tamil or Kannada in the phone app's Settings → Language or in the console's account panel (name, top right) → Language; the choice is saved on the account, so the phone app, emails and notifications follow it. Pickers show each language in its own script with the English name (e.g. தமிழ் · Tamil).
+- Database migration `003_departments.sql` (new table, three columns, two triggers; nothing dropped). Demo seed adds five departments. 28 new server tests (63 in total). The QA plan (767 cases) passes 755 of 769 automatically (API, timed jobs, 120 screen cases in `portal/e2e/ui_plan.cjs` and the 84-step browser run); the other 14 need a phone, microphone or manual steps (reasons in `TEST-RESULTS.md`).
+
 ## Portal 2.0 — rebuilt to the Portal Build Brief
 - **New database schema** (52 tables) for one company with many sites: per-site roles, industries, risk matrices with versions, rule sets with status labels, areas, assets, QR codes, people and contractors, observations with anonymous reporter seals, media with SHA-256 checks, triage decisions, actions with events and requests, versioned inspection templates and runs, notifications, escalations, privacy notices and requests, retention policies and legal holds, hash-chained audit log. Portal 1.x tables are moved to schema `v1_archive`; nothing is dropped.
 - **Field app** (installable web app + Android): one-screen quick report (type → photo → submit) that works offline with an outbox, photos uploaded after the text with a hash check, anonymous option, "Needs you now" home, triage sheet with a tap-to-set 5×5 matrix and a pre-filled action, complete with after-photo, side-by-side verification, inspections with fail follow-up and signature, notifications, Web Push alerts on the installed web app, English/Hindi/Tamil/Kannada.

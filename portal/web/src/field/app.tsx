@@ -5,28 +5,91 @@ import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "reac
 import { useI18n } from "../shared/i18n";
 import { Button, ErrorBoundary, ErrorCard, Sheet, useShortcutsHelp } from "../shared/ui";
 import { useHotkeys, useMediaQuery } from "../shared/hooks";
-import { IconHome, IconList, IconPlus, IconClipboard, IconMore, IconBell, IconInbox, IconSettings, IconQr, IconWalk, IconLogout, IconWifiOff } from "../shared/icons";
+import { IconHome, IconList, IconPlus, IconClipboard, IconMore, IconBell, IconInbox, IconSettings, IconQr, IconWalk, IconLogout, IconWifiOff, IconChart } from "../shared/icons";
 import { isOfficer, isVerifier, useSession } from "./session";
 import { useSync } from "./offline/sync";
 import { useActions, useNotifications, useObservations, useRuns } from "./offline/store";
 import { PageSkeleton } from "./components/common";
+import { api as fieldApi } from "./api";
 import { APP_VERSION } from "./api";
 
-const Login = lazy(() => import("./pages/Login"));
-const ServerAddress = lazy(() => import("./pages/ServerAddress"));
-const Home = lazy(() => import("./pages/Home"));
-const QuickReport = lazy(() => import("./pages/QuickReport"));
-const Reports = lazy(() => import("./pages/Reports"));
-const ObservationDetail = lazy(() => import("./pages/ObservationDetail"));
-const Actions = lazy(() => import("./pages/Actions"));
-const ActionDetail = lazy(() => import("./pages/ActionDetail"));
-const Inspections = lazy(() => import("./pages/Inspections"));
-const RunRoute = lazy(() => import("./pages/RunRoute"));
-const Scan = lazy(() => import("./pages/Scan"));
-const Outbox = lazy(() => import("./pages/Outbox"));
-const Notifications = lazy(() => import("./pages/Notifications"));
-const Settings = lazy(() => import("./pages/Settings"));
-const More = lazy(() => import("./pages/More"));
+/* Every page is its own chunk. Each loader is kept so that, once the app is up with a connection, all pages are
+   fetched in the background: the service worker caches them, and a page never opened online still opens offline. */
+const PAGES = {
+  Login: () => import("./pages/Login"),
+  ServerAddress: () => import("./pages/ServerAddress"),
+  Home: () => import("./pages/Home"),
+  QuickReport: () => import("./pages/QuickReport"),
+  Reports: () => import("./pages/Reports"),
+  ObservationDetail: () => import("./pages/ObservationDetail"),
+  Actions: () => import("./pages/Actions"),
+  ActionDetail: () => import("./pages/ActionDetail"),
+  Inspections: () => import("./pages/Inspections"),
+  RunRoute: () => import("./pages/RunRoute"),
+  Scan: () => import("./pages/Scan"),
+  Outbox: () => import("./pages/Outbox"),
+  Notifications: () => import("./pages/Notifications"),
+  Settings: () => import("./pages/Settings"),
+  More: () => import("./pages/More"),
+  Insights: () => import("./pages/Insights"),
+};
+const Permits = lazy(() => import("../shared/Permits"));
+const Toolbox = lazy(() => import("../shared/Toolbox"));
+const Emergency = lazy(() => import("../shared/Emergency"));
+const SiteForms = lazy(() => import("../shared/SiteForms"));
+const ShiftReports = lazy(() => import("../shared/ShiftReports"));
+const Examinations = lazy(() => import("../shared/Examinations"));
+const Environment = lazy(() => import("../shared/Environment"));
+const Fire = lazy(() => import("../shared/Fire"));
+const Chemicals = lazy(() => import("../shared/Chemicals"));
+const Spills = lazy(() => import("../shared/Spills"));
+const Changes = lazy(() => import("../shared/Changes"));
+const Water = lazy(() => import("../shared/Water"));
+const Waste = lazy(() => import("../shared/Waste"));
+const Trees = lazy(() => import("../shared/Trees"));
+const Esg = lazy(() => import("../shared/Esg"));
+const EmergencyPlans = lazy(() => import("../shared/EmergencyPlans"));
+const Drills = lazy(() => import("../shared/Drills"));
+const Health = lazy(() => import("../shared/Health"));
+const Due = lazy(() => import("../shared/Due"));
+const SiteGroup = lazy(() => import("../shared/SiteGroup"));
+const SafetyAudits = lazy(() => import("../shared/SafetyAudits"));
+const Overview = lazy(() => import("../shared/Overview"));
+const Audits = lazy(() => import("../shared/Audits"));
+const AuditReport = lazy(() => import("../shared/Audits").then((m) => ({ default: m.AuditReport })));
+const AuditFinding = lazy(() => import("../shared/Audits").then((m) => ({ default: m.AuditFinding })));
+const Reviews = lazy(() => import("../shared/Reviews"));
+const GapReview = lazy(() => import("../shared/Reviews").then((m) => ({ default: m.GapReview })));
+const Consents = lazy(() => import("../shared/Consents"));
+const Renewals = lazy(() => import("../shared/Renewals"));
+const Standards = lazy(() => import("../shared/Standards"));
+const EnvResult = lazy(() => import("../shared/EnvRecords").then((m) => ({ default: m.EnvResult })));
+const EnvException = lazy(() => import("../shared/EnvRecords").then((m) => ({ default: m.EnvException })));
+const EnvReport = lazy(() => import("../shared/EnvRecords").then((m) => ({ default: m.EnvReport })));
+const Investigations = lazy(() => import("../shared/Investigations"));
+const Login = lazy(PAGES.Login);
+const ServerAddress = lazy(PAGES.ServerAddress);
+const Home = lazy(PAGES.Home);
+const QuickReport = lazy(PAGES.QuickReport);
+const Reports = lazy(PAGES.Reports);
+const ObservationDetail = lazy(PAGES.ObservationDetail);
+const Actions = lazy(PAGES.Actions);
+const ActionDetail = lazy(PAGES.ActionDetail);
+const Inspections = lazy(PAGES.Inspections);
+const RunRoute = lazy(PAGES.RunRoute);
+const Scan = lazy(PAGES.Scan);
+const Outbox = lazy(PAGES.Outbox);
+const Notifications = lazy(PAGES.Notifications);
+const Settings = lazy(PAGES.Settings);
+const More = lazy(PAGES.More);
+const Insights = lazy(PAGES.Insights);
+
+function prefetchPages() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  const run = () => { for (const load of Object.values(PAGES)) void load().catch(() => { /* retried on the next start */ }); };
+  const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+  if (idle) idle(run); else setTimeout(run, 1500);
+}
 
 function RouteShell({ children }: { children: ReactNode }) {
   const loc = useLocation();
@@ -50,6 +113,7 @@ export function App() {
 
 function Shell() {
   const { t } = useI18n();
+  useEffect(() => { prefetchPages(); }, []);
   const nav = useNavigate();
   const loc = useLocation();
   const { me, logout, forceSignOutKeepData } = useSession();
@@ -119,6 +183,7 @@ function Shell() {
           {officer ? <NavLink to="/reports?tab=triage"><IconInbox />{t("nav.triage")}{counts.triage ? <span className="cnt">{counts.triage}</span> : null}</NavLink> : null}
           <NavLink to="/actions"><IconClipboard />{t("nav.actions")}{counts.overdue ? <span className="cnt">{counts.overdue}</span> : null}</NavLink>
           {verifier ? <NavLink to="/actions?tab=verify"><IconWalk />{t("nav.verify")}{counts.toVerify ? <span className="cnt">{counts.toVerify}</span> : null}</NavLink> : null}
+          <NavLink to="/insights"><IconChart />{t("nav.charts")}</NavLink>
           <NavLink to="/inspections"><IconClipboard />{t("nav.inspections")}{counts.inspections ? <span className="cnt">{counts.inspections}</span> : null}</NavLink>
           <div className="section">{t("nav.more")}</div>
           <NavLink to="/scan"><IconQr />{t("nav.scan")}</NavLink>
@@ -136,6 +201,44 @@ function Shell() {
         {!wide ? <TopBar /> : null}
         <Routes>
           <Route path="/" element={<RouteShell><Home /></RouteShell>} />
+          <Route path="/permits/:id?" element={<RouteShell><Permits api={fieldApi} field/></RouteShell>} />
+          <Route path="/toolbox/:id?" element={<RouteShell><Toolbox api={fieldApi}/></RouteShell>} />
+          <Route path="/toolbox/attend/:token" element={<RouteShell><Toolbox api={fieldApi}/></RouteShell>} />
+          <Route path="/emergency" element={<RouteShell><Emergency api={fieldApi}/></RouteShell>} />
+          <Route path="/site-forms/:id?" element={<RouteShell><SiteForms api={fieldApi}/></RouteShell>} />
+          <Route path="/shift-reports" element={<RouteShell><ShiftReports api={fieldApi}/></RouteShell>} />
+          <Route path="/examinations/:id?" element={<RouteShell><Examinations api={fieldApi}/></RouteShell>} />
+          <Route path="/fire/:id?" element={<RouteShell><Fire api={fieldApi}/></RouteShell>} />
+          <Route path="/chemicals/:id?" element={<RouteShell><Chemicals api={fieldApi}/></RouteShell>} />
+          <Route path="/spills/:id?" element={<RouteShell><Spills api={fieldApi}/></RouteShell>} />
+          <Route path="/changes/:id?" element={<RouteShell><Changes api={fieldApi}/></RouteShell>} />
+          <Route path="/water/:id?" element={<RouteShell><Water api={fieldApi}/></RouteShell>} />
+          <Route path="/waste/:id?" element={<RouteShell><Waste api={fieldApi}/></RouteShell>} />
+          <Route path="/trees/:id?" element={<RouteShell><Trees api={fieldApi}/></RouteShell>} />
+          <Route path="/esg/:id?/:version?" element={<RouteShell><Esg api={fieldApi}/></RouteShell>} />
+          <Route path="/emergency-plans/:id?" element={<RouteShell><EmergencyPlans api={fieldApi}/></RouteShell>} />
+          <Route path="/drills/:id?" element={<RouteShell><Drills api={fieldApi}/></RouteShell>} />
+          <Route path="/health-records/:view?/:id?/:site?" element={<RouteShell><Health api={fieldApi}/></RouteShell>} />
+          <Route path="/due" element={<RouteShell><Due api={fieldApi}/></RouteShell>} />
+          <Route path="/site-group" element={<RouteShell><SiteGroup api={fieldApi} field/></RouteShell>} />
+          <Route path="/safety-audits/:id?" element={<RouteShell><SafetyAudits api={fieldApi} field/></RouteShell>} />
+          <Route path="/overview" element={<RouteShell><Overview api={fieldApi} field/></RouteShell>} />
+          <Route path="/environment" element={<RouteShell><Environment api={fieldApi}/></RouteShell>} />
+          <Route path="/environment/plants/:id" element={<RouteShell><Environment api={fieldApi}/></RouteShell>} />
+          <Route path="/environment/results/:id" element={<RouteShell><EnvResult api={fieldApi}/></RouteShell>} />
+          <Route path="/environment/exceptions/:id" element={<RouteShell><EnvException api={fieldApi}/></RouteShell>} />
+          <Route path="/environment/reports/:id" element={<RouteShell><EnvReport api={fieldApi}/></RouteShell>} />
+          <Route path="/environment/consents/:id?" element={<RouteShell><Consents api={fieldApi}/></RouteShell>} />
+          <Route path="/environment/renewals/:id" element={<RouteShell><Renewals api={fieldApi}/></RouteShell>} />
+          <Route path="/audits" element={<RouteShell><Audits api={fieldApi}/></RouteShell>} />
+          <Route path="/audits/findings/:id" element={<RouteShell><AuditFinding api={fieldApi}/></RouteShell>} />
+          <Route path="/audits/:id" element={<RouteShell><Audits api={fieldApi}/></RouteShell>} />
+          <Route path="/audits/:id/report/:revision" element={<RouteShell><AuditReport api={fieldApi}/></RouteShell>} />
+          <Route path="/management-reviews/:id?" element={<RouteShell><Reviews api={fieldApi}/></RouteShell>} />
+          <Route path="/standards/gap-reviews/:id" element={<RouteShell><GapReview api={fieldApi}/></RouteShell>} />
+          <Route path="/standards" element={<RouteShell><Standards api={fieldApi}/></RouteShell>} />
+          <Route path="/standards/controls/:id" element={<RouteShell><Standards api={fieldApi}/></RouteShell>} />
+          <Route path="/investigations/:id?" element={<RouteShell><Investigations api={fieldApi}/></RouteShell>} />
           <Route path="/report" element={<RouteShell><QuickReport /></RouteShell>} />
           <Route path="/reports" element={<RouteShell><Reports /></RouteShell>} />
           <Route path="/o/:id" element={<RouteShell><ObservationDetail /></RouteShell>} />
@@ -149,6 +252,7 @@ function Shell() {
           <Route path="/notifications" element={<RouteShell><Notifications /></RouteShell>} />
           <Route path="/settings" element={<RouteShell><Settings onLogout={doLogout} /></RouteShell>} />
           <Route path="/more" element={<RouteShell><More onLogout={doLogout} /></RouteShell>} />
+          <Route path="/insights" element={<RouteShell><Insights /></RouteShell>} />
           <Route path="/login" element={<Navigate to="/" replace />} />
           <Route path="/raise" element={<Navigate to="/report" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -209,6 +313,7 @@ function TopBar() {
     if (p.startsWith("/outbox")) return t("nav.outbox");
     if (p.startsWith("/notifications")) return t("nav.notifications");
     if (p.startsWith("/settings")) return t("nav.settings");
+    if (p.startsWith("/insights")) return t("nav.charts");
     return t("nav.more");
   }, [loc.pathname, t]);
   return (

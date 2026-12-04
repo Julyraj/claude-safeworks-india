@@ -31,3 +31,6 @@ portal/mobile/android/local.properties
 portal/mobile/android/app/src/main/assets/public/
 portal/mobile/android/capacitor-cordova-android-plugins/build/
 !portal/mobile/android/app/safeworks-debug.keystore
+
+# Browser-test output (screenshots, results and the MFA secrets of local demo logins)
+portal/e2e/out/

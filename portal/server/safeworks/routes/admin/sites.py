@@ -17,7 +17,7 @@ from ...security import qr_token
 from ...settings import clear_org_cache
 from ...views import area as area_view, asset as asset_view, paged, qr_code as qr_view, site as site_view
 from ...config import config
-from ._common import console_user, csv_body, need_admin, need_safety_config, need_site_config, need_write, read_csv, scope_sites
+from ._common import console_user, csv_body, need_admin, need_people_admin, need_safety_config, need_site_config, need_write, read_csv, scope_sites
 
 router = APIRouter(prefix="/api/v1/admin")
 
@@ -31,12 +31,40 @@ async def _site(site_id: str, user: AuthUser) -> dict:
 
 # ---------- sites ----------
 
+# Each site with what has been set up in it: the people added (logins with a role at the site, and workers listed in
+# the directory without a login), the locations, and who administers it. `worker_count` is the planned number of
+# employees the main administrator gave the site; the console shows "added of planned".
+SITE_SELECT = """select s.*,
+    (select count(distinct r.user_id)::int from user_site_roles r join users u on u.id = r.user_id where r.site_id = s.id and u.status = 'active')
+      + (select count(*)::int from person_sites ps join people p on p.id = ps.person_id where ps.site_id = s.id and p.deleted_at is null and p.active
+           and not exists (select 1 from users u join user_site_roles r on r.user_id = u.id where u.person_id = p.id and r.site_id = s.id and u.status = 'active')) as people_count,
+    (select count(*)::int from areas a where a.site_id = s.id and a.deleted_at is null) as area_count
+  from sites s"""
+
+
+async def _site_admins(org_id: str, site_ids: list[str]) -> dict[str, list[dict]]:
+    rows = await db.q(
+        """select r.site_id, u.id, coalesce(nullif(p.full_name, ''), nullif(u.employee_code, ''), u.email) as name, u.employee_code
+             from user_site_roles r join users u on u.id = r.user_id left join people p on p.id = u.person_id
+            where u.org_id = $1 and r.role::text = 'site_admin' and r.site_id = any($2::uuid[]) and u.status = 'active' order by name""", [org_id, site_ids])
+    out: dict[str, list[dict]] = {}
+    for r in rows:
+        out.setdefault(r["site_id"], []).append({"id": r["id"], "name": r["name"], "employeeCode": r["employee_code"]})
+    return out
+
+
+def _site_out(s: dict, admins: dict[str, list[dict]]) -> dict:
+    return {**site_view(s), "peopleCount": s.get("people_count"), "areaCount": s.get("area_count"), "admins": admins.get(s["id"], [])}
+
+
 @router.get("/sites")
 async def list_sites(request: Request, user: AuthUser = Depends(console_user)):
     include_deleted = request.query_params.get("deleted") == "1" and user.is_admin
-    rows = await db.q("select * from sites where org_id = $1 and ($2 or deleted_at is null) order by code", [user.org_id, include_deleted])
+    rows = await db.q(SITE_SELECT + " where s.org_id = $1 and ($2 or s.deleted_at is null) order by s.code", [user.org_id, include_deleted])
     scope = set(user.sites_in_scope())
-    return JSON([site_view(s) for s in rows if user.is_admin or s["id"] in scope])
+    rows = [s for s in rows if user.is_admin or s["id"] in scope]
+    admins = await _site_admins(user.org_id, [s["id"] for s in rows])
+    return JSON([_site_out(s, admins) for s in rows])
 
 
 @router.post("/sites")
@@ -45,7 +73,7 @@ async def create_site(request: Request, user: AuthUser = Depends(console_user)):
     inp = parse(SiteIn, await json_body(request))
     if not inp.code:
         raise bad_request("Site code: 2 to 6 capital letters or digits.", key="err.site_code")
-    if not inp.name:
+    if not inp.name or not inp.name.en.strip():
         raise bad_request("name: required")
     if await db.one("select 1 from sites where org_id = $1 and code = $2", [user.org_id, inp.code]):
         raise HttpError(409, "This code is already in use.", "conflict", key="err.duplicate_code")
@@ -67,9 +95,10 @@ async def create_site(request: Request, user: AuthUser = Depends(console_user)):
 @router.get("/sites/{site_id}")
 async def get_site(site_id: str, user: AuthUser = Depends(console_user)):
     s = await _site(uuid_param(site_id), user)
+    s = await db.one(SITE_SELECT + " where s.id = $1", [s["id"]])
     areas = await db.q("select * from areas where site_id = $1 and deleted_at is null order by sort, code", [s["id"]])
     qrs = await db.q("select * from qr_codes where target_type = 'site' and target_id = $1 and active", [s["id"]])
-    out = site_view(s)
+    out = _site_out(s, await _site_admins(user.org_id, [s["id"]]))
     out["areas"] = [area_view(a) for a in areas]
     out["qrCodes"] = [qr_view({**q, "target_name": s["code"]}, config.public_url) for q in qrs]
     return JSON(out)
@@ -77,9 +106,13 @@ async def get_site(site_id: str, user: AuthUser = Depends(console_user)):
 
 @router.put("/sites/{site_id}")
 async def update_site(site_id: str, request: Request, user: AuthUser = Depends(console_user)):
-    need_admin(user)
+    """The main administrator edits any site. A site administrator edits the details of their own site; the planned
+    number of employees and whether the site is active stay with the main administrator."""
+    need_people_admin(user, uuid_param(site_id))
     s = await _site(uuid_param(site_id), user)
     inp = parse(SiteIn, await json_body(request))
+    if not user.is_admin:
+        inp.worker_count, inp.active = s["worker_count"], s["active"]
     name = inp.name.dump() if inp.name else s["name_i18n"]
     async with db.tx() as c:
         row = await db.one(
@@ -385,7 +418,7 @@ async def import_assets(request: Request, user: AuthUser = Depends(console_user)
     rows = await read_csv(request, ["tag_no", "asset_class"] if default_site else ["site_code", "tag_no", "asset_class"], text)
     created = updated = skipped = 0
     errors = []
-    classes = {"lifting_appliance", "lifting_gear", "pressure_plant", "boiler", "extinguisher", "first_aid_box", "ladder", "scaffold", "harness", "earth_pit", "insulating_mat", "rcd", "earth_moving", "vehicle", "machine", "other"}
+    classes = {"lifting_appliance", "lifting_gear", "pressure_plant", "boiler", "extinguisher", "first_aid_box", "ladder", "scaffold", "harness", "earth_pit", "insulating_mat", "rcd", "earth_moving", "vehicle", "machine", "other", "hydrant", "hose_reel", "fire_alarm", "smoke_detector", "sprinkler", "fire_pump", "emergency_light", "fire_exit", "assembly_point"}
     async with db.tx() as c:
         for i, r in enumerate(rows, start=2):
             code = (r.get("site_code") or (default_site["code"] if default_site else "")).upper()

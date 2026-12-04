@@ -95,12 +95,12 @@ function PosterSheet({ code, onClose }: { code: QrCode; onClose: () => void }) {
   const { t } = useI18n();
   const toast = useToast();
   const [size, setSize] = useState<"A4" | "A5">("A4");
-  const [langs, setLangs] = useState<Lang[]>(["en", "hi", "ta", "kn"]);
+  const [langs, setLangs] = useState<Lang[]>(LANGS);
   return (
     <Sheet title={`${t("qr.printPoster")} · ${code.label || code.targetName}`} onClose={onClose} footer={<><Button onClick={onClose}>{t("common.close")}</Button><Button variant="primary" disabled={langs.length === 0} onClick={() => { openServerPage(`/admin/qr-codes/${code.id}/poster-link`, { lang: langs.join(","), size }).then(onClose, (er) => toast.error(errMessage(er))); }}><IconPrint size={16} />{t("qr.openPoster")}</Button></>}>
       <p className="small muted">{t("qr.posterHint")}</p>
       <Field label={t("qr.size")}><Select value={size} onChange={(e) => setSize(e.target.value as "A4" | "A5")}><option value="A4">A4</option><option value="A5">A5</option></Select></Field>
-      <Field label={t("qr.languages")}><ChipsSelect ariaLabel={t("qr.languages")} options={LANGS.map((l) => ({ value: l, label: LANG_NAMES[l] }))} value={langs} onChange={(v) => setLangs(LANGS.filter((l) => v.includes(l)))} /></Field>
+      {LANGS.length > 1 ? <Field label={t("qr.languages")}><ChipsSelect ariaLabel={t("qr.languages")} options={LANGS.map((l) => ({ value: l, label: LANG_NAMES[l] }))} value={langs} onChange={(v) => setLangs(LANGS.filter((l) => v.includes(l)))} /></Field> : null}
     </Sheet>
   );
 }

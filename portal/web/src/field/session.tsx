@@ -167,9 +167,16 @@ export function hasRole(me: Me | null, roles: string[], siteId?: string | null):
 }
 export const OFFICER_ROLES = ["site_safety_officer", "site_head", "hse_manager"];
 export function isOfficer(me: Me | null, siteId?: string | null) { return hasRole(me, OFFICER_ROLES, siteId); }
-export function isVerifier(me: Me | null, siteId?: string | null) { return hasRole(me, ["verifier", ...OFFICER_ROLES], siteId); }
+/** May approve the closure of an action: safety officers and the EHS Head. Not the plant or project head, not the "verifier" role. */
+export function isVerifier(me: Me | null, siteId?: string | null) { return hasRole(me, ["site_safety_officer", "hse_manager"], siteId); }
 export function isInspector(me: Me | null) { return !!me && me.roles.length > 0; }
 export function isSiteHead(me: Me | null, siteId?: string | null) { return hasRole(me, ["site_head", "hse_manager"], siteId); }
+/** Auditor, CEO, head-office safety officer: reads every record of the site, changes nothing. */
+export function isOverseer(me: Me | null, siteId?: string | null) { return hasRole(me, ["auditor", "ceo", "ho_safety_officer"], siteId); }
+/** Site / department in-charge, department head / site manager. */
+export function inSiteGroup(me: Me | null, siteId?: string | null) { return hasRole(me, ["site_incharge", "department_head"], siteId); }
+/** Holds only read-only roles. */
+export function isReadOnly(me: Me | null) { return !!me && me.roles.length > 0 && me.roles.every((r) => ["auditor", "ceo", "ho_safety_officer"].includes(r.role)); }
 export function mySiteIds(me: Me | null): string[] { return me ? me.sites.map((s) => s.id) : []; }
 
 /** Keeps `syncNow` reachable from the session for the "Sync now" button in the logout-blocked sheet. */
