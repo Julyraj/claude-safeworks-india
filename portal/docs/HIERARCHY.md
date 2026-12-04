@@ -136,7 +136,7 @@ The browser test `portal/e2e/hierarchy.cjs` runs all of this.
   the responsible person for an action needs the EHS Head to approve that closure.
 - A spill, a drill or an environmental exception is closed by a safety officer or the plant or project head who did
   not report, investigate or coordinate it (the demo has a second officer, `SO2-<site>`). The head's part in these
-  three registers is unchanged and open for the owner.
+  three registers stays as it is (owner decision, 4 December 2026).
 - The first permit approval applies only where approvers are named. A plant permit from a requester with no department
   goes to the whole-plant approver or the plant head.
 - The dashboard lists show the first 500 rows of each kind; the CSV files hold up to 2,000.
