@@ -1,13 +1,16 @@
-# Free TEST server for the SafeWorks pilot build: the app on Render's free plan, the database on Neon's free plan.
-# Render's own free database expires 30 days after it is created; Neon's free plan has no expiry date.
-# Steps for both dashboards are in portal/docs/HOSTING.md, section "Free test server: Render + Neon".
+# Free TEST server for the SafeWorks pilot build: the app and the database both on Render's free plan.
+# Render connects the two by itself, so there is no connection string to copy (owner's choice, 5 December 2026,
+# after a pasted Neon string went wrong twice).
+# The price of that: Render's free database EXPIRES 30 days after it is created. Before then, recreate it
+# (delete safeworks-pilot-db in Render, then Blueprint → Manual sync) or move to Neon, which has no expiry:
+# portal/docs/HOSTING.md, section "Free test server", says how.
 #
-# Render → New → Blueprint → this repository → Blueprint Path: render.free.yaml → fill in the three values → Apply.
+# Render → New → Blueprint → this repository → Blueprint Path: render.free.yaml → fill in the two passwords → Apply.
 #
 # Free-plan limits (fine for showing the app, not for a pilot with real workers):
 #  - the server sleeps after 15 minutes without use; the next request wakes it in about a minute
 #  - while it sleeps nothing runs: no morning reminders, no escalations, no digests
-#  - the database is 1 GB and has no backups
+#  - the database is 1 GB, has no backups and expires after 30 days
 #  - hosted in Singapore; use only the demo company, never real worker or health data
 # Photos and documents are stored inside the database (STORAGE_DRIVER=db) because free servers have no permanent disk.
 
@@ -25,9 +28,11 @@ services:
     # GitHub Actions is disabled in this repository, so there are no checks to wait for: deploy each push.
     autoDeployTrigger: commit
     envVars:
-      # Neon's connection string, copied with "Connection pooling" switched OFF. You'll be asked for it.
+      # Filled in by Render from the database declared at the end of this file.
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: safeworks-pilot-db
+          property: connectionString
       - key: FILE_SIGNING_SECRET
         generateValue: true
       # Encrypts phone numbers, reporter contacts, health findings and MFA secrets at rest.
@@ -54,8 +59,15 @@ services:
       # Password for the sample users (SO-TN1, OWN-TN1-1, VER-TN1, HSE01 …). Leave empty to use the admin password.
       - key: DEMO_PASSWORD
         sync: false
-      # Neon's free plan allows few connections at once; the free server is one small process.
+      # The free database allows few connections at once; the free server is one small process.
       - key: DB_POOL_MAX
         value: "8"
       - key: WEB_CONCURRENCY
         value: "1"
+
+databases:
+  - name: safeworks-pilot-db
+    plan: free
+    region: singapore
+    databaseName: safeworks
+    user: safeworks

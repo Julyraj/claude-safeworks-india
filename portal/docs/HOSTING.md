@@ -9,6 +9,8 @@ Prices and policies below were checked on 3 Nov 2026 from the providers' pages; 
 
 ## 0. Free test server: Render + Neon (added 3 December 2026)
 
+**Changed on 5 December 2026 (owner's choice):** `render.free.yaml` now uses **Render's own free database**, which Render connects by itself, because the pasted Neon connection string went wrong twice. There is nothing to copy: Render asks only for the two passwords. The price is that Render's free database **expires 30 days after it is created**. Before that date either recreate it (Render → delete `safeworks-pilot-db` → Blueprint → **Manual sync**; the demo company is seeded again) or move to Neon, which has no expiry: in `render.free.yaml` put `DATABASE_URL` back to `sync: false`, remove the `databases:` block, and follow the Neon steps below. The table and steps below describe the Neon route.
+
 For showing the pilot build on the internet at no cost. **Demo data only.** It is not the production plan below.
 
 | Piece | Where | Free-plan limit |
