@@ -15,12 +15,34 @@ works for a company with a head office, construction sites and industrial plants
 | Head-office safety officer | `ho_safety_officer` | Every site, like the EHS Head, with reporter names | Nothing: read only |
 | EHS Head | `hse_manager` | Every site | Everything a safety officer can, at any site; assign and review safety audits; set the rules |
 | CEO | `ceo` | Every site, without reporter names | Nothing: read only |
+| The person who sets the system up for the company | Main administrator (`admin`) | Every site and plant | Create sites and plants, set the planned number of employees, name the site administrators, add or edit anyone, company settings. No safety decision |
+| The person who keeps one site's or plant's people up to date | Site administrator (`site_admin`) | Their own site or plant only | Add and edit its people, logins and roles, its locations, equipment and QR codes. Nothing at another site, no company settings, no safety decision |
 
 One account can hold several roles at one site. The read-only rule is enforced in one place on the server: an account
 whose roles are all read-only (CEO, head-office safety officer, auditor) is refused on every request that changes a
 record, whatever the screen shows. Its own sign-in, language and notification settings still work.
 
 Roles are given under **Users** in the console. A person's department is set under **People**.
+
+## Administrators: one for the company, one for each site
+
+- **The main administrator** creates each site or plant with its locations and its planned number of employees, and
+  names its site administrator on the site's page (**Sites → the site → People and access**). The list of sites shows,
+  for each one, the employees added against the number planned, the locations and the site administrator.
+- **A site administrator** sees one site. Under **Users** they create logins and give the roles of that site (worker,
+  responsible person, safety officer, in-charge, department head, plant head). Under **People** they keep the workers
+  without a login. They cannot name another administrator, give a company-wide role, or change their own roles.
+- **Nobody at one site sees another site's people.** Lists show the people who hold a role at the reader's own sites,
+  and of each person only the roles held there. Only the EHS Head, the CEO, the head-office safety officer, an auditor
+  and the main administrator read every site.
+- **A manager who works at three sites** has one account and is added at each site by that site's administrator:
+  **Users → Add existing person**, with the manager's exact employee code or email. The administrator is told only
+  that the person works elsewhere too, never where.
+- **An account that opens more than one site belongs to the main administrator.** A site administrator can change or
+  remove that person's roles at their own site, and cannot reset the password, the second sign-in step, the name or
+  the status: a reset would open the other site. An account wholly inside one site is that site administrator's.
+- A site administrator signs in with a second step wherever the main administrator must, and every change they make
+  is in the audit log of their site.
 
 ## Observations: report → safety officer → site group → closure
 
@@ -127,7 +149,18 @@ In-charges and department heads see on the dashboard only the observations alrea
 
 The browser test `portal/e2e/hierarchy.cjs` runs all of this.
 
+To try the administrators: `ADMIN01` is the main administrator; every demo site has a site administrator
+`SADM-<site>` (for example `SADM-KA1`). Both ask for an authenticator code after the password.
+`portal/e2e/site-admin.cjs` runs the story of a new plant, its administrator and a manager shared by two sites.
+
 ## Limits to know
+
+- The planned number of employees is shown beside the number added; it does not stop anyone being added.
+- Departments, contractors, categories, templates, rule sets and settings are company-wide and stay with the main
+  administrator and the EHS Head. A site administrator reads the site's safety records and cannot act on them.
+- The head-office safety officer and auditors still read every site, as before. The owner asked that only the EHS Head
+  and the CEO see across sites; whether these two roles keep their view is an open question in `DECISIONS.md`.
+- A person whose every role has been removed keeps an account that opens no site; the main administrator deactivates it.
 
 - "PDF" is the browser's Save as PDF on the printed page. The server writes CSV only; no PDF library was added.
 - The closure of an action is approved by safety officers only: a safety officer of the location or the EHS Head, and

@@ -16,17 +16,20 @@ export type Role =
   | "ho_safety_officer" // head-office safety officer: every site, read-only
   | "hse_manager" // EHS Head
   | "ceo" // every site, read-only
-  | "admin"
+  | "admin" // main administrator: every site and plant
+  | "site_admin" // administrator of one site or plant: its people, logins, roles and locations
   | "auditor";
 
-export const STAFF_ROLES: Role[] = ["site_safety_officer", "site_head", "hse_manager", "admin"];
+export const STAFF_ROLES: Role[] = ["site_safety_officer", "site_head", "hse_manager", "admin", "site_admin"];
 export const ALL_SITES_ROLES: Role[] = ["hse_manager", "admin", "auditor", "ceo", "ho_safety_officer"];
 /** See every record of their sites and change nothing. */
 export const OVERSIGHT_ROLES: Role[] = ["auditor", "ceo", "ho_safety_officer"];
 /** The site group: reads what the safety officer has approved and posted. */
 export const GROUP_ROLES: Role[] = ["site_incharge", "department_head"];
 /** Every role in the order of the company's hierarchy, for pickers. */
-export const ALL_ROLES: Role[] = ["reporter", "action_owner", "verifier", "site_safety_officer", "site_incharge", "department_head", "site_head", "ho_safety_officer", "hse_manager", "ceo", "admin", "auditor"];
+export const ALL_ROLES: Role[] = ["reporter", "action_owner", "verifier", "site_safety_officer", "site_incharge", "department_head", "site_head", "ho_safety_officer", "hse_manager", "ceo", "admin", "site_admin", "auditor"];
+/** What a site administrator may give at their own site (the main administrator names the site administrators). */
+export const SITE_ADMIN_GRANTS: Role[] = ["reporter", "action_owner", "verifier", "site_safety_officer", "site_incharge", "department_head", "site_head"];
 export type ObservationOrigin = "general" | "safety_walk" | "checklist";
 
 export type Band = "low" | "moderate" | "high" | "extreme";
@@ -132,7 +135,10 @@ export interface Site {
   riskMatrixVersionId: string | null;
   hazardousProcess: boolean;
   workingCalendar: { weeklyOff: number[]; shiftStart: string; shiftEnd: string };
-  workerCount: number | null;
+  workerCount: number | null; // the planned number of employees, set by the main administrator
+  peopleCount?: number | null; // people added so far (console only)
+  areaCount?: number | null;
+  admins?: { id: string; name: string; employeeCode: string }[]; // the site administrators (console only)
   siteHeadUserId: string | null;
   active: boolean;
   version: number;
@@ -548,7 +554,7 @@ export interface Paged<T> { items: T[]; total: number; page: number; pageSize: n
 export interface UserAdmin {
   id: string; name: string; personId: string | null; employeeCode: string; email: string; loginType: Me["loginType"]; status: "active" | "suspended" | "deactivated";
   language: Lang; mfaEnabled: boolean; mustChangePassword: boolean; lockedUntil: string | null; failedAttempts: number; expiresAt: string | null; lastLoginAt: string | null;
-  roles: SiteRole[]; employerId: string | null; employerName: string | null; departmentId?: string | null; departmentName?: string | null; devices: { id: string; platform: string; appVersion: string; lastSeenAt: string; revokedAt: string | null }[]; createdAt: string;
+  roles: SiteRole[]; manageable?: boolean; worksElsewhere?: boolean; employerId: string | null; employerName: string | null; departmentId?: string | null; departmentName?: string | null; devices: { id: string; platform: string; appVersion: string; lastSeenAt: string; revokedAt: string | null }[]; createdAt: string;
 }
 export interface UserCreate { name: string; employeeCode?: string; email?: string; loginType: Me["loginType"]; language: Lang; employerId?: string | null; departmentId?: string | null; trade?: string; phone?: string; roles: { siteId: string | null; role: Role; medicalData?: boolean; expiresAt?: string | null }[]; expiresAt?: string | null }
 export interface QrCode { id: string; token: string; targetType: "site" | "area" | "asset"; targetId: string; targetName: string; label: string; prefill: Record<string, unknown>; active: boolean; scanCount: number; lastScanAt: string | null; createdAt: string; url: string }

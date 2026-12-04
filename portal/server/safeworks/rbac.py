@@ -17,19 +17,25 @@ from .errors import HttpError, forbidden, not_found
 #   department_head      department head (plant) / site manager (construction site)
 #   site_incharge        department in-charge (plant) / site in-charge (construction site)
 #   site_safety_officer  safety officer of the site or plant
+# Beside the hierarchy, two roles that set the system up and take no safety decision (migration 022):
+#   admin                main administrator: every site and plant
+#   site_admin           site administrator: the people, logins, roles, locations and QR codes of one site or plant
 ROLES = ["reporter", "action_owner", "verifier", "site_safety_officer", "site_incharge", "department_head", "site_head", "ho_safety_officer",
-         "hse_manager", "ceo", "admin", "auditor"]
+         "hse_manager", "ceo", "admin", "site_admin", "auditor"]
 OVERSIGHT_ROLES = {"auditor", "ceo", "ho_safety_officer"}  # see every record of their sites and change nothing
 GROUP_ROLES = {"site_incharge", "department_head"}  # the site group: sees what the safety officer has approved and posted
-STAFF_ROLES = {"site_safety_officer", "site_head", "hse_manager", "admin"} | OVERSIGHT_ROLES | GROUP_ROLES
+STAFF_ROLES = {"site_safety_officer", "site_head", "hse_manager", "admin", "site_admin"} | OVERSIGHT_ROLES | GROUP_ROLES
 ALL_SITES_ROLES = {"hse_manager", "admin"} | OVERSIGHT_ROLES
 OFFICER_PLUS = {"site_safety_officer", "site_head", "hse_manager"}
 # Who approves the closure of an action: the safety officers of the location and the EHS Head. Neither the separate
 # "verifier" role nor the plant or project head does (owner decisions, 4 December 2026); both still read the records.
 VERIFY_ROLES = {"site_safety_officer", "hse_manager"}
-SITE_VIEW_ROLES = {"verifier", "site_safety_officer", "site_head", "hse_manager", "admin"} | OVERSIGHT_ROLES
+SITE_VIEW_ROLES = {"verifier", "site_safety_officer", "site_head", "hse_manager", "admin", "site_admin"} | OVERSIGHT_ROLES
+# What a site administrator may give at their own site. Not site_admin itself (the main administrator names the site
+# administrators) and none of the all-sites roles.
+SITE_ADMIN_GRANTS = {"reporter", "action_owner", "verifier", "site_safety_officer", "site_incharge", "department_head", "site_head"}
 IDENTITY_ROLES = {"site_safety_officer", "site_head", "hse_manager", "ho_safety_officer"}  # see named reporters
-CONSOLE_ROLES = {"admin", "hse_manager", "site_head", "site_safety_officer"} | OVERSIGHT_ROLES
+CONSOLE_ROLES = {"admin", "site_admin", "hse_manager", "site_head", "site_safety_officer"} | OVERSIGHT_ROLES
 SAFETY_CONFIG_ROLES = {"hse_manager"}  # templates, categories, matrix, due dates, ladders, rule sets
 READ_ONLY_MESSAGE = "This account can view records and cannot change them."
 # What a read-only account may still send: its own sign-in, password, language, device and notification housekeeping.
@@ -141,8 +147,24 @@ class AuthUser:
         return bool(self.roles_at(site_id) & {"site_head", "hse_manager"})
 
     def can_configure_site(self, site_id: str | None) -> bool:
-        """Officers manage their site's areas, QR codes, schedules and template copies; admin manages everything."""
-        return self.is_admin or bool(self.roles_at(site_id) & OFFICER_PLUS)
+        """Officers and the site administrator manage their site's areas, QR codes, schedules and template copies;
+        the main administrator manages everything."""
+        return self.is_admin or bool(self.roles_at(site_id) & (OFFICER_PLUS | {"site_admin"}))
+
+    def admin_sites(self) -> list[str]:
+        """Sites whose people, logins and roles this person administers: every site for the main administrator,
+        their own site or plant for a site administrator."""
+        if self.is_admin:
+            return list(self.all_site_ids)
+        return [r.site_id for r in self.roles if r.site_id and r.role == "site_admin" and r.site_id in self.all_site_ids]
+
+    def is_people_admin(self, site_id: str | None) -> bool:
+        return site_id is not None and site_id in self.admin_sites()
+
+    @property
+    def is_any_admin(self) -> bool:
+        """Main administrator, or site administrator of at least one site."""
+        return self.is_admin or bool(self.admin_sites())
 
     @property
     def can_use_admin_console(self) -> bool:

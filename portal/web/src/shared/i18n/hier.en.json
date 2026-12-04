@@ -9,7 +9,8 @@
   "role.ho_safety_officer": "Head-office safety officer",
   "role.hse_manager": "EHS Head",
   "role.ceo": "CEO",
-  "role.admin": "Administrator",
+  "role.admin": "Main administrator",
+  "role.site_admin": "Site administrator",
   "role.auditor": "Auditor (read only)",
   "role.line_approver": "Head of the location or department",
 

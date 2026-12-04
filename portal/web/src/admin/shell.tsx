@@ -53,6 +53,7 @@ export function Shell() {
   useEffect(() => { setRailOpen(false); }, [loc.pathname]);
 
   const cfg = perms.isAdmin || perms.isHse;
+  const siteAdmin = perms.canConfigurePeople; // main administrator, or administrator of a site
   const officer = perms.canTriage;
   const sections: { key: string; items: NavItem[] }[] = useMemo(() => [
     { key: "overview", items: [
@@ -91,11 +92,11 @@ export function Shell() {
       { to: "/inspections", key: "inspections", icon: <IconWalk />, show: true },
     ] },
     { key: "configure", items: [
-      { to: "/sites", key: "sites", icon: <IconSite />, show: cfg || officer },
-      { to: "/equipment", key: "equipment", icon: <IconTool />, show: cfg || officer },
-      { to: "/qr", key: "qr", icon: <IconQr />, show: cfg || officer },
-      { to: "/people", key: "people", icon: <IconHelmet />, show: cfg || officer },
-      { to: "/users", key: "users", icon: <IconUsers />, show: perms.isAdmin || perms.isHse },
+      { to: "/sites", key: "sites", icon: <IconSite />, show: cfg || officer || siteAdmin },
+      { to: "/equipment", key: "equipment", icon: <IconTool />, show: cfg || officer || siteAdmin },
+      { to: "/qr", key: "qr", icon: <IconQr />, show: cfg || officer || siteAdmin },
+      { to: "/people", key: "people", icon: <IconHelmet />, show: cfg || officer || siteAdmin },
+      { to: "/users", key: "users", icon: <IconUsers />, show: perms.isAdmin || perms.isHse || siteAdmin },
       { to: "/categories", key: "categories", icon: <IconLayers />, show: cfg },
       { to: "/risk-matrix", key: "riskMatrix", icon: <IconAlert />, show: cfg },
       { to: "/due-dates", key: "dueDates", icon: <IconClock />, show: cfg },
@@ -105,14 +106,14 @@ export function Shell() {
       { to: "/languages", key: "languages", icon: <IconGlobe />, show: perms.isAdmin && MULTI_LANG },
     ] },
     { key: "oversight", items: [
-      { to: "/audit-log", key: "auditLog", icon: <IconLog />, show: cfg || perms.isAuditor || officer },
+      { to: "/audit-log", key: "auditLog", icon: <IconLog />, show: cfg || perms.isAuditor || officer || siteAdmin },
       { to: "/notifications-log", key: "notificationsLog", icon: <IconBell />, show: cfg }, // server: admin and HSE manager only
       { to: "/privacy", key: "privacy", icon: <IconShield />, show: cfg },
       { to: "/retention", key: "retention", icon: <IconHistory />, show: perms.isAdmin },
       { to: "/settings", key: "settings", icon: <IconSettings />, show: perms.isAdmin },
       { to: "/health", key: "health", icon: <IconLock />, show: cfg }, // server: admin and HSE manager
     ] },
-  ], [cfg, officer, perms, attention.urgent]);
+  ], [cfg, officer, siteAdmin, perms, attention.urgent]);
 
   const focusSearch = () => {
     const pageSearch = document.querySelector<HTMLInputElement>("[data-register-search]");

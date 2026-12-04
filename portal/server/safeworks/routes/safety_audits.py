@@ -177,7 +177,7 @@ async def detail(c, user: AuthUser, aid: str) -> dict:
         out["people"] = await db.q(
             f"""select u.id,{NAME} as name,p.department_id from users u join user_site_roles r on r.user_id=u.id left join people p on p.id=u.person_id
                  where u.org_id=$1 and u.status='active' and r.site_id=$2 and (r.expires_at is null or r.expires_at>now())
-                   and r.role::text not in ('admin','auditor','ceo','ho_safety_officer','reporter') and u.id<>$3
+                   and r.role::text not in ('admin','site_admin','auditor','ceo','ho_safety_officer','reporter') and u.id<>$3
                  group by u.id,p.full_name,p.department_id order by name""", [user.org_id, site, row["auditor_id"]], c)
         out["departments"] = await db.q("select id,code,name_i18n from departments where org_id=$1 and deleted_at is null and active order by sort,code", [user.org_id], c)
     return out

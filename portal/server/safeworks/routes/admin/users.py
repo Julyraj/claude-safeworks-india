@@ -10,11 +10,11 @@ from ...crypto import encrypt
 from ...errors import HttpError, bad_request, forbidden, not_found
 from ...http import JSON, json_body, page_params, sort_sql, uuid_param
 from ...notify import notify
-from ...rbac import ALL_SITES_ROLES, ROLES, STAFF_ROLES, AuthUser
-from ...schemas import PHONE_RE, ContractorIn, DepartmentIn, PersonIn, RoleGrant, RolesBody, StatusBody, UserCreate, UserUpdate, parse
+from ...rbac import ALL_SITES_ROLES, ROLES, SITE_ADMIN_GRANTS, STAFF_ROLES, AuthUser
+from ...schemas import PHONE_RE, ContractorIn, DepartmentIn, MemberIn, PersonIn, RoleGrant, RolesBody, StatusBody, UserCreate, UserUpdate, parse
 from ...security import hash_password, random_code, sha256, temp_password
 from ...views import contractor as contractor_view, department as department_view, paged, person as person_view, user_admin
-from ._common import console_user, need_admin, need_write, read_csv
+from ._common import console_user, need_admin, need_any_admin, need_people_admin, need_write, read_csv
 
 router = APIRouter(prefix="/api/v1/admin")
 
@@ -28,20 +28,57 @@ USER_SELECT = """select u.*, coalesce(nullif(p.full_name, ''), nullif(u.employee
                    from users u left join people p on p.id = u.person_id left join contractors k on k.id = p.employer_id left join departments d on d.id = p.department_id"""
 
 
-async def _roles(conn, user_id: str) -> list[dict]:
-    rows = await db.q("select site_id, role::text as role, medical_data, expires_at from user_site_roles where user_id = $1 order by granted_at", [user_id], conn)
+async def _roles(conn, user_id: str, sites: list[str] | None = None) -> list[dict]:
+    """The person's roles; with `sites`, only the roles held at those sites (what a site's own staff may see)."""
+    rows = await db.q("select site_id, role::text as role, medical_data, expires_at from user_site_roles where user_id = $1 and ($2::uuid[] is null or site_id = any($2::uuid[])) order by granted_at",
+                      [user_id, sites], conn)
     return [{"siteId": r["site_id"], "role": r["role"], "medicalData": r["medical_data"], "expiresAt": r["expires_at"]} for r in rows]
+
+
+async def _manageable(conn, actor: AuthUser, user_id: str) -> bool:
+    """May the actor change this account itself (name, password, lock, second factor, status)?
+    The main administrator: always. A site administrator: only when every role of the person is at a site they
+    administer. An account that also opens another site, or the whole company, is not theirs to reset."""
+    if actor.is_admin:
+        return True
+    sites = actor.admin_sites()
+    if not sites:
+        return False
+    row = await db.one("select count(*)::int as n, count(*) filter (where site_id is null or not (site_id = any($2::uuid[])))::int as outside from user_site_roles where user_id = $1",
+                       [user_id, sites], conn)
+    return row["n"] > 0 and row["outside"] == 0
+
+
+OTHER_SITES = "This person also works at another site or holds a company-wide role. Only the main administrator can change their account."
+
+
+async def _need_manage(conn, actor: AuthUser, user_id: str) -> None:
+    need_any_admin(actor)
+    if not await _manageable(conn, actor, user_id):
+        raise forbidden(OTHER_SITES, key="err.person_other_sites")
+
+
+async def _view(conn, row: dict, actor: AuthUser) -> dict:
+    """What the actor sees of an account. Staff of one site see the roles held at their own sites and are told only
+    that the person works elsewhere too, never where."""
+    visible = None if actor.is_all_sites_role else actor.sites_in_scope()
+    out = user_admin(row, await _roles(conn, row["id"], visible), await _devices(conn, row["id"]))
+    out["manageable"] = await _manageable(conn, actor, row["id"])
+    out["worksElsewhere"] = False
+    if visible is not None:
+        out["worksElsewhere"] = bool(await db.one("select 1 from user_site_roles where user_id = $1 and (site_id is null or not (site_id = any($2::uuid[]))) limit 1", [row["id"], visible], conn))
+    return out
 
 
 async def _devices(conn, user_id: str) -> list[dict]:
     return await db.q("select * from devices where user_id = $1 order by last_seen_at desc", [user_id], conn)
 
 
-async def _user_out(conn, user_id: str) -> dict:
+async def _user_out(conn, user_id: str, actor: AuthUser) -> dict:
     row = await db.one(USER_SELECT + " where u.id = $1", [user_id], conn)
     if not row:
         raise not_found()
-    return user_admin(row, await _roles(conn, user_id), await _devices(conn, user_id))
+    return await _view(conn, row, actor)
 
 
 async def _load(user_id: str, actor: AuthUser) -> dict:
@@ -62,6 +99,21 @@ def _validate_roles(roles: list[RoleGrant]) -> None:
             raise bad_request(f"Unknown role {r.role}")
         if r.site_id is None and r.role not in ALL_SITES_ROLES:
             raise bad_request(f"Role {r.role} cannot be granted for all sites.", key="err.invalid_role_scope", role=r.role)
+
+
+NOT_GRANTABLE = "A site administrator gives the roles of their own site only."
+OWN_ROLES = "You cannot change your own roles."
+
+
+def _check_site_grants(actor: AuthUser, roles: list[RoleGrant]) -> None:
+    """A site administrator gives site roles at their own sites: not another site, not a company-wide role, and not
+    the site administrator role itself (the main administrator names the site administrators)."""
+    if actor.is_admin:
+        return
+    sites = actor.admin_sites()
+    for r in roles:
+        if r.site_id is None or r.site_id not in sites or r.role not in SITE_ADMIN_GRANTS:
+            raise forbidden(NOT_GRANTABLE, key="err.role_not_grantable")
 
 
 AUDITOR_NO_EXPIRY = "An auditor account needs an expiry date."
@@ -86,6 +138,27 @@ async def _set_roles(conn, actor: AuthUser, user_id: str, roles: list[RoleGrant]
     forget_user_in_cache(user_id)
 
 
+async def _set_site_roles(conn, actor: AuthUser, user_id: str, roles: list[RoleGrant]) -> None:
+    """A site administrator's change: only the rows of their own sites are replaced. What the person holds at any
+    other site, company-wide, or as site administrator stays exactly as it was."""
+    _validate_roles(roles)
+    _check_site_grants(actor, roles)
+    if user_id == actor.id:
+        raise forbidden(OWN_ROLES, key="err.own_roles")
+    sites = actor.admin_sites()
+    before = await _roles(conn, user_id, sites)
+    await conn.execute("delete from user_site_roles where user_id = $1 and site_id = any($2::uuid[]) and role::text <> 'site_admin'", user_id, sites)
+    for r in roles:
+        await conn.execute(
+            "insert into user_site_roles (user_id, site_id, role, medical_data, granted_by, expires_at) values ($1, $2, $3::role_t, $4, $5, $6) on conflict do nothing",
+            user_id, r.site_id, r.role, r.medical_data, actor.id, r.expires_at,
+        )
+    for site_id in sites:
+        await audit(conn, org_id=actor.org_id, actor=actor, action="permission_change", record_type="user", record_id=user_id, site_id=site_id,
+                    changes={"roles": [[x for x in before if x["siteId"] == site_id], [x.model_dump(by_alias=True) for x in roles if x.site_id == site_id]]})
+    forget_user_in_cache(user_id)
+
+
 # ---------- users ----------
 
 @router.get("/users")
@@ -94,15 +167,17 @@ async def list_users(request: Request, user: AuthUser = Depends(console_user)):
     page, size = page_params(request, 50, 500)
     params: list = [user.org_id]
     where = ["u.org_id = $1"]
+    own = ""
     if not user.is_all_sites_role:
         params.append(user.sites_in_scope())
         where.append(f"u.id in (select user_id from user_site_roles where site_id = any(${len(params)}::uuid[]))")
+        own = f" and site_id = any(${len(params)}::uuid[])"  # a filter never tells what a person holds at another site
     if q.get("siteId"):
         params.append(uuid_param(q["siteId"]))
         where.append(f"u.id in (select user_id from user_site_roles where site_id = ${len(params)} or site_id is null)")
     if q.get("role"):
         params.append(q["role"])
-        where.append(f"u.id in (select user_id from user_site_roles where role::text = ${len(params)})")
+        where.append(f"u.id in (select user_id from user_site_roles where role::text = ${len(params)}{own})")
     if q.get("status"):
         params.append(q["status"])
         where.append(f"u.status = ${len(params)}")
@@ -113,22 +188,29 @@ async def list_users(request: Request, user: AuthUser = Depends(console_user)):
     rows = await db.q(USER_SELECT + f" where {' and '.join(where)} order by {sort_sql(request, {"lastLoginAt": "u.last_login_at", "name": "coalesce(nullif(p.full_name, ''), u.employee_code)", "status": "u.status"}, "u.employee_code, u.email")} limit {size} offset {(page - 1) * size}", params)
     items = []
     for r in rows:
-        items.append(user_admin(r, await _roles(None, r["id"]), await _devices(None, r["id"])))
+        items.append(await _view(None, r, user))
     return JSON(paged(items, total["n"], page, size))
+
+
+ADD_EXISTING = "This person already has an account. Add them to your site with their employee code or email instead."
 
 
 @router.post("/users")
 async def create_user(request: Request, user: AuthUser = Depends(console_user)):
-    need_admin(user)
+    need_any_admin(user)
     inp = parse(UserCreate, await json_body(request))
+    _check_site_grants(user, inp.roles)
+    if not user.is_admin and not inp.roles:
+        raise bad_request("roles: give at least one role at your site")
+    taken = HttpError(409, "This code is already in use.", "conflict", key="err.duplicate_code") if user.is_admin else HttpError(409, ADD_EXISTING, "conflict", key="err.add_existing")
     if inp.login_type == "email" and not inp.email:
         raise bad_request("email: required for email login")
     if inp.login_type == "employee_code" and not inp.employee_code:
         raise bad_request("employeeCode: required")
     if inp.employee_code and await db.one("select 1 from users where org_id = $1 and lower(employee_code) = lower($2)", [user.org_id, inp.employee_code]):
-        raise HttpError(409, "This code is already in use.", "conflict", key="err.duplicate_code")
+        raise taken
     if inp.email and await db.one("select 1 from users where lower(email) = lower($1)", [inp.email]):
-        raise HttpError(409, "This email is already in use.", "conflict", key="err.duplicate_code")
+        raise taken if not user.is_admin else HttpError(409, "This email is already in use.", "conflict", key="err.duplicate_code")
     _validate_roles(inp.roles)
     if any(r.role == "auditor" for r in inp.roles) and not inp.expires_at:
         raise bad_request(AUDITOR_NO_EXPIRY, key="err.auditor_expiry_required")
@@ -157,7 +239,7 @@ async def create_user(request: Request, user: AuthUser = Depends(console_user)):
                                          user.org_id, row["id"], sha256(raw), user.id)
             enrol_code = f"{raw[:4]}-{raw[4:]}"
             await audit(c, org_id=user.org_id, actor=user, action="password_reset", record_type="user", record_id=row["id"], changes={"via": "enrolment_code", "expiresAt": enrol_exp})
-        out = await _user_out(c, row["id"])
+        out = await _user_out(c, row["id"], user)
     # one-time secrets (shown once in the console): a temporary password, or an enrolment code for enrolment_code logins
     out["tempPassword"] = temp if inp.login_type != "enrolment_code" else None
     out["enrolmentCode"] = enrol_code
@@ -168,13 +250,14 @@ async def create_user(request: Request, user: AuthUser = Depends(console_user)):
 @router.get("/users/{user_id}")
 async def get_user(user_id: str, user: AuthUser = Depends(console_user)):
     row = await _load(uuid_param(user_id), user)
-    return JSON(user_admin(row, await _roles(None, row["id"]), await _devices(None, row["id"])))
+    return JSON(await _view(None, row, user))
 
 
 @router.put("/users/{user_id}")
 async def update_user(user_id: str, request: Request, user: AuthUser = Depends(console_user)):
-    need_admin(user)
+    need_any_admin(user)
     row = await _load(uuid_param(user_id), user)
+    await _need_manage(None, user, row["id"])
     inp = parse(UserUpdate, await json_body(request))
     set_department = "department_id" in inp.model_fields_set
     if set_department:
@@ -196,26 +279,82 @@ async def update_user(user_id: str, request: Request, user: AuthUser = Depends(c
             row["id"], inp.email.lower() if inp.email else None, inp.employee_code, inp.language, inp.expires_at, inp.login_type,
         )
         await audit(c, org_id=user.org_id, actor=user, action="update", record_type="user", record_id=row["id"], changes={k: v for k, v in inp.model_dump(by_alias=True).items() if v is not None or k == "departmentId" and set_department})
-        out = await _user_out(c, row["id"])
+        out = await _user_out(c, row["id"], user)
     forget_user_in_cache(row["id"])
     return JSON(out)
 
 
 @router.post("/users/{user_id}/roles")
 async def set_roles(user_id: str, request: Request, user: AuthUser = Depends(console_user)):
-    need_admin(user)
+    """The main administrator replaces all of a person's roles. A site administrator replaces the roles held at
+    their own site and touches nothing else (an empty list takes the person off the site)."""
+    need_any_admin(user)
     row = await _load(uuid_param(user_id), user)
     inp = parse(RolesBody, await json_body(request))
     async with db.tx() as c:
-        await _set_roles(c, user, row["id"], inp.roles)
-        out = await _user_out(c, row["id"])
+        if user.is_admin:
+            await _set_roles(c, user, row["id"], inp.roles)
+        else:
+            await _set_site_roles(c, user, row["id"], inp.roles)
+        out = await _user_out(c, row["id"], user)
     return JSON(out)
+
+
+MEMBER_NOT_FOUND = "No account has this employee code or email."
+
+
+@router.post("/sites/{site_id}/members")
+async def add_member(site_id: str, request: Request, user: AuthUser = Depends(console_user)):
+    """Add a person who already has an account to this site, by their exact employee code or email. This is how a
+    manager who works at three sites is added at each one by that site's administrator: the administrator needs to
+    know the code, and is shown nothing of what the person holds elsewhere. The main administrator uses it to name
+    a site administrator."""
+    sid = uuid_param(site_id)
+    need_people_admin(user, sid)
+    inp = parse(MemberIn, await json_body(request))
+    if inp.role not in SITE_ADMIN_GRANTS and not (user.is_admin and inp.role == "site_admin"):
+        raise forbidden(NOT_GRANTABLE, key="err.role_not_grantable")
+    target = await db.one("select id from users where org_id = $1 and status <> 'deactivated' and (lower(employee_code) = lower($2) or lower(email) = lower($2)) and $2 <> ''",
+                          [user.org_id, inp.login.strip()])
+    if not target:
+        raise HttpError(404, MEMBER_NOT_FOUND, "not_found", key="err.member_not_found")
+    if target["id"] == user.id and not user.is_admin:
+        raise forbidden(OWN_ROLES, key="err.own_roles")
+    async with db.tx() as c:
+        await c.execute("insert into user_site_roles (user_id, site_id, role, medical_data, granted_by) values ($1, $2, $3::role_t, $4, $5) on conflict do nothing",
+                        target["id"], sid, inp.role, inp.medical_data, user.id)
+        await audit(c, org_id=user.org_id, actor=user, action="permission_change", record_type="user", record_id=target["id"], site_id=sid,
+                    changes={"added": {"siteId": sid, "role": inp.role}})
+        forget_user_in_cache(target["id"])
+        out = await _user_out(c, target["id"], user)
+    return JSON(out, status_code=201)
+
+
+@router.delete("/sites/{site_id}/members/{user_id}")
+async def remove_member(site_id: str, user_id: str, request: Request, user: AuthUser = Depends(console_user)):
+    """Take one role at this site away from a person (`?role=`). Nothing they hold at another site is touched.
+    Only the main administrator takes the site administrator role away."""
+    sid, uid = uuid_param(site_id), uuid_param(user_id)
+    need_people_admin(user, sid)
+    role = request.query_params.get("role", "")
+    if role not in SITE_ADMIN_GRANTS and not (user.is_admin and role == "site_admin"):
+        raise forbidden(NOT_GRANTABLE, key="err.role_not_grantable")
+    if uid == user.id and not user.is_admin:
+        raise forbidden(OWN_ROLES, key="err.own_roles")
+    async with db.tx() as c:
+        gone = await c.fetchval("delete from user_site_roles where user_id = $1 and site_id = $2 and role::text = $3 returning user_id", uid, sid, role)
+        if not gone:
+            raise not_found()
+        await audit(c, org_id=user.org_id, actor=user, action="permission_change", record_type="user", record_id=uid, site_id=sid, changes={"removed": {"siteId": sid, "role": role}})
+        forget_user_in_cache(uid)
+    return JSON({"ok": True})
 
 
 @router.post("/users/{user_id}/reset-password")
 async def reset_password(user_id: str, user: AuthUser = Depends(console_user)):
-    need_admin(user)
+    need_any_admin(user)
     row = await _load(uuid_param(user_id), user)
+    await _need_manage(None, user, row["id"])
     temp = temp_password()
     pw_hash = await hash_password(temp)
     async with db.tx() as c:
@@ -232,9 +371,10 @@ ENROL_RANK = {"reporter": 1, "action_owner": 1, "verifier": 1, "site_safety_offi
 async def enrolment_code(user_id: str, user: AuthUser = Depends(console_user)):
     need_write(user)
     row = await _load(uuid_param(user_id), user)
-    if not (user.is_admin or user.is_hse or any(user.is_officer_plus(s) for s in user.sites_in_scope())):
+    mine = not user.is_admin and bool(user.admin_sites()) and await _manageable(None, user, row["id"])  # a site administrator, for an account of their own site
+    if not (user.is_admin or user.is_hse or mine or any(user.is_officer_plus(s) for s in user.sites_in_scope())):
         raise forbidden()
-    if not (user.is_admin or user.is_hse):
+    if not (user.is_admin or user.is_hse or mine):
         # S2: an officer or site head may only issue codes for people below them, at sites where they are officer or above
         for r in await db.q("select role::text as role, site_id::text as site_id from user_site_roles where user_id = $1", [row["id"]]):
             mine = max((ENROL_RANK.get(x, 0) for x in user.roles_at(r["site_id"])), default=0) if r["site_id"] else 0
@@ -250,18 +390,20 @@ async def enrolment_code(user_id: str, user: AuthUser = Depends(console_user)):
 
 @router.post("/users/{user_id}/unlock")
 async def unlock(user_id: str, user: AuthUser = Depends(console_user)):
-    need_admin(user)
+    need_any_admin(user)
     row = await _load(uuid_param(user_id), user)
+    await _need_manage(None, user, row["id"])
     async with db.tx() as c:
         await c.execute("update users set failed_attempts = 0, locked_until = null, updated_at = now() where id = $1", row["id"])
         await audit(c, org_id=user.org_id, actor=user, action="update", record_type="user", record_id=row["id"], changes={"unlocked": True})
-    return JSON(await _user_out(None, row["id"]))
+    return JSON(await _user_out(None, row["id"], user))
 
 
 @router.post("/users/{user_id}/status")
 async def set_status(user_id: str, request: Request, user: AuthUser = Depends(console_user)):
-    need_admin(user)
+    need_any_admin(user)
     row = await _load(uuid_param(user_id), user)
+    await _need_manage(None, user, row["id"])
     inp = parse(StatusBody, await json_body(request))
     async with db.tx() as c:
         await c.execute("update users set status = $2, updated_at = now() where id = $1", row["id"], inp.status)
@@ -269,25 +411,27 @@ async def set_status(user_id: str, request: Request, user: AuthUser = Depends(co
             await revoke_user_sessions(row["id"], None, c)
         await audit(c, org_id=user.org_id, actor=user, action="update", record_type="user", record_id=row["id"], changes={"status": [row["status"], inp.status]}, reason=inp.reason)
     forget_user_in_cache(row["id"])
-    return JSON(await _user_out(None, row["id"]))
+    return JSON(await _user_out(None, row["id"], user))
 
 
 @router.post("/users/{user_id}/mfa/reset")
 async def mfa_reset(user_id: str, user: AuthUser = Depends(console_user)):
-    need_admin(user)
+    need_any_admin(user)
     row = await _load(uuid_param(user_id), user)
+    await _need_manage(None, user, row["id"])
     async with db.tx() as c:
         await mfa.reset(c, row["id"])
         await revoke_user_sessions(row["id"], None, c)
         await audit(c, org_id=user.org_id, actor=user, action="mfa_enrol", record_type="user", record_id=row["id"], changes={"reset": True})
         await notify(c, org_id=user.org_id, recipients=[row["id"]], event_type="mfa_reset", record_type="user", record_id=row["id"], key="mfa_reset", push=False, email=True)
-    return JSON(await _user_out(None, row["id"]))
+    return JSON(await _user_out(None, row["id"], user))
 
 
 @router.post("/users/{user_id}/devices/{device_id}/revoke")
 async def revoke_device(user_id: str, device_id: str, user: AuthUser = Depends(console_user)):
-    need_admin(user)
+    need_any_admin(user)
     row = await _load(uuid_param(user_id), user)
+    await _need_manage(None, user, row["id"])
     async with db.tx() as c:
         d = await db.one("update devices set revoked_at = now(), push_subscription = null where id = $1 and user_id = $2 returning id", [uuid_param(device_id), row["id"]], c)
         if not d:
@@ -295,12 +439,13 @@ async def revoke_device(user_id: str, device_id: str, user: AuthUser = Depends(c
         await c.execute("update sessions set revoked_at = now() where device_id = $1 and revoked_at is null", d["id"])
         await audit(c, org_id=user.org_id, actor=user, action="update", record_type="device", record_id=d["id"], changes={"revoked": True, "userId": row["id"]})
     forget_user_in_cache(row["id"])
-    return JSON(await _user_out(None, row["id"]))
+    return JSON(await _user_out(None, row["id"], user))
 
 
 @router.post("/users/import")
 async def import_users(request: Request, user: AuthUser = Depends(console_user)):
-    need_admin(user)
+    need_any_admin(user)
+    own_sites = None if user.is_admin else user.admin_sites()  # a site administrator imports into their own site only
     rows = await read_csv(request, ["name", "employee_code", "role", "site_code"])
     created = updated = skipped = 0
     errors = []
@@ -319,6 +464,10 @@ async def import_users(request: Request, user: AuthUser = Depends(console_user))
                     errors.append({"row": i, "message": f"unknown site_code {site_code}"})
                     skipped += 1
                     continue
+            if own_sites is not None and (role not in SITE_ADMIN_GRANTS or not site or site["id"] not in own_sites):
+                errors.append({"row": i, "message": "a site administrator imports the roles of their own site only" if site and site["id"] in own_sites else f"unknown site_code {site_code}"})
+                skipped += 1
+                continue
             employer = None
             if r.get("employer"):
                 employer = await db.one("select id from contractors where org_id = $1 and lower(name) = lower($2) and deleted_at is null", [user.org_id, r["employer"]], c)
@@ -337,10 +486,15 @@ async def import_users(request: Request, user: AuthUser = Depends(console_user))
                 skipped += 1
                 continue
             existing = await db.one("select id, person_id from users where org_id = $1 and lower(employee_code) = lower($2)", [user.org_id, code], c)
+            if existing and existing["id"] == user.id and own_sites is not None:
+                errors.append({"row": i, "message": OWN_ROLES})
+                skipped += 1
+                continue
             if existing:
-                await c.execute("update people set full_name = $2, employer_id = coalesce($3, employer_id), trade = $4, department_id = coalesce($5, department_id), updated_at = now() where id = $1",
-                                existing["person_id"], name, employer["id"] if employer else None, r.get("trade", ""), dept_id)
-                await c.execute("update users set email = coalesce(nullif($2, ''), email), language = $3, updated_at = now() where id = $1", existing["id"], r.get("email", "").lower(), lang)
+                if await _manageable(c, user, existing["id"]):  # an account that also opens another site keeps its details; it only gains the role here
+                    await c.execute("update people set full_name = $2, employer_id = coalesce($3, employer_id), trade = $4, department_id = coalesce($5, department_id), updated_at = now() where id = $1",
+                                    existing["person_id"], name, employer["id"] if employer else None, r.get("trade", ""), dept_id)
+                    await c.execute("update users set email = coalesce(nullif($2, ''), email), language = $3, updated_at = now() where id = $1", existing["id"], r.get("email", "").lower(), lang)
                 await c.execute("insert into user_site_roles (user_id, site_id, role, granted_by) values ($1, $2, $3::role_t, $4) on conflict do nothing",
                                 existing["id"], site["id"] if site else None, role, user.id)
                 if role == "auditor":
@@ -369,14 +523,76 @@ async def import_users(request: Request, user: AuthUser = Depends(console_user))
 
 # ---------- people ----------
 
+# The sites a person is listed under: the sites they were added to, and the sites where their login holds a role.
+PERSON_SITES = """(select ps.site_id from person_sites ps where ps.person_id = p.id
+                   union select r.site_id from users u join user_site_roles r on r.user_id = u.id where u.person_id = p.id and r.site_id is not null)"""
+
+
 @router.get("/people")
 async def list_people(request: Request, user: AuthUser = Depends(console_user)):
+    """The worker directory. Staff of one site see the people of their own sites; the all-sites roles see everyone."""
     page, size = page_params(request, 100, 500)
     q = request.query_params.get("q", "").strip()
-    params: list = [user.org_id, f"%{q}%"]
-    total = await db.one("select count(*)::int as n from people where org_id = $1 and deleted_at is null and ($2 = '%%' or full_name ilike $2)", params)
-    rows = await db.q(f"select * from people where org_id = $1 and deleted_at is null and ($2 = '%%' or full_name ilike $2) order by full_name limit {size} offset {(page - 1) * size}", params)
+    scope = None if user.is_all_sites_role else user.sites_in_scope()
+    site = request.query_params.get("siteId")
+    if site:
+        site = uuid_param(site)
+        if scope is not None and site not in scope:
+            raise not_found()
+        scope = [site]
+    params: list = [user.org_id, f"%{q}%", scope]
+    where = f"p.org_id = $1 and p.deleted_at is null and ($2 = '%%' or p.full_name ilike $2) and ($3::uuid[] is null or exists (select 1 from {PERSON_SITES} x where x.site_id = any($3::uuid[])))"
+    total = await db.one(f"select count(*)::int as n from people p where {where}", params)
+    rows = await db.q(f"""select p.*, array(select x.site_id from {PERSON_SITES} x where $3::uuid[] is null or x.site_id = any($3::uuid[])) as site_ids
+                          from people p where {where} order by p.full_name limit {size} offset {(page - 1) * size}""", params)
     return JSON(paged([person_view(p) for p in rows], total["n"], page, size))
+
+
+PERSON_SITE_REQUIRED = "Choose the site this person works at."
+
+
+def _person_sites(user: AuthUser, site_ids: list[str]) -> list[str]:
+    """The sites a new or edited person is listed under. The main administrator may list them anywhere, or nowhere;
+    a site administrator lists them under their own sites, and must name at least one."""
+    if user.is_admin:
+        for s in site_ids:
+            if s not in user.all_site_ids:
+                raise not_found()
+        return site_ids
+    mine = user.admin_sites()
+    if not site_ids:
+        raise bad_request(PERSON_SITE_REQUIRED, key="err.person_site_required")
+    if any(s not in mine for s in site_ids):
+        raise forbidden(NOT_GRANTABLE, key="err.role_not_grantable")
+    return site_ids
+
+
+async def _load_person(person_id: str, user: AuthUser) -> dict:
+    """A person the caller may change: any for the main administrator; for a site administrator one who is listed
+    under their sites and under no other (a person shared with another site is the main administrator's to edit)."""
+    need_any_admin(user)
+    p = await db.one(f"select p.*, array(select x.site_id from {PERSON_SITES} x) as site_ids from people p where p.id = $1 and p.org_id = $2", [person_id, user.org_id])
+    if not p:
+        raise not_found()
+    if not user.is_admin:
+        mine = user.admin_sites()
+        if not any(s in mine for s in p["site_ids"]):
+            raise not_found()
+        if any(s not in mine for s in p["site_ids"]):
+            raise forbidden(OTHER_SITES, key="err.person_other_sites")
+    return p
+
+
+async def _save_person_sites(conn, user: AuthUser, person_id: str, site_ids: list[str]) -> None:
+    replace = user.all_site_ids if user.is_admin else user.admin_sites()
+    await conn.execute("delete from person_sites where person_id = $1 and site_id = any($2::uuid[])", person_id, replace)
+    for s in site_ids:
+        # a site where the person's login already holds a role is not written down a second time: when that role
+        # is taken away, the person leaves the site's list with it
+        await conn.execute(
+            """insert into person_sites (person_id, site_id, added_by)
+               select $1, $2, $3 where not exists (select 1 from users u join user_site_roles r on r.user_id = u.id where u.person_id = $1 and r.site_id = $2)
+               on conflict do nothing""", person_id, s, user.id)
 
 
 def _worker_type(v: str) -> str:
@@ -385,8 +601,9 @@ def _worker_type(v: str) -> str:
 
 @router.post("/people")
 async def create_person(request: Request, user: AuthUser = Depends(console_user)):
-    need_admin(user)
+    need_any_admin(user)
     inp = parse(PersonIn, await json_body(request))
+    site_ids = _person_sites(user, inp.site_ids)
     await _check_department(None, user.org_id, inp.department_id)
     async with db.tx() as c:
         row = await db.one(
@@ -395,17 +612,17 @@ async def create_person(request: Request, user: AuthUser = Depends(console_user)
             [user.org_id, inp.full_name, inp.employer_id, encrypt(inp.phone) if inp.phone else "", inp.phone[-4:] if inp.phone else "", inp.preferred_language, inp.trade,
              _worker_type(inp.worker_type), inp.active, inp.department_id], c,
         )
-        await audit(c, org_id=user.org_id, actor=user, action="create", record_type="person", record_id=row["id"], changes={"fullName": inp.full_name, "phone": inp.phone, "employerId": inp.employer_id})
-    return JSON(person_view(row), status_code=201)
+        await _save_person_sites(c, user, row["id"], site_ids)
+        await audit(c, org_id=user.org_id, actor=user, action="create", record_type="person", record_id=row["id"], site_id=site_ids[0] if len(site_ids) == 1 else None,
+                    changes={"fullName": inp.full_name, "phone": inp.phone, "employerId": inp.employer_id, "siteIds": site_ids})
+    return JSON(person_view({**row, "site_ids": site_ids}), status_code=201)
 
 
 @router.put("/people/{person_id}")
 async def update_person(person_id: str, request: Request, user: AuthUser = Depends(console_user)):
-    need_admin(user)
-    p = await db.one("select * from people where id = $1 and org_id = $2", [uuid_param(person_id), user.org_id])
-    if not p:
-        raise not_found()
+    p = await _load_person(uuid_param(person_id), user)
     inp = parse(PersonIn, await json_body(request))
+    site_ids = _person_sites(user, inp.site_ids) if "site_ids" in inp.model_fields_set else None  # left out: the sites stay as they are
     await _check_department(None, user.org_id, inp.department_id)
     dept = inp.department_id if "department_id" in inp.model_fields_set else p["department_id"]
     async with db.tx() as c:
@@ -417,18 +634,18 @@ async def update_person(person_id: str, request: Request, user: AuthUser = Depen
         )
         await audit(c, org_id=user.org_id, actor=user, action="update", record_type="person", record_id=p["id"],
                     changes={"fullName": [p["full_name"], inp.full_name], "phone": inp.phone, "departmentId": [p["department_id"], dept]})
+        if site_ids is not None:
+            await _save_person_sites(c, user, p["id"], site_ids)
         linked = await c.fetchval("select id from users where person_id = $1", p["id"])
+        listed = await db.one(f"select array(select x.site_id from {PERSON_SITES} x) as site_ids from people p where p.id = $1", [p["id"]], c)
     if linked:
         forget_user_in_cache(linked)
-    return JSON(person_view(row))
+    return JSON(person_view({**row, "site_ids": listed["site_ids"]}))
 
 
 @router.delete("/people/{person_id}")
 async def delete_person(person_id: str, request: Request, user: AuthUser = Depends(console_user)):
-    need_admin(user)
-    p = await db.one("select * from people where id = $1 and org_id = $2", [uuid_param(person_id), user.org_id])
-    if not p:
-        raise not_found()
+    p = await _load_person(uuid_param(person_id), user)
     reason = (await json_body(request) or {}).get("reason") or ""
     async with db.tx() as c:
         await c.execute("update people set active = false, deleted_at = now(), deleted_by = $2, delete_reason = $3, updated_at = now() where id = $1", p["id"], user.id, reason)
@@ -438,7 +655,10 @@ async def delete_person(person_id: str, request: Request, user: AuthUser = Depen
 
 @router.post("/people/import")
 async def import_people(request: Request, user: AuthUser = Depends(console_user)):
-    need_admin(user)
+    """CSV of workers without a login. The optional site_code column lists each under a site; a site administrator
+    must give one of their own sites on every row."""
+    need_any_admin(user)
+    own_sites = None if user.is_admin else user.admin_sites()
     rows = await read_csv(request, ["name"])
     created = updated = skipped = 0
     errors = []
@@ -449,6 +669,13 @@ async def import_people(request: Request, user: AuthUser = Depends(console_user)
                 errors.append({"row": i, "message": "name is required"})
                 skipped += 1
                 continue
+            site = None
+            if r.get("site_code"):
+                site = await db.one("select id from sites where org_id = $1 and code = $2 and deleted_at is null", [user.org_id, r["site_code"].upper()], c)
+            if (r.get("site_code") and not site) or (own_sites is not None and (not site or site["id"] not in own_sites)):
+                errors.append({"row": i, "message": f"unknown site_code {r.get('site_code', '')}" if r.get("site_code") else "site_code is required"})
+                skipped += 1
+                continue
             employer = await db.one("select id from contractors where org_id = $1 and lower(name) = lower($2) and deleted_at is null", [user.org_id, r.get("employer", "")], c) if r.get("employer") else None
             phone = r.get("phone", "")
             if phone and not PHONE_RE.match(phone):
@@ -457,15 +684,22 @@ async def import_people(request: Request, user: AuthUser = Depends(console_user)
                 continue
             lang = r.get("language") if r.get("language") in ("en", "hi", "ta", "kn") else "en"
             wt = _worker_type(r.get("worker_type", "employee")) if r.get("worker_type") in ("employee", "contract", "contractor", "temporary", "visitor") else "employee"
-            existing = await db.one("select id from people where org_id = $1 and lower(full_name) = lower($2) and phone_last4 = $3 and deleted_at is null", [user.org_id, name, phone[-4:] if phone else ""], c)
+            # a site administrator's file matches the people of their own sites only: a namesake at another site is a different person
+            existing = await db.one(
+                f"""select p.id from people p where p.org_id = $1 and lower(p.full_name) = lower($2) and p.phone_last4 = $3 and p.deleted_at is null
+                      and ($4::uuid[] is null or exists (select 1 from {PERSON_SITES} x where x.site_id = any($4::uuid[])))""",
+                [user.org_id, name, phone[-4:] if phone else "", own_sites], c)
             if existing:
                 await c.execute("update people set employer_id = coalesce($2, employer_id), trade = $3, preferred_language = $4, worker_type = $5, updated_at = now() where id = $1",
                                 existing["id"], employer["id"] if employer else None, r.get("trade", ""), lang, wt)
+                person_id = existing["id"]
                 updated += 1
             else:
-                await c.execute("insert into people (org_id, full_name, employer_id, phone_enc, phone_last4, preferred_language, trade, worker_type) values ($1,$2,$3,$4,$5,$6,$7,$8)",
-                                user.org_id, name, employer["id"] if employer else None, encrypt(phone) if phone else "", phone[-4:] if phone else "", lang, r.get("trade", ""), wt)
+                person_id = await c.fetchval("insert into people (org_id, full_name, employer_id, phone_enc, phone_last4, preferred_language, trade, worker_type) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id",
+                                             user.org_id, name, employer["id"] if employer else None, encrypt(phone) if phone else "", phone[-4:] if phone else "", lang, r.get("trade", ""), wt)
                 created += 1
+            if site:
+                await c.execute("insert into person_sites (person_id, site_id, added_by) values ($1, $2, $3) on conflict do nothing", person_id, site["id"], user.id)
         await audit(c, org_id=user.org_id, actor=user, action="create", record_type="person", record_id="import", changes={"created": created, "updated": updated, "skipped": skipped})
     return JSON({"created": created, "updated": updated, "skipped": skipped, "errors": errors})
 

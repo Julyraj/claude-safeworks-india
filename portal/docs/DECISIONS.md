@@ -167,6 +167,48 @@ Asked for by the owner. His four answers: a department head sees the whole plant
 - **One dashboard endpoint serves both dashboards.** Whoever holds an all-sites role gets every site; everyone else gets their own. In-charges and department heads get only observations already posted to the group.
 - **Sign-in with a second factor is unchanged**: required for administrators, the EHS Head and plant or project heads by default. The CEO and head-office safety officer can be added in Settings.
 
+## Decisions for the main administrator and site administrators (4 Dec 2026)
+
+The owner asked for an admin panel where the main administrator has every site and plant, creates a site with its
+locations and its number of employees, and gives a "next admin" access to one site or plant; nobody at one site sees
+another, except the EHS Head and the CEO; a manager who works at several sites is added at each by that site.
+
+- **A new role, `site_admin`, beside the existing `admin`** (migration 022). `admin` is the main administrator and is
+  given for all sites; `site_admin` is given for one site, by the main administrator only. A site administrator cannot
+  name another one and cannot change their own roles, so the role cannot spread or be raised from inside a site.
+- **What a site administrator gives** is the site's own roles: worker, responsible person, verifier, safety officer,
+  in-charge, department head, plant or project head. Never a company-wide role.
+- **Role changes by a site administrator touch that site's rows only.** The earlier "replace all roles" would have
+  wiped what the person holds elsewhere; it is now the main administrator's alone.
+- **One person, one account.** A second account for an employee code or email that exists is refused; the site
+  administrator adds the existing person by the exact code or email. Knowing the code is the proof that the person is
+  theirs to add; a wrong code tells them nothing.
+- **An account that opens another site, or the whole company, is not a site administrator's to reset.** Resetting a
+  password or a second sign-in step is a way into the account, and so into the other site. The rule is the same for the
+  name, the status, devices and enrolment codes. Such accounts are the main administrator's.
+- **Seeing is by site.** People lists were already limited to the reader's sites; they now also show, of each person,
+  only the roles held at those sites, and a role filter cannot reveal a role held elsewhere. The worker directory
+  (people without a login) had no site at all and showed the whole company to every console user; it is now kept per
+  site (`person_sites`). People entered before this change who have no login are listed under no site until the main
+  administrator assigns them.
+- **A site administrator takes no safety decision.** Like the main administrator they read the site's records; triage,
+  closures, permits, audits, rule sets, the risk matrix and due-date rules are refused. They are kept out of the lists
+  of people a record can be assigned to.
+- **Second sign-in step.** Wherever the company's setting requires it of `admin`, it is required of `site_admin`.
+- **"How many employees"** is read as the planned number for the site (`sites.worker_count`, set by the main
+  administrator) shown beside the number added so far. It is information, not a limit: refusing to add the 151st worker
+  would leave that worker unable to report a hazard.
+- **Company-wide lists stay company-wide**: departments, contractors, categories, templates, rule sets, settings. The
+  site set-up wizard switches categories and templates on for the company, so it stays with the main administrator.
+
+Open with the owner (built as the safer reading, easy to change):
+
+1. Should the planned number of employees ever block adding more people?
+2. The owner named the EHS Head and the CEO as the only ones who see across sites. The head-office safety officer and
+   auditors (both read-only) were left with their all-sites view, because removing it changes earlier decisions.
+3. May a site administrator name a second administrator for the same site?
+4. Departments and contractors per site instead of company-wide.
+
 ## Decisions for English only (4 Dec 2026)
 
 The owner asked to keep everything in English for now.

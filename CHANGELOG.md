@@ -1,5 +1,12 @@
 # Changelog
 
+## Portal — main administrator and site administrators (branch `feature/ehs-environment-ims`, 4 Dec 2026, not released)
+- **Site administrator**: a new role for one site or plant, named by the main administrator on the site's page. Adds and edits that site's people, logins, roles, locations, equipment and QR codes, and nothing at any other site. No company settings and no safety decisions.
+- **Main administrator**: the existing administrator, now shown as such. The list of sites shows the employees added against the planned number, the locations and the site administrator of each.
+- **People are seen by site**: lists show only the people of the reader's own sites and only the roles held there. The worker directory is now kept per site (migration 022). The EHS Head, the CEO, the head-office safety officer, auditors and the main administrator still read every site.
+- **A person who works at several sites** keeps one account and is added at each site by that site's administrator with the exact employee code or email. An account that opens more than one site can be reset only by the main administrator.
+- Demo logins `SADM-<site>`; server tests `test_site_admin.py`; browser journey `portal/e2e/site-admin.cjs`. Screens in English only.
+
 ## Portal — English only for now (branch `feature/ehs-environment-ims`, 4 Dec 2026, not released)
 - **English only**: nobody is offered a language choice, and every screen, notification, e-mail, poster and report is in English, whatever language an account or a browser asks for. The QR report page opens the form at once.
 - **Parked, not deleted**: Hindi, Tamil and Kannada stay in the repository behind one setting. `LANGUAGES=en,hi,ta,kn` (server setting and Docker build argument) offers them again.

@@ -9,6 +9,8 @@ Multi-site safety observation system for one company with several construction s
 | **Admin console** | `/admin/` | admin, HSE manager, site heads, safety officers, auditors |
 | **Safety library** (SafeWorks India 4.0) | `/library/` | everyone |
 
+**Administrators:** one main administrator for the company (`ADMIN01`: every site and plant) and a site administrator for each site or plant (demo logins `SADM-<site>`), who adds and edits that site's people, logins, roles and locations and sees no other site. See "Administrators" in `docs/HIERARCHY.md`.
+
 **Language:** English only for now (4 Dec 2026). Hindi, Tamil and Kannada are in the repository and switched off; `LANGUAGES=en,hi,ta,kn` before `docker compose up --build` offers them again (`docs/DECISIONS.md`, last section).
 
 The API contract is `docs/API.md` (types in `web/src/shared/types.ts`), the design decisions are in `docs/DECISIONS.md`, and the values that still need a qualified person's check are in `../VERIFY.md`.

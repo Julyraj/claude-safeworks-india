@@ -38,7 +38,7 @@ function PeopleTab() {
   const [edit, setEdit] = useState<Partial<PersonAdmin> | null>(null);
   const [importing, setImporting] = useState(false);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const canEdit = (perms.isAdmin || perms.canTriage) && !perms.readOnly;
+  const canEdit = perms.canConfigurePeople && !perms.readOnly; // the main administrator; a site administrator for their own site
   const rows = (reg.data?.items ?? []).filter((p) => !hidden.has(p.id));
   const remove = (p: PersonAdmin) => {
     setHidden((h) => new Set(h).add(p.id));

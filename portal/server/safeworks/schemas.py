@@ -18,7 +18,7 @@ from .errors import bad_request
 
 Lang = Literal["en", "hi", "ta", "kn"]
 Role = Literal["reporter", "action_owner", "verifier", "site_safety_officer", "site_incharge", "department_head", "site_head", "ho_safety_officer",
-               "hse_manager", "ceo", "admin", "auditor"]
+               "hse_manager", "ceo", "admin", "site_admin", "auditor"]
 Band = Literal["low", "moderate", "high", "extreme"]
 ObservationType = Literal["good_practice", "unsafe_act", "unsafe_condition", "near_miss", "accident", "injury", "occupational_illness", "property_damage", "environmental_event", "unclassified"]
 Channel = Literal["app", "web", "qr", "on_behalf"]
@@ -473,7 +473,7 @@ class WorkingCalendar(In):
 
 
 class SiteIn(Edit):
-    echo_keys = frozenset({"areas", "qrCodes"})
+    echo_keys = frozenset({"areas", "qrCodes", "peopleCount", "areaCount", "admins"})
 
     code: Annotated[str, StringConstraints(pattern=r"^[A-Z0-9]{2,6}$")] | None = None
     name: I18nText | None = None
@@ -555,6 +555,13 @@ class RoleGrant(In):
     role: Role
     medical_data: bool = False
     expires_at: datetime | None = None
+
+
+class MemberIn(In):
+    """Add a person who already has an account to a site, by their exact employee code or email."""
+    login: Annotated[str, StringConstraints(min_length=1, max_length=200, strip_whitespace=True)]
+    role: Role
+    medical_data: bool = False
 
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")  # same rule as the console form
@@ -640,6 +647,7 @@ class PersonIn(Edit):
     trade: Str200 = ""
     worker_type: Literal["employee", "contract", "contractor", "temporary", "visitor"] = "employee"
     active: bool = True
+    site_ids: list[UuidStr] = Field(default_factory=list)  # the sites the person is listed under (migration 022)
     reason: Str2000 = ""
 
     @field_validator("phone")

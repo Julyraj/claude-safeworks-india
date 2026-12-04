@@ -72,7 +72,7 @@ def person(r: dict) -> dict:
     return {
         "id": r["id"], "fullName": r["full_name"], "employerId": r["employer_id"], "departmentId": r.get("department_id"), "phoneMasked": ("••••••" + last4) if last4 else "",
         "preferredLanguage": r["preferred_language"], "trade": r["trade"], "workerType": "contractor" if r["worker_type"] == "contract" else r["worker_type"],
-        "active": r["active"] and r.get("deleted_at") is None,
+        "active": r["active"] and r.get("deleted_at") is None, "siteIds": list(r.get("site_ids") or []),
     }
 
 

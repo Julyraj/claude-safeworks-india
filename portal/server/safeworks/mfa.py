@@ -19,7 +19,10 @@ _tries: dict[str, tuple[int, float]] = {}  # user id → (count, first failure t
 
 
 def roles_need_mfa(roles: set[str], settings: dict) -> bool:
-    return bool(roles & set(settings.get("mfaRequiredRoles") or []))
+    need = set(settings.get("mfaRequiredRoles") or [])
+    if "admin" in need:
+        need.add("site_admin")  # a site administrator resets passwords too: where the main administrator needs a second step, so do they
+    return bool(roles & need)
 
 
 async def begin_enrol(conn, user_id: str, label: str, issuer: str) -> dict:

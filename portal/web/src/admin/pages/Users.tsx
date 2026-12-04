@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useI18n, MULTI_LANG } from "../../shared/i18n";
-import { ALL_ROLES, ALL_SITES_ROLES, type ImportResult, type Lang, type Me, type Role, type SiteRole, type UserAdmin, type UserCreate } from "../../shared/types";
+import { ALL_ROLES, ALL_SITES_ROLES, SITE_ADMIN_GRANTS, type ImportResult, type Lang, type Me, type Role, type SiteRole, type UserAdmin, type UserCreate } from "../../shared/types";
 import { Button, DataTable, EmptyState, ErrorCard, Field, Input, Pagination, Pill, SearchEmpty, Select, Sheet, Skeleton, Toggle, useToast, type Column } from "../../shared/ui";
 import { useLoad } from "../../shared/hooks";
 import { fmtDate, fmtDateTime, relative } from "../../shared/format";
@@ -29,9 +29,12 @@ export default function Users() {
   useUrlFilters(reg, ["role", "status"]);
   const [create, setCreate] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const tableRef = useRef<HTMLDivElement>(null);
-  useRowNav(tableRef, !id && !create);
-  const canEdit = perms.isAdmin && !perms.readOnly;
+  useRowNav(tableRef, !id && !create && !adding);
+  // the main administrator everywhere; a site administrator for the people of their own site
+  const canEdit = perms.canConfigurePeople && !perms.readOnly;
+  const grantable = perms.isAdmin ? ROLES : SITE_ADMIN_GRANTS;
   const columns: Column<UserAdmin>[] = [
     { key: "name", label: t("users.name"), render: (u) => <div><div className="cell-title">{u.name}</div><div className="cell-sub">{u.employeeCode}{u.email ? ` · ${u.email}` : ""}{u.employerName ? ` · ${u.employerName}` : ""}{u.departmentName ? ` · ${u.departmentName}` : ""}</div></div> },
     { key: "roles", label: t("users.roles"), render: (u) => <div className="row" style={{ gap: 4 }}>{u.roles.slice(0, 3).map((r, i) => <Pill key={i} tone={r.role === "admin" ? "hivis" : r.role === "auditor" ? "blue" : undefined} title={r.siteId ? siteName(r.siteId) : t("role.allSites")}>{t(`role.${r.role}`)}{r.siteId ? ` · ${sites.find((s) => s.id === r.siteId)?.code ?? ""}` : ""}</Pill>)}{u.roles.length > 3 ? <span className="small muted">+{u.roles.length - 3}</span> : null}</div> },
@@ -43,7 +46,7 @@ export default function Users() {
     <>
       <PageHead title={t("nav.users")} sub={siteId ? siteName(siteId) : t("top.allSites")} tools={<>
         <ExportButton onExport={async () => localCsv((reg.data?.items ?? []).map((u) => ({ name: u.name, employee_code: u.employeeCode, email: u.email, login_type: u.loginType, status: u.status, roles: u.roles.map((r) => `${r.role}@${r.siteId ? sites.find((s) => s.id === r.siteId)?.code ?? r.siteId : "*"}`).join("|"), mfa: u.mfaEnabled, last_login: u.lastLoginAt ?? "" })), "users.csv")} />
-        {canEdit ? <><Button size="sm" onClick={() => setImporting(true)}>{t("csv.importCsv")}</Button><Button variant="primary" onClick={() => setCreate(true)}><IconPlus size={16} />{t("users.new")}</Button></> : null}
+        {canEdit ? <><Button size="sm" onClick={() => setImporting(true)}>{t("csv.importCsv")}</Button><Button size="sm" onClick={() => setAdding(true)} data-testid="add-existing">{t("users.addExisting")}</Button><Button variant="primary" onClick={() => setCreate(true)} data-testid="new-user"><IconPlus size={16} />{t("users.new")}</Button></> : null}
       </>} />
       <div className="filters">
         <RegisterSearch reg={reg} placeholder={t("users.searchPh")} />
@@ -59,6 +62,7 @@ export default function Users() {
       </div>
       {reg.data ? <Pagination page={reg.data.page} pageSize={reg.data.pageSize} total={reg.data.total} onPage={reg.setPage} /> : null}
       {create ? <UserSheet onClose={() => setCreate(false)} onSaved={() => { reg.reload(); }} /> : null}
+      {adding ? <AddExistingSheet onClose={() => setAdding(false)} onAdded={() => { reg.reload(); }} /> : null}
       {id ? <UserDrawer id={id} onClose={() => nav("/users")} onChanged={(u) => reg.patch((r) => r.id === u.id, () => u)} onRemoved={() => reg.reload()} canEdit={canEdit} /> : null}
       {importing ? (
         <Sheet title={t("users.importTitle")} onClose={() => setImporting(false)} wide>
@@ -68,7 +72,7 @@ export default function Users() {
             { key: "email", label: t("users.email"), validate: (v) => (v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? t("users.emailBad") : null) },
             { key: "language", label: t("common.language"), options: ["en", "hi", "ta", "kn"] },
             { key: "employer", label: t("common.employer") }, { key: "department", label: t("departments.department") }, { key: "trade", label: t("common.trade") }, { key: "phone", label: t("users.phone") },
-            { key: "role", label: t("users.role"), required: true, options: ROLES },
+            { key: "role", label: t("users.role"), required: true, options: grantable },
             { key: "site_code", label: t("sites.code"), validate: (v, r) => (!v && !ALL_SITES.includes(r.role as Role) ? t("users.siteRequired") : v && !sites.some((s) => s.code === v) ? t("csv.unknownSite") : null) },
           ]} sample={"name,employee_code,email,language,employer,trade,phone,role,site_code\nPriya Rao,E1001,,ta,,,9876501234,reporter,TN1\nKarthik Iyer,E1002,karthik@example.in,en,,,,site_safety_officer,TN1"}
             onImport={(csv) => api.post<ImportResult>("/admin/users/import", { csv })} onDone={() => { setImporting(false); reg.reload(); }} />
@@ -80,9 +84,13 @@ export default function Users() {
 
 type RoleRow = { siteId: string | null; role: Role; medicalData: boolean; expiresAt: string | null };
 
-function RolesEditor({ rows, onChange }: { rows: RoleRow[]; onChange: (r: RoleRow[]) => void }) {
+function RolesEditor({ rows, onChange, allowEmpty }: { rows: RoleRow[]; onChange: (r: RoleRow[]) => void; allowEmpty?: boolean }) {
   const { t, pick } = useI18n();
-  const { sites } = useScope();
+  const { sites: allSites } = useScope();
+  const { perms } = useAuth();
+  // A site administrator gives the roles of their own site only; the main administrator gives any role anywhere.
+  const ROLES = perms.isAdmin ? ALL_ROLES : SITE_ADMIN_GRANTS;
+  const sites = perms.isAdmin ? allSites : allSites.filter((s) => perms.isSiteAdmin(s.id));
   const set = (i: number, patch: Partial<RoleRow>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch, ...(patch.role && ALL_SITES.includes(patch.role) ? { siteId: null } : {}) } : r)));
   return (
     <div className="role-rows">
@@ -90,11 +98,11 @@ function RolesEditor({ rows, onChange }: { rows: RoleRow[]; onChange: (r: RoleRo
         <div className="role-row" key={i}>
           <Select value={r.role} onChange={(e) => set(i, { role: e.target.value as Role })} aria-label={t("users.role")}>{ROLES.map((x) => <option key={x} value={x}>{t(`role.${x}`)}</option>)}</Select>
           <Select value={r.siteId ?? ""} onChange={(e) => set(i, { siteId: e.target.value || null })} aria-label={t("common.site")} disabled={ALL_SITES.includes(r.role)}>
-            <option value="">{t("role.allSites")}</option>{sites.map((s) => <option key={s.id} value={s.id}>{s.code} · {pick(s.name)}</option>)}
+            {perms.isAdmin ? <option value="">{t("role.allSites")}</option> : null}{sites.map((s) => <option key={s.id} value={s.id}>{s.code} · {pick(s.name)}</option>)}
           </Select>
           <label className="chk" title={t("users.medicalHint")}><input type="checkbox" checked={r.medicalData} onChange={(e) => set(i, { medicalData: e.target.checked })} /> {t("users.medical")}</label>
           {r.role === "auditor" ? <Input type="date" value={dateInputValue(r.expiresAt)} onChange={(e) => set(i, { expiresAt: e.target.value || null })} aria-label={t("users.expires")} /> : <span className="small muted" />}
-          <Button size="sm" variant="ghost" icon onClick={() => onChange(rows.filter((_, j) => j !== i))} aria-label={t("common.remove")} disabled={rows.length === 1}><IconTrash size={14} /></Button>
+          <Button size="sm" variant="ghost" icon onClick={() => onChange(rows.filter((_, j) => j !== i))} aria-label={t("common.remove")} disabled={rows.length === 1 && !allowEmpty}><IconTrash size={14} /></Button>
         </div>
       ))}
       <div><Button size="sm" onClick={() => onChange([...rows, { siteId: sites[0]?.id ?? null, role: "reporter", medicalData: false, expiresAt: null }])}><IconPlus size={14} />{t("users.addRole")}</Button></div>
@@ -107,9 +115,13 @@ function defaultExpiry() { const d = new Date(); d.setDate(d.getDate() + 30); re
 function UserSheet({ user, onClose, onSaved }: { user?: UserAdmin; onClose: () => void; onSaved: (u: UserAdmin) => void }) {
   const { t, pick } = useI18n();
   const toast = useToast();
-  const { contractors, sites } = useScope();
+  const { contractors, sites: allSites } = useScope();
+  const { perms } = useAuth();
+  const siteScoped = !perms.isAdmin; // a site administrator: sees and changes the roles of their own site only
+  const sites = siteScoped ? allSites.filter((s) => perms.isSiteAdmin(s.id)) : allSites;
+  const locked = !!user && user.manageable === false; // the account also opens another site: only its roles here can be changed
   const departments = useDepartments().data ?? [];
-  const [f, setF] = useState<UserCreate>(user ? { name: user.name, employeeCode: user.employeeCode, email: user.email, loginType: user.loginType, language: user.language, employerId: user.employerId, departmentId: user.departmentId ?? null, roles: user.roles.map((r) => ({ siteId: r.siteId, role: r.role, medicalData: r.medicalData, expiresAt: r.expiresAt ?? null })), expiresAt: user.expiresAt } : { name: "", employeeCode: "", email: "", loginType: "employee_code", language: "en", employerId: null, departmentId: null, trade: "", phone: "", roles: [{ siteId: sites[0]?.id ?? null, role: "reporter", medicalData: false, expiresAt: null }] });
+  const [f, setF] = useState<UserCreate>(user ? { name: user.name, employeeCode: user.employeeCode, email: user.email, loginType: user.loginType, language: user.language, employerId: user.employerId, departmentId: user.departmentId ?? null, roles: user.roles.filter((r) => !siteScoped || r.role !== "site_admin").map((r) => ({ siteId: r.siteId, role: r.role, medicalData: r.medicalData, expiresAt: r.expiresAt ?? null })), expiresAt: user.expiresAt } : { name: "", employeeCode: "", email: "", loginType: "employee_code", language: "en", employerId: null, departmentId: null, trade: "", phone: "", roles: [{ siteId: sites[0]?.id ?? null, role: "reporter", medicalData: false, expiresAt: null }] });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [secret, setSecret] = useState<{ user: UserAdmin; tempPassword?: string; code?: string; expiresAt?: string } | null>(null);
@@ -123,7 +135,7 @@ function UserSheet({ user, onClose, onSaved }: { user?: UserAdmin; onClose: () =
   if (emailBad) problems.push("emailBad");
   const phoneBad = !!f.phone && !/^[+\d][\d\s-]{6,15}$/.test(f.phone);
   if (phoneBad) problems.push("phoneBad");
-  if (f.roles.length === 0) problems.push("roles");
+  if (f.roles.length === 0 && !(user && siteScoped)) problems.push("roles"); // a site administrator may take a person off the site
   if (f.roles.some((r) => !ALL_SITES.includes(r.role) && !r.siteId)) problems.push("roleSite");
   const auditor = f.roles.some((r) => r.role === "auditor");
   useEffect(() => { if (auditor && !f.expiresAt) setF((x) => ({ ...x, expiresAt: defaultExpiry() })); }, [auditor, f.expiresAt]);
@@ -144,7 +156,7 @@ function UserSheet({ user, onClose, onSaved }: { user?: UserAdmin; onClose: () =
       setBusy(true); setErr("");
       try {
         if (user) {
-          const u = await api.put<UserAdmin>(`/admin/users/${user.id}`, { ...f, roles: undefined });
+          const u = locked ? user : await api.put<UserAdmin>(`/admin/users/${user.id}`, { ...f, roles: undefined });
           const u2 = await api.post<UserAdmin>(`/admin/users/${user.id}/roles`, { roles: f.roles });
           toast.success(t("common.saved")); onSaved({ ...u, ...u2, roles: u2.roles ?? f.roles as SiteRole[] }); onClose();
         } else {
@@ -154,7 +166,8 @@ function UserSheet({ user, onClose, onSaved }: { user?: UserAdmin; onClose: () =
         }
       } catch (e) { setErr(errMessage(e)); } finally { setBusy(false); }
     }} data-testid="save-user">{user ? t("common.save") : t("users.create")}</Button></>}>
-      <div className="form-grid">
+      {locked ? <div className="banner info" data-testid="works-elsewhere"><IconShield size={16} />{t("users.worksElsewhere")}</div> : null}
+      <div className="form-grid" style={locked ? { display: "none" } : undefined}>
         <Field label={t("users.name")} required><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={100} autoFocus /></Field>
         <Field label={t("users.loginType")} hint={t(`users.loginType.${f.loginType}.hint`)}>
           <Select value={f.loginType} onChange={(e) => setF({ ...f, loginType: e.target.value as Me["loginType"] })} disabled={!!user}>
@@ -169,8 +182,8 @@ function UserSheet({ user, onClose, onSaved }: { user?: UserAdmin; onClose: () =
         {!user ? <><Field label={t("common.trade")} optional><Input value={f.trade ?? ""} onChange={(e) => setF({ ...f, trade: e.target.value })} maxLength={60} /></Field>
           <Field label={t("users.phone")} error={phoneBad ? t("users.phoneBad") : undefined} optional><Input value={f.phone ?? ""} onChange={(e) => setF({ ...f, phone: e.target.value })} inputMode="tel" maxLength={20} /></Field></> : null}
       </div>
-      <Field label={t("users.roles")} required hint={t("users.rolesHint")} error={problems.includes("roleSite") ? t("users.siteRequired") : undefined}>
-        <RolesEditor rows={f.roles as RoleRow[]} onChange={(rows) => setF({ ...f, roles: rows })} />
+      <Field label={t("users.roles")} required={!(user && siteScoped)} hint={t(siteScoped ? "users.rolesHintSite" : "users.rolesHint")} error={problems.includes("roleSite") ? t("users.siteRequired") : undefined}>
+        <RolesEditor rows={f.roles as RoleRow[]} onChange={(rows) => setF({ ...f, roles: rows })} allowEmpty={!!user && siteScoped} />
       </Field>
       {auditor ? <Field label={t("users.accountExpires")} required hint={t("users.auditorExpiryHint")}><Input type="date" value={f.expiresAt?.slice(0, 10) ?? ""} onChange={(e) => setF({ ...f, expiresAt: e.target.value || null })} /></Field> : null}
       {staffRoles ? <div className="banner info"><IconShield size={16} />{t("users.mfaNote")}</div> : null}
@@ -190,6 +203,7 @@ function UserDrawer({ id, onClose, onChanged, onRemoved, canEdit }: { id: string
   const u = state.data;
   const apply = (nu: UserAdmin) => { state.setData(nu); onChanged(nu); };
   const self = me?.id === id;
+  const canManage = canEdit && u?.manageable !== false; // the account itself: name, password, sign-in, status
   const setStatus = (status: UserAdmin["status"]) => {
     if (!u) return;
     const prev = u;
@@ -201,9 +215,9 @@ function UserDrawer({ id, onClose, onChanged, onRemoved, canEdit }: { id: string
   return (
     <Drawer title={u ? u.name : t("common.loading")} kicker={u ? `${u.employeeCode}${u.email ? ` · ${u.email}` : ""}` : undefined} onClose={onClose} footer={u && canEdit ? (
       <>
-        <Button variant="primary" onClick={() => setEdit(true)}>{t("common.edit")}</Button>
-        {u.status === "active" ? <Button onClick={() => setStatus("suspended")} disabled={self}>{t("users.suspend")}</Button> : <Button onClick={() => setStatus("active")}>{t("users.reactivate")}</Button>}
-        {u.status !== "deactivated" ? <Button variant="danger" onClick={() => setStatus("deactivated")} disabled={self}>{t("users.deactivate")}</Button> : null}
+        <Button variant="primary" onClick={() => setEdit(true)} data-testid="edit-user">{t("common.edit")}</Button>
+        {!canManage ? null : u.status === "active" ? <Button onClick={() => setStatus("suspended")} disabled={self}>{t("users.suspend")}</Button> : <Button onClick={() => setStatus("active")}>{t("users.reactivate")}</Button>}
+        {canManage && u.status !== "deactivated" ? <Button variant="danger" onClick={() => setStatus("deactivated")} disabled={self}>{t("users.deactivate")}</Button> : null}
         <span className="grow" /><Button variant="ghost" onClick={onClose}>{t("common.close")}</Button>
       </>
     ) : undefined}>
@@ -213,12 +227,13 @@ function UserDrawer({ id, onClose, onChanged, onRemoved, canEdit }: { id: string
         <div className="stack" style={{ gap: 16 }}>
           <div className="row"><Pill tone={u.status === "active" ? "green" : u.status === "suspended" ? "amber" : "grey"}>{t(`users.status.${u.status}`)}</Pill><Pill>{t(`users.loginType.${u.loginType}`)}</Pill><Pill tone={u.mfaEnabled ? "green" : "grey"}>{u.mfaEnabled ? t("users.mfaOn") : t("users.mfaOff")}</Pill>{u.mustChangePassword ? <Pill tone="amber">{t("users.mustChange")}</Pill> : null}{u.lockedUntil && new Date(u.lockedUntil).getTime() > Date.now() ? <Pill tone="red">{t("users.lockedUntil", { time: fmtDateTime(u.lockedUntil, lang) })}</Pill> : null}</div>
           {secret ? <SecretOnce label={secret.label} value={secret.value} hint={secret.hint} /> : null}
+          {u.worksElsewhere ? <div className="banner info" data-testid="works-elsewhere"><IconShield size={16} />{t("users.worksElsewhere")}</div> : null}
           <KV rows={[{ k: t("common.language"), v: langOptions.find((l) => l.value === u.language)?.label }, { k: t("common.employer"), v: u.employerName ?? t("common.ownCompany") }, { k: t("departments.department"), v: u.departmentName ?? "—" }, { k: t("users.lastLogin"), v: u.lastLoginAt ? fmtDateTime(u.lastLoginAt, lang) : t("users.neverLoggedIn") }, { k: t("users.failedAttempts"), v: String(u.failedAttempts) }, { k: t("users.created"), v: fmtDate(u.createdAt, lang) }, ...(u.expiresAt ? [{ k: t("users.accountExpires"), v: fmtDate(u.expiresAt, lang) }] : [])]} />
           <div>
             <div className="section-title">{t("users.roles")}</div>
             <div className="list-compact">{u.roles.map((r, i) => <div className="li" key={i}><strong>{t(`role.${r.role}`)}</strong><span className="sp">{r.siteId ? siteName(r.siteId) : t("role.allSites")}</span>{r.medicalData ? <Pill tone="orange">{t("users.medical")}</Pill> : null}{r.expiresAt ? <span className="small muted">{t("users.expires")} {fmtDate(r.expiresAt, lang)}</span> : null}</div>)}</div>
           </div>
-          {canEdit ? (
+          {canManage ? (
             <div>
               <div className="section-title">{t("users.security")}</div>
               <div className="btn-group">
@@ -233,12 +248,48 @@ function UserDrawer({ id, onClose, onChanged, onRemoved, canEdit }: { id: string
             <div className="section-title">{t("users.devices")} ({u.devices.length})</div>
             {u.devices.length ? (
               <div className="table-wrap"><table className="table"><thead><tr><th>{t("users.platform")}</th><th>{t("users.appVersion")}</th><th>{t("users.lastSeen")}</th><th /></tr></thead>
-                <tbody>{u.devices.map((d) => <tr key={d.id}><td>{d.platform}</td><td className="mono-sm">{d.appVersion}</td><td>{relative(d.lastSeenAt, t, lang)}</td><td>{d.revokedAt ? <Pill tone="grey">{t("users.revoked")}</Pill> : canEdit ? <AsyncButton size="sm" variant="ghost" onClick={async () => { await api.post(`/admin/users/${u.id}/devices/${d.id}/revoke`); apply({ ...u, devices: u.devices.map((x) => (x.id === d.id ? { ...x, revokedAt: new Date().toISOString() } : x)) }); toast.success(t("users.deviceRevoked")); }}>{t("users.revoke")}</AsyncButton> : null}</td></tr>)}</tbody></table></div>
+                <tbody>{u.devices.map((d) => <tr key={d.id}><td>{d.platform}</td><td className="mono-sm">{d.appVersion}</td><td>{relative(d.lastSeenAt, t, lang)}</td><td>{d.revokedAt ? <Pill tone="grey">{t("users.revoked")}</Pill> : canManage ? <AsyncButton size="sm" variant="ghost" onClick={async () => { await api.post(`/admin/users/${u.id}/devices/${d.id}/revoke`); apply({ ...u, devices: u.devices.map((x) => (x.id === d.id ? { ...x, revokedAt: new Date().toISOString() } : x)) }); toast.success(t("users.deviceRevoked")); }}>{t("users.revoke")}</AsyncButton> : null}</td></tr>)}</tbody></table></div>
             ) : <p className="small muted">{t("users.noDevices")}</p>}
           </div>
         </div>
       ) : null}
       {edit && u ? <UserSheet user={u} onClose={() => setEdit(false)} onSaved={apply} /> : null}
     </Drawer>
+  );
+}
+
+/** Add a person who already has an account to a site, by their exact employee code or email. A manager who works at
+    three sites is added at each one by that site's administrator, who is shown nothing of the other sites. */
+function AddExistingSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (u: UserAdmin) => void }) {
+  const { t, pick } = useI18n();
+  const toast = useToast();
+  const { perms } = useAuth();
+  const { sites: allSites, siteId } = useScope();
+  const sites = perms.isAdmin ? allSites : allSites.filter((x) => perms.isSiteAdmin(x.id));
+  const roles: Role[] = perms.isAdmin ? [...SITE_ADMIN_GRANTS, "site_admin"] : SITE_ADMIN_GRANTS;
+  const [login, setLogin] = useState("");
+  const [site, setSite] = useState(sites.find((x) => x.id === siteId)?.id ?? sites[0]?.id ?? "");
+  const [role, setRole] = useState<Role>("reporter");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const save = async () => {
+    setBusy(true); setErr("");
+    try {
+      const u = await api.post<UserAdmin>(`/admin/sites/${site}/members`, { login: login.trim(), role });
+      const s = sites.find((x) => x.id === site);
+      toast.success(t("users.addedToSite", { name: u.name, site: s ? s.code : "" }));
+      onAdded(u); onClose();
+    } catch (e) { setErr(errMessage(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Sheet title={t("users.addExistingTitle")} onClose={onClose} footer={<><Button onClick={onClose}>{t("common.cancel")}</Button><Button variant="primary" disabled={!login.trim() || !site} loading={busy} onClick={save} data-testid="save-existing">{t("common.add")}</Button></>}>
+      <p>{t("users.addExistingBody")}</p>
+      <div className="form-grid">
+        <Field label={t("users.addExistingLogin")} required><Input value={login} onChange={(e) => setLogin(e.target.value)} maxLength={200} autoFocus data-testid="existing-login" /></Field>
+        <Field label={t("common.site")} required><Select value={site} onChange={(e) => setSite(e.target.value)} data-testid="existing-site">{sites.map((x) => <option key={x.id} value={x.id}>{x.code} · {pick(x.name)}</option>)}</Select></Field>
+        <Field label={t("users.role")} required><Select value={role} onChange={(e) => setRole(e.target.value as Role)} data-testid="existing-role">{roles.map((x) => <option key={x} value={x}>{t(`role.${x}`)}</option>)}</Select></Field>
+      </div>
+      {err ? <div className="error-card" role="alert"><p style={{ margin: 0 }}>{err}</p></div> : null}
+    </Sheet>
   );
 }

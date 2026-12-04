@@ -5,6 +5,8 @@
    PILOT_BASE_URL  default http://localhost:8080 (loopback only)
    CHROMIUM_PATH   an installed Chrome or Edge
    E2E_OUT         where screenshots, results.json and mfa.json go (default portal/e2e/out/<name>)
+   ADMIN_PASSWORD  password of the main administrator ADMIN01, for the tests that need it
+                   (docker compose exec -T app cat /run/pilot-app/admin-password)
    MFA secrets of the demo head/HSE logins a test enrols are kept in portal/e2e/out/mfa.json (never committed), so a
    later run can sign in again. */
 const assert = require("node:assert/strict");
@@ -56,10 +58,12 @@ function start(name) {
     return val;
   }
 
-  async function login(code, kind = "field") {
+  /** Signs in. `password` is for an account that does not use the demo password (the main administrator, or an
+      account a test has just created); `setPassword` answers "set a new password" for a newly created account. */
+  async function login(code, kind = "field", password = pw, setPassword = null) {
     const k = code + ":" + kind;
     if (sessions[k]) return sessions[k];
-    let r = await call(null, "POST", "/auth/login", { login: code, password: pw, kind, deviceUuid: "e2e-" + kind + "-" + code, platform: "web", appVersion: "e2e" });
+    let r = await call(null, "POST", "/auth/login", { login: code, password, kind, deviceUuid: "e2e-" + kind + "-" + code, platform: "web", appVersion: "e2e" });
     if (r.mfaRequired) {
       if (!r.mfaEnrolled) {
         const enrol = await call(r.token, "POST", "/auth/mfa/enrol", {});
@@ -70,6 +74,10 @@ function start(name) {
         assert(secrets[code], code + " already has MFA from an earlier database. Recreate the preview (docker compose down -v) or keep " + mfaFile);
         r = await call(r.token, "POST", "/auth/mfa", { code: totp(secrets[code]) });
       }
+    }
+    if (r.mustChangePassword && setPassword) {
+      await call(r.token, "POST", "/auth/password", { current: password, new: setPassword });
+      r = { token: r.token };
     }
     const me = r.me || (await call(r.token, "GET", "/me"));
     return (sessions[k] = { token: r.token, id: me.id, me });
