@@ -67,6 +67,8 @@ Daily, weekly and monthly presets populate editable dates. A shift uses the star
 
 Open investigations, triage, pending effectiveness checks and overdue actions include the outstanding backlog through the stated cutoff. Permits use a validity overlap and current effective status. Failed checks count distinct actions with a rejection event during the period, including actions subsequently fixed. Recurring findings count distinct inspection runs with a recorded repeat finding during the period. Equipment includes overdue examinations and those due by the end of the period. Unknown department or contractor values are excluded when that filter is selected. A saved report is the source for what a previous shift actually submitted.
 
+"Critical alerts not acknowledged" (console) and "Stop-work alerts not acknowledged" (phone) are one count: open reports raised as danger-now or rated Extreme at triage whose alert nobody has acknowledged. The console card, the list behind it, the phone's home card, the alert that repeats and the digest line all use that one rule (`API.md`, Observations). A count that could not be loaded is shown as "—" with "Could not load this count", never as zero.
+
 ## Outage and paper approval
 
 The pilot coordinator records the outage start, the affected areas and who can authorize work under the site's existing procedure. A field hazard can be saved locally and checked in the outbox when connectivity returns. An offline permit draft has no authority to start, extend or restart work. When live status is unavailable, workers use the site's approved outage process. The coordinator reconciles records to the original outage references and confirms uploaded evidence and independent verification.

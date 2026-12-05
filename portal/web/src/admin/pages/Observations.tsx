@@ -3,10 +3,11 @@ import { useCallback, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useI18n } from "../../shared/i18n";
 import type { Band, ObservationDetail, ObservationStatus, ObservationSummary, ObservationType, Comment } from "../../shared/types";
-import { BandPill, Button, DataTable, EmptyState, ErrorCard, Field, Lightbox, Pagination, Pill, SearchEmpty, Skeleton, Textarea, Thumb, Timeline, useToast, type Column } from "../../shared/ui";
+import { BandPill, Button, Chip, DataTable, EmptyState, ErrorCard, Field, Lightbox, Pagination, Pill, SearchEmpty, Skeleton, Textarea, Thumb, Timeline, useToast, type Column } from "../../shared/ui";
 import { useLoad } from "../../shared/hooks";
 import { fmtDateTime, relative } from "../../shared/format";
-import { IconAlert, IconCheck, IconExternal, IconFlag, IconUndo } from "../../shared/icons";
+import { IconAlert, IconCheck, IconExternal, IconFlag, IconUndo, IconX } from "../../shared/icons";
+import { hasCriticalAlert, isCriticalUnacked } from "../../shared/critical";
 import { uuid } from "../../shared/storage";
 import { api, downloadCsv, errMessage } from "../api";
 import { useScope } from "../scope";
@@ -26,13 +27,13 @@ export default function Observations() {
   const { siteId, siteName, categories, contractors } = useScope();
   const { perms } = useAuth();
   const reg = useRegister<ObservationSummary>("observations", "/observations");
-  useUrlFilters(reg, ["status", "band", "type", "category", "areaId", "employerId", "from", "to"]);
+  useUrlFilters(reg, ["status", "band", "type", "category", "areaId", "employerId", "from", "to", "critical"]);
   const { areas } = useSiteAreas(siteId);
   const tableRef = useRef<HTMLDivElement>(null);
   useRowNav(tableRef, !id);
 
   const columns: Column<ObservationSummary>[] = [
-    { key: "caseNo", label: t("obs.case"), render: (r) => <span className="nowrap"><span className="case">{r.caseNo}</span>{r.imminentDanger ? <Pill tone="red" title={t("obs.dangerNow")}><IconAlert size={12} /></Pill> : null}{r.riskBand === "extreme" && !r.criticalAckedAt && r.status !== "closed" ? <Pill tone="red" title={t("obs.unacked")}>!</Pill> : null}</span>, width: 150 },
+    { key: "caseNo", label: t("obs.case"), render: (r) => <span className="nowrap"><span className="case">{r.caseNo}</span>{r.imminentDanger ? <Pill tone="red" title={t("obs.dangerNow")}><IconAlert size={12} /></Pill> : null}{isCriticalUnacked(r) ? <Pill tone="red" title={t("obs.unacked")}>!</Pill> : null}</span>, width: 150 },
     { key: "type", label: t("obs.type"), render: (r) => t(`type.${r.type}`), width: 120 },
     { key: "description", label: t("common.description"), render: (r) => <div><div className="clamp-2">{r.description}</div><div className="cell-sub">{r.categoryCodes.join(", ")}{r.areaName ? ` · ${pick(r.areaName)}` : ""}{!siteId ? ` · ${siteName(r.siteId)}` : ""}</div></div> },
     { key: "riskBand", label: t("common.risk"), render: (r) => <BandPill band={r.riskBand} />, width: 110 },
@@ -56,6 +57,17 @@ export default function Observations() {
         <DateRange from={reg.filters.from ?? ""} to={reg.filters.to ?? ""} onFrom={(v) => reg.setFilter("from", v)} onTo={(v) => reg.setFilter("to", v)} />
       </div>
       <SavedFilters reg={reg} />
+      {/* set by the attention card's link; it has no drop-down of its own, so it is always shown here while it is on */}
+      {reg.filters.critical === "unacked" ? (
+        <div className="saved-filters" data-testid="critical-filter">
+          <IconAlert size={16} style={{ color: "var(--red)" }} />
+          <Chip on onClick={() => reg.setFilter("critical", "")} title={t("obs.criticalOnlyClear")}>
+            {t("obs.criticalOnly")}
+            <span className="x" aria-hidden="true"><IconX size={12} /></span>
+          </Chip>
+          <Button size="sm" variant="ghost" onClick={() => reg.setFilter("critical", "")}>{t("obs.criticalOnlyClear")}</Button>
+        </div>
+      ) : null}
       {reg.error && !reg.data ? <ErrorCard error={reg.error} onRetry={reg.reload} /> : null}
       <CountLine total={reg.data?.total} loading={reg.loading} />
       <div ref={tableRef}>
@@ -109,7 +121,7 @@ function ObservationDrawer({ id, onClose, onChanged, canTriage }: { id: string; 
             <BandPill band={d.riskBand} score={d.riskScore} />
             {d.imminentDanger ? <Pill tone="red" dot>{t("obs.dangerNow")}</Pill> : null}
             {d.fixedOnSpot ? <Pill tone="green">{t("obs.fixedOnSpot")}</Pill> : null}
-            {d.riskBand === "extreme" ? (d.criticalAckedAt ? <Pill tone="green">{t("obs.ackedAt", { time: fmtDateTime(d.criticalAckedAt, lang) })}</Pill> : <Pill tone="red">{t("obs.unacked")}</Pill>) : null}
+            {hasCriticalAlert(d) ? (d.criticalAckedAt ? <Pill tone="green">{t("obs.ackedAt", { time: fmtDateTime(d.criticalAckedAt, lang) })}</Pill> : <Pill tone="red">{t("obs.unacked")}</Pill>) : null}
           </div>
           <p style={{ fontSize: 16, margin: 0 }}>{d.description}</p>
           {d.media.length ? (

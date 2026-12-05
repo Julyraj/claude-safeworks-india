@@ -23,7 +23,21 @@ from . import actions as actions_wf
 from .common import DuplicateRecord, active_matrix, area_suffix, band_for, ensure_status, fmt_dt, get_site, new_uuid, now, site_label, touch
 
 OPEN_STATUSES = ("submitted", "returned", "action_assigned", "escalated")
-TYPE_LABEL = {"good_practice": "label.good_practice", "unsafe_act": "label.unsafe_act", "unsafe_condition": "label.unsafe_condition", "near_miss": "label.near_miss"}
+
+
+def critical_unacked_sql(alias: str = "o") -> str:
+    """WHERE fragment for "a stop-work alert that still needs an acknowledgement": the report was raised as danger-now or rated
+    extreme, it is still open, and nobody has acknowledged the alert.
+
+    The one definition behind the `critical=unacked` list filter (console attention card and register), the watcher that repeats
+    the alert and the digest line. The phone counts from its offline copy, so it carries the same rule in
+    web/src/shared/critical.ts: change the two together."""
+    p = f"{alias}." if alias else ""
+    statuses = ", ".join(f"'{s}'" for s in OPEN_STATUSES)
+    return f"({p}imminent_danger or {p}risk_band = 'extreme') and {p}critical_acked_at is null and {p}status in ({statuses})"
+
+
+TYPE_LABEL ={"good_practice": "label.good_practice", "unsafe_act": "label.unsafe_act", "unsafe_condition": "label.unsafe_condition", "near_miss": "label.near_miss"}
 
 
 async def load(conn, obs_id: str) -> dict:

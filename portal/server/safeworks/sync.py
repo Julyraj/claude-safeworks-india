@@ -272,11 +272,15 @@ async def pull(user: AuthUser, cursor: str | None, device_id: str | None) -> dic
         ladder_rows = await db.q("select * from reminder_ladders where org_id = $1 order by band", [org], c)
         ind_rows = await db.q("select * from industry_profiles where active order by sort, code", [], c)
         sched_rows = await db.q("select * from inspection_schedules where site_id = any($1::uuid[]) and active and ($2::timestamptz is null or updated_at > $2)", [scope, delta], c)
-        # observations: mine + site scope for officers (open + last 30 days)
+        # observations: mine + site scope for officers (open + last 30 days) + the sources of my open actions.
+        # An incremental pull ($5 set) drops the "open or recent" and "action still open" limits: the phone keeps its own copy and
+        # counts from it (triage inbox, stop-work alerts), so it must also hear when a report it already holds is closed, merged or
+        # discarded after 30 days. Without that the phone lists it as open until the next sign-in. `updated_at > $5` keeps it small.
         obs_rows = await db.q(
             OBS_SELECT + """ where o.org_id = $1 and (o.reporter_user_id = $2 or o.id in (select observation_id from observation_reporter_seals where reporter_user_hash = $3)
-                   or (o.site_id = any($4::uuid[]) and (o.status in ('submitted','returned','action_assigned','escalated') or o.received_at > now() - interval '30 days'))
-                   or o.id in (select source_id from actions where source_type = 'observation' and (owner_user_id = $2 or verifier_user_id = $2) and status not in ('verified','cancelled')))
+                   or (o.site_id = any($4::uuid[]) and ($5::timestamptz is not null or o.status in ('submitted','returned','action_assigned','escalated') or o.received_at > now() - interval '30 days'))
+                   or o.id in (select source_id from actions where source_type = 'observation' and (owner_user_id = $2 or verifier_user_id = $2)
+                                and ($5::timestamptz is not null or status not in ('verified','cancelled'))))
                   and ($5::timestamptz is null or o.updated_at > $5) order by o.received_at desc limit 2000""",
             [org, user.id, hmac_id(user.id), officer_sites, delta], c)
         act_rows = await db.q(

@@ -15,6 +15,7 @@ import { PendingMarkers, SubHead, ObsStatusChip, ActionRow, useOnlineOnly } from
 import { PhotoStrip, photoBytes, type PhotoDraft } from "../components/media";
 import { TriageSheet } from "../components/triage";
 import { TYPE_TONE, obsTitle } from "../lib";
+import { hasCriticalAlert } from "../../shared/critical";
 import type { ObservationCreate } from "../../shared/types";
 
 export default function ObservationDetail() {
@@ -56,7 +57,8 @@ export default function ObservationDetail() {
   const area = ref.areas.find((a) => a.id === obs.areaId);
   const site = ref.sites.find((s) => s.id === obs.siteId);
   const canTriage = detail ? detail.can.triage : officer && (obs.status === "submitted" || obs.status === "returned") && !isLocal;
-  const canAck = detail ? detail.can.ackCritical : officer && obs.imminentDanger && !obs.criticalAckedAt;
+  // offline there is no server answer: the same roles and the same reports the server allows (danger-now or rated Extreme)
+  const canAck = detail ? detail.can.ackCritical : officer && hasCriticalAlert(obs) && !obs.criticalAckedAt;
   const canReply = detail ? detail.can.reply : obs.status === "returned" && obs.mine;
   const canComment = detail ? detail.can.comment : obs.mine || officer;
   const title = obsTitle(obs, ref, t, pick);
@@ -93,10 +95,10 @@ export default function ObservationDetail() {
       {stale && !online ? <div className="stale">{t("common.offlineCopy")}</div> : null}
       {error && detail ? <div className="hint-box">{t("obs.refreshFailed")}</div> : null}
 
-      {obs.imminentDanger ? (
-        <div className="banner critical" style={{ marginBottom: 12 }}>
+      {hasCriticalAlert(obs) ? (
+        <div className="banner critical" style={{ marginBottom: 12 }} data-testid="critical-banner">
           <IconAlert size={18} />
-          <span>{t("obs.dangerBanner")}{obs.criticalAckedAt ? ` · ${t("obs.ackedAt", { time: fmtDateTime(obs.criticalAckedAt, lang) })}` : ""}</span>
+          <span>{t(obs.imminentDanger ? "obs.dangerBanner" : "obs.extremeBanner")}{obs.criticalAckedAt ? ` · ${t("obs.ackedAt", { time: fmtDateTime(obs.criticalAckedAt, lang) })}` : ""}</span>
           <span className="spacer" />
           {canAck ? <Button size="sm" onClick={doAck} loading={busy} data-testid="ack-critical">{t("obs.ack")}</Button> : null}
         </div>

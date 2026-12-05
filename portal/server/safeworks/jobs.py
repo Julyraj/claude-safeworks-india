@@ -25,7 +25,7 @@ from .retention import dry_run
 from .scheduling import ensure_scheduled_run, mark_missed
 from .settings import org_settings
 from .workflow.common import add_working_days, fmt_dt
-from .workflow.observations import reporter_id, send_critical_alert
+from .workflow.observations import critical_unacked_sql, reporter_id, send_critical_alert
 
 log = logging.getLogger("safeworks.jobs")
 _warned = False
@@ -140,8 +140,8 @@ async def critical_ack_watcher(c) -> None:
         settings = await org_settings(org["id"], c)
         minutes = int(settings.get("criticalAckMinutes", 30))
         rows = await db.q(
-            """select o.*, s.name_i18n as site_name, a.name_i18n as area_name from observations o join sites s on s.id = o.site_id left join areas a on a.id = o.area_id
-                where o.org_id = $1 and (o.imminent_danger or o.risk_band = 'extreme') and o.critical_acked_at is null and o.status in ('submitted','returned','action_assigned','escalated')
+            f"""select o.*, s.name_i18n as site_name, a.name_i18n as area_name from observations o join sites s on s.id = o.site_id left join areas a on a.id = o.area_id
+                where o.org_id = $1 and {critical_unacked_sql("o")}
                   and o.received_at < now() - make_interval(mins => $2)""", [org["id"], minutes], c)
         for o in rows:
             level = int((datetime.now(timezone.utc) - o["received_at"]).total_seconds() // (minutes * 60))
@@ -329,7 +329,7 @@ async def _digest_for(c, org_id: str, user: dict, sites: list[str], weekly: bool
     verify = await c.fetchval("select count(*) from actions where site_id = any($1::uuid[]) and status = 'completed'", sites) if user["staff"] else 0
     insp = await c.fetchval("select count(*) from inspection_runs where site_id = any($1::uuid[]) and status = 'scheduled' and due_at < now() + interval '7 days'", sites)
     missed = await c.fetchval("select count(*) from inspection_runs where site_id = any($1::uuid[]) and status = 'missed' and updated_at > now() - interval '7 days'", sites)
-    critical = await c.fetchval("select count(*) from observations where site_id = any($1::uuid[]) and (imminent_danger or risk_band = 'extreme') and critical_acked_at is null and status not in ('closed','discarded','merged')", sites)
+    critical = await c.fetchval(f"select count(*) from observations where site_id = any($1::uuid[]) and {critical_unacked_sql('')}", sites)
     if user["staff"]:
         lines.append(t("digest.triage_backlog", lang, org_id, count=backlog))
     lines.append(t("digest.overdue_actions", lang, org_id, count=overdue))

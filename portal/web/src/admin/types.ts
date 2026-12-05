@@ -76,7 +76,8 @@ export type AttentionKind =
   | "overdue_actions" | "triage_backlog" | "critical_unacked" | "missed_inspections" | "repeat_findings"
   | "rule_sets_unverified" | "language_incomplete" | "health";
 
-export interface AttentionItem { kind: AttentionKind; count: number; tone: "red" | "orange" | "amber" | "blue" | "grey"; to: string; detail?: string }
+/** `failed`: the count could not be loaded, so it is not known. The board must say so and never show it as zero / "All clear". */
+export interface AttentionItem { kind: AttentionKind; count: number; tone: "red" | "orange" | "amber" | "blue" | "grey"; to: string; detail?: string; failed?: boolean }
 
 export const ADMIN_ROLES: Role[] = ["admin", "hse_manager", "site_head", "site_safety_officer", "auditor", "ceo", "ho_safety_officer"];
 export const STATUS_LABELS: StatusLabel[] = ["verified_primary", "verified_secondary", "voluntary_standard", "company_standard", "reference_to_confirm"];

@@ -11,6 +11,7 @@ import { useActions, useObservations, useRefData, useRuns } from "../offline/sto
 import { useSync } from "../offline/sync";
 import { SyncBanner, ObservationRow, ActionRow, useNow } from "../components/common";
 import { countdown, isToday, readLastLocation, triageDeadline } from "../lib";
+import { isCriticalUnacked } from "../../shared/critical";
 
 export default function Home() {
   const { t, lang, pick } = useI18n();
@@ -29,7 +30,8 @@ export default function Home() {
   const needs = useMemo(() => {
     const myId = me?.id;
     const openStatuses = ["open", "in_progress", "reopened", "disputed"];
-    const critical = officer ? observations.filter((o) => o.imminentDanger && !o.criticalAckedAt && o.status !== "closed" && o.status !== "discarded" && !o.local) : [];
+    // stop-work alerts I may acknowledge and nobody has yet: the same rule as the console's attention card and the server's watcher
+    const critical = officer ? observations.filter((o) => !o.local && isCriticalUnacked(o) && isOfficer(me, o.siteId)) : [];
     const mine = actions.filter((a) => a.ownerUserId === myId && openStatuses.includes(a.status));
     const overdue = mine.filter((a) => a.overdue);
     const dueToday = mine.filter((a) => !a.overdue && isToday(a.dueAt));
@@ -44,7 +46,7 @@ export default function Home() {
     const inspections = runs.filter((r) => (r.status === "scheduled" || r.status === "in_progress") && (!r.inspectorUserId || r.inspectorUserId === myId) && (!r.dueAt || new Date(r.dueAt).getTime() < Date.now() + 86_400_000));
     const returned = observations.filter((o) => o.status === "returned" && o.mine);
     return { critical, overdue, dueToday, toVerify, triage, triageLate, triageSoonest, inspections, returned, mine };
-  }, [observations, actions, runs, me?.id, officer, verifier, ref.sites, sla]);
+  }, [observations, actions, runs, me, officer, verifier, ref.sites, sla]);
 
   const week = useMemo(() => {
     const since = Date.now() - 7 * 86_400_000;
@@ -64,7 +66,7 @@ export default function Home() {
   }, [observations, runs, ref, me, pick]);
 
   const cards: { key: string; cls: string; n: number; title: string; sub: string; icon: JSX.Element; to: string }[] = [];
-  if (needs.critical.length) cards.push({ key: "critical", cls: "critical", n: needs.critical.length, title: t("home.critical"), sub: t("home.criticalSub", { minutes: me?.org.settings.criticalAckMinutes ?? 30 }), icon: <IconAlert />, to: "/reports?tab=triage&critical=1" });
+  if (needs.critical.length) cards.push({ key: "critical", cls: "critical", n: needs.critical.length, title: t("home.critical"), sub: t("home.criticalSub", { minutes: me?.org.settings.criticalAckMinutes ?? 30 }), icon: <IconAlert />, to: "/reports?tab=site&critical=1" });
   if (needs.overdue.length) cards.push({ key: "overdue", cls: "overdue", n: needs.overdue.length, title: t("home.overdue"), sub: t("home.overdueSub"), icon: <IconClock />, to: "/actions?tab=mine" });
   if (needs.dueToday.length) cards.push({ key: "today", cls: "overdue", n: needs.dueToday.length, title: t("home.dueToday"), sub: t("home.dueTodaySub"), icon: <IconClock />, to: "/actions?tab=mine" });
   if (needs.toVerify.length) cards.push({ key: "verify", cls: "verify", n: needs.toVerify.length, title: t("home.verify"), sub: t("home.verifySub"), icon: <IconCheckCircle />, to: "/actions?tab=verify" });

@@ -1,5 +1,13 @@
 # Changelog
 
+## Portal — stop-work alerts: one count on every screen (branch `feature/ehs-environment-ims`, 6 Dec 2026, not released)
+- **Fixed: the console could say "0 · All clear" while the phone showed stop-work alerts waiting.** Three places each had their own idea of a critical alert (the console counted reports rated Extreme among the first 50, the phone counted reports raised as danger-now, the server repeated the alert for either). There is now one rule: an open report raised as danger-now or rated Extreme whose alert nobody has acknowledged. The console's "What needs attention" card, the list behind it, the phone's home card and its list, the alert that repeats and the digest line all use it.
+- **A count that cannot be loaded is no longer shown as zero.** The card shows "—" and "Could not load this count. It is not known, not zero.", the page says which counts are missing, and the menu badge shows "!".
+- **The list behind a card shows what the card counted.** A link from the attention board now starts from a clean register, so filters remembered from an earlier visit cannot turn "2 waiting" into an empty list. The filter is shown as a chip with "Show all reports".
+- **Phone: a report rated Extreme (not raised as danger-now) now carries the stop-work banner and the Acknowledge button**, as it already did on the console.
+- **Phone: a report older than 30 days that someone else closes, merges or discards now leaves the phone's lists at the next sync**, instead of staying "open" there until the next sign-in.
+- New list filter `critical=unacked` (also on the CSV and XLSX exports). Server tests: 116 (2 new). New browser journey `portal/e2e/critical.cjs`. The alert's timing and escalation levels are unchanged. Texts in English only.
+
 ## Portal — charts over the dashboard tables (branch `feature/ehs-environment-ims`, 4 Dec 2026, not released)
 - **Site dashboard and EHS Head dashboard**: one bar over each list, split into its parts with the count of each — observation points (new, open, overdue, waiting for closure approval, closed), permits (waiting, approved, at work, stopped, finished), checklists (in progress, failed, done) and audit points (open, closed). Over the table of sites, one bar a site: overdue, open and closed observations.
 - **Console Dashboard**: bars over its three tables — median days to close for each risk band, reports raised and actions open (overdue and in time) for each department, and repeat findings.

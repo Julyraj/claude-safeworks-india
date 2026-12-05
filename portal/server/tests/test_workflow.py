@@ -54,6 +54,74 @@ def test_danger_now_alert_and_escalation(ctx):
     assert run(lambda c: c.fetchval("select resolved_at is not null from escalations where record_id = $1", uuid.UUID(obs["id"])))
 
 
+def test_critical_unacked_is_one_definition(ctx):
+    """A stop-work alert that still needs an acknowledgement = danger-now or extreme, still open, not acknowledged.
+    The `critical=unacked` list (its total is the console's attention card), the watcher and the digest all use that one rule."""
+    from safeworks.jobs import _digest_for, critical_ack_watcher
+    from safeworks.workflow.observations import critical_unacked_sql
+    site_a = uuid.UUID(str(ctx.ids["siteA"]))
+
+    def listed(who="SO1", size=200):
+        r = ctx.get(who, f"/api/v1/observations?critical=unacked&pageSize={size}")
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    def ids_for(who):
+        return {o["id"] for o in listed(who)["items"]}
+
+    def in_db():
+        return run(lambda c: c.fetchval(f"select count(*) from observations where site_id = $1 and {critical_unacked_sql('')}", site_a))
+
+    before = listed()["total"]
+    assert before == in_db()
+
+    # danger-now and not yet triaged (so it has no risk band): it counts from the moment it is received
+    danger = ctx.create_obs("W1", imminentDanger=True, description="Trench wall cracking next to the excavator")
+    assert listed()["total"] == before + 1 and danger["id"] in ids_for("SO1")
+    assert listed(size=1)["total"] == before + 1  # the attention card asks for one row and reads the total
+
+    # an ordinary report, triaged below extreme, never counts
+    plain = ctx.create_obs("W1")
+    assert ctx.triage_assign(plain["id"])["riskBand"] != "extreme"
+    assert listed()["total"] == before + 1
+
+    # rated extreme at triage without having been raised as danger-now: it counts until someone acknowledges
+    rated = ctx.create_obs("W1", description="Unguarded floor opening on level 4")
+    d = ctx.triage_assign(rated["id"], likelihood=4, severity=4, interimControl="Opening covered and barricaded")
+    assert d["riskBand"] == "extreme" and d["status"] == "action_assigned" and not d["criticalAckedAt"]
+    both = {danger["id"], rated["id"]}
+    assert listed()["total"] == before + 2 and both <= ids_for("SO1") and in_db() == before + 2
+
+    # scope is unchanged by the filter: the EHS Head sees them, the officer of another site and another worker do not
+    assert both <= ids_for("HSE")
+    assert not (both & ids_for("SOB")) and not (both & ids_for("W2"))
+
+    # the watcher and the digest read the same list
+    run(lambda c: c.execute("update observations set received_at = now() - interval '31 minutes' where id = any($1::uuid[])", [uuid.UUID(i) for i in both]))
+    run_job(ctx, critical_ack_watcher)
+    assert run(lambda c: c.fetchval("select count(distinct record_id) from escalations where record_id = any($1::uuid[]) and reason = 'critical_unacknowledged'",
+                                    [uuid.UUID(i) for i in both])) == 2
+    lines = run_job(ctx, _digest_for, ctx.ids["org"], {"language": "en", "staff": True, "id": ctx.ids["so1"]}, [site_a], False)
+    assert f"Critical alerts open: {before + 2}" in lines
+
+    # an acknowledgement takes the report off the list, whichever way it became critical
+    assert ctx.post("SO1", f"/api/v1/observations/{danger['id']}/ack-critical").status_code == 200
+    assert listed()["total"] == before + 1 and danger["id"] not in ids_for("SO1")
+    assert ctx.post("SH1", f"/api/v1/observations/{rated['id']}/ack-critical").status_code == 200
+    assert listed()["total"] == before and in_db() == before
+
+    # a danger-now report closed at triage without an acknowledgement stops counting, exactly as the watcher stops repeating it
+    gone = ctx.create_obs("W1", imminentDanger=True, description="Loose sheet at the roof edge")
+    assert listed()["total"] == before + 1
+    r = ctx.post("SO1", f"/api/v1/observations/{gone['id']}/triage", {"clientUuid": str(uuid.uuid4()), "decision": "reviewed_no_action", "reasonCode": "controlled",
+                                                                       "reasonText": "Sheet tied down before the visit", "capturedAt": now_iso()})
+    assert r.status_code == 200 and r.json()["status"] == "closed" and not r.json()["criticalAckedAt"]
+    assert listed()["total"] == before and in_db() == before
+
+    # an unknown value is refused, not silently answered with every report
+    assert ctx.get("SO1", "/api/v1/observations?critical=yes").status_code == 400
+
+
 def test_after_photo_required(ctx):
     """Test 8: completion without note, cause and an after-photo is rejected."""
     obs = ctx.create_obs("W1")

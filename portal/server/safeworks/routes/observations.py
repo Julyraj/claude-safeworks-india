@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from .. import db
 from ..auth import require_user
 from ..crypto import hmac_id
-from ..errors import not_found
+from ..errors import bad_request, not_found
 from ..http import JSON, json_body, page_params, parse_dt, sort_sql, uuid_param
 from ..rbac import AuthUser, require_officer
 from ..schemas import ClosureSummaryBody, CommentBody, ObservationCreate, ReasonBody, ReplyBody, TriageRequest, parse
@@ -47,6 +47,10 @@ def observation_filters(q: dict, user: AuthUser, params: list, *, table: str = "
             vals = q[key].split(",")
             params.append(vals)
             where.append(f"{table}.{col} = any(${len(params)}::text[])")
+    if q.get("critical"):  # stop-work alerts that still need an acknowledgement: the count on the attention board is this list's total
+        if q["critical"] != "unacked":
+            raise bad_request("Unknown value for the critical filter.")
+        where.append(obs_wf.critical_unacked_sql(table))
     if q.get("category"):
         params.append(q["category"].split(","))
         where.append(f"{table}.category_codes && ${len(params)}::text[]")

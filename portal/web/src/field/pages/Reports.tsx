@@ -11,6 +11,7 @@ import { useSession, isOfficer } from "../session";
 import { useObservations, useRefData } from "../offline/store";
 import { SyncBanner, ObservationRow, SearchBox, useListKeys, useNow } from "../components/common";
 import { countdown, triageDeadline } from "../lib";
+import { isCriticalUnacked } from "../../shared/critical";
 import type { LocalObservation } from "../offline/db";
 
 type Tab = "mine" | "triage" | "site";
@@ -27,7 +28,9 @@ export default function Reports() {
   const { data: observations, loading } = useObservations();
   const officer = isOfficer(me);
   const tab = ((params.get("tab") as Tab) || "mine");
-  const setTab = (v: Tab) => { const p = new URLSearchParams(params); p.set("tab", v); setParams(p, { replace: true }); };
+  // choosing a tab leaves the "stop-work alerts not acknowledged" view the home card opened
+  const setTab = (v: Tab) => { const p = new URLSearchParams(params); p.set("tab", v); p.delete("critical"); setParams(p, { replace: true }); };
+  const clearCritical = () => { const p = new URLSearchParams(params); p.delete("critical"); setParams(p, { replace: true }); };
   const [q, setQ] = useState("");
   const dq = useDebounced(q, 200);
   const [f, setF] = useState<Filters>({ ...EMPTY_F, status: (params.get("status") as ObservationStatus) || "" });
@@ -43,7 +46,10 @@ export default function Reports() {
   const rows = useMemo(() => {
     let pool: LocalObservation[] = observations;
     if (tab === "mine") pool = pool.filter((o) => o.mine || o.local);
-    else if (tab === "triage") pool = pool.filter((o) => o.status === "submitted" && !o.local && (!critical || o.imminentDanger));
+    else if (tab === "triage") pool = pool.filter((o) => o.status === "submitted" && !o.local);
+    // the home card "Critical, not acknowledged" lands here with critical=1: exactly the reports that card counted
+    // (danger-now or rated Extreme, still open, not acknowledged — shared/critical.ts), whatever their status
+    if (critical) pool = pool.filter((o) => !o.local && isCriticalUnacked(o) && isOfficer(me, o.siteId));
     if (f.status) pool = pool.filter((o) => o.status === f.status);
     if (f.type) pool = pool.filter((o) => o.type === f.type);
     if (f.band) pool = pool.filter((o) => o.riskBand === f.band);
@@ -54,10 +60,11 @@ export default function Reports() {
       const needle = dq.trim().toLowerCase();
       pool = pool.filter((o) => [o.caseNo, o.description, o.reporterName ?? "", pick(o.areaName), ...o.categoryCodes.map(catName)].join(" ").toLowerCase().includes(needle));
     }
+    if (critical) return [...pool].sort((a, b) => a.receivedAt.localeCompare(b.receivedAt)); // the one waiting longest first
     if (tab === "triage") return [...pool].sort((a, b) => Number(b.imminentDanger) - Number(a.imminentDanger) || a.receivedAt.localeCompare(b.receivedAt));
     return [...pool].sort((a, b) => b.capturedAt.localeCompare(a.capturedAt));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [observations, tab, f, dq, critical, ref.categories]);
+  }, [observations, tab, f, dq, critical, ref.categories, me]);
 
   const triageCount = observations.filter((o) => o.status === "submitted" && !o.local).length;
   const anyFilter = Object.values(f).some(Boolean) || !!dq;
@@ -76,6 +83,11 @@ export default function Reports() {
           { value: "triage", label: t("reports.triage"), count: triageCount },
           { value: "site", label: t("reports.site") },
         ]} />
+      ) : null}
+      {critical ? (
+        <ChipBar>
+          <Chip on onClick={clearCritical} data-testid="critical-only" title={t("common.clearFilters")}>{t("reports.criticalOnly")} <span aria-hidden="true" style={{ marginLeft: 4 }}>×</span></Chip>
+        </ChipBar>
       ) : null}
       <div className="list-head">
         <div className="search-row">
@@ -112,7 +124,8 @@ export default function Reports() {
       <div ref={listRef}>
         {loading ? <ListSkeleton rows={5} /> : rows.length === 0 ? (
           anyFilter ? <SearchEmpty q={dq || t("common.filter")} onClear={() => { setF(EMPTY_F); setQ(""); }} /> :
-          tab === "triage" ? <EmptyState title={t("reports.triageEmpty")} body={t("reports.triageEmptyBody")} /> :
+          critical ? <EmptyState title={t("reports.criticalEmpty")} body={t("reports.criticalEmptyBody")} action={<Button onClick={clearCritical}>{t("reports.criticalShowAll")}</Button>} /> :
+          tab === "triage" ?<EmptyState title={t("reports.triageEmpty")} body={t("reports.triageEmptyBody")} /> :
           <EmptyState title={t("reports.empty")} body={t("reports.emptyBody")} action={<Button variant="primary" onClick={() => nav("/report")}><IconPlus size={18} /> {t("nav.report")}</Button>} />
         ) : (
           <div className="list" data-testid="reports-list">

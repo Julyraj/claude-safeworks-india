@@ -34,7 +34,8 @@ function useMyLanguage() {
   };
 }
 
-interface NavItem { to: string; key: string; icon: ReactNode; show: boolean; badge?: number; badgeTone?: "red" | "amber" }
+/** `badgeUnknown`: a count behind the badge could not be loaded; the rail then shows "!" instead of a number (or of nothing at all). */
+interface NavItem { to: string; key: string; icon: ReactNode; show: boolean; badge?: number; badgeTone?: "red" | "amber"; badgeUnknown?: boolean }
 
 export function Shell() {
   const { t, lang } = useI18n();
@@ -58,7 +59,7 @@ export function Shell() {
   const sections: { key: string; items: NavItem[] }[] = useMemo(() => [
     { key: "overview", items: [
       { to: "/", key: "dashboard", icon: <IconChart />, show: true },
-      { to: "/attention", key: "attention", icon: <IconFlag />, show: true, badge: attention.urgent || undefined, badgeTone: "red" },
+      { to: "/attention", key: "attention", icon: <IconFlag />, show: true, badge: attention.urgent || undefined, badgeTone: "red", badgeUnknown: attention.urgentUnknown },
       { to: "/overview", key: perms.isAdmin || perms.isHse || perms.isAuditor ? "overviewAll" : "overview", icon: <IconChart />, show: true },
       { to: "/site-group", key: "siteGroup", icon: <IconUsers />, show: officer || perms.isAuditor },
       { to: "/safety-audits", key: "safetyAudits", icon: <IconList />, show: officer || perms.isAuditor },
@@ -113,7 +114,7 @@ export function Shell() {
       { to: "/settings", key: "settings", icon: <IconSettings />, show: perms.isAdmin },
       { to: "/health", key: "health", icon: <IconLock />, show: cfg }, // server: admin and HSE manager
     ] },
-  ], [cfg, officer, siteAdmin, perms, attention.urgent]);
+  ], [cfg, officer, siteAdmin, perms, attention.urgent, attention.urgentUnknown]);
 
   const focusSearch = () => {
     const pageSearch = document.querySelector<HTMLInputElement>("[data-register-search]");
@@ -165,7 +166,8 @@ export function Shell() {
                   {items.map((i) => (
                     <NavLink key={i.to} to={i.to} end={i.to === "/"}>
                       {i.icon}<span>{t(`nav.${i.key}`)}</span>
-                      {i.badge ? <span className={`cnt ${i.badgeTone ?? ""}`}>{i.badge > 99 ? "99+" : i.badge}</span> : null}
+                      {i.badgeUnknown ? <span className="cnt amber" title={t("attention.someNotLoaded")} aria-label={t("attention.someNotLoaded")}>!</span>
+                        : i.badge ? <span className={`cnt ${i.badgeTone ?? ""}`}>{i.badge > 99 ? "99+" : i.badge}</span> : null}
                     </NavLink>
                   ))}
                 </div>

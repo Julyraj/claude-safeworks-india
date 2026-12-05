@@ -121,6 +121,28 @@ def test_exactly_once_sync_create_with_photos(ctx):
     assert r.json()["full"] is False
 
 
+def test_pull_tells_the_phone_when_an_old_report_is_closed(ctx):
+    """An officer's phone keeps its own copy of the site's open reports and counts from it (triage inbox, stop-work alerts).
+    A report older than 30 days that is closed by someone else must still come down in the next incremental pull;
+    otherwise the phone goes on showing it as open, and counting its alert, until the app is signed out."""
+    from urllib.parse import quote
+    obs = ctx.create_obs("W1", imminentDanger=True, description="Old report, still open when the phone last synced")
+    run(lambda c: c.execute("update observations set received_at = now() - interval '45 days', captured_at = now() - interval '45 days' where id = $1", uuid.UUID(obs["id"])))
+    first = ctx.get("SO2", "/api/v1/sync/pull").json()
+    assert first["full"] is True
+    assert any(o["id"] == obs["id"] and o["status"] == "submitted" and not o["criticalAckedAt"] for o in first["observations"])  # open: it is on the phone
+    # another officer closes it at triage, without acknowledging the alert
+    r = ctx.post("SO1", f"/api/v1/observations/{obs['id']}/triage", {"clientUuid": str(uuid.uuid4()), "decision": "reviewed_no_action", "reasonCode": "controlled",
+                                                                      "reasonText": "Checked on site, no hazard left", "capturedAt": now_iso()})
+    assert r.status_code == 200 and r.json()["status"] == "closed"
+    delta = ctx.get("SO2", f"/api/v1/sync/pull?cursor={quote(first['cursor'])}").json()
+    assert delta["full"] is False
+    hit = [o for o in delta["observations"] if o["id"] == obs["id"]]
+    assert hit and hit[0]["status"] == "closed", "the closed report did not reach the officer's phone"
+    # a fresh full pull does not carry closed reports that old: nothing stale can be left behind on a new sign-in either
+    assert not any(o["id"] == obs["id"] for o in ctx.get("SO2", "/api/v1/sync/pull").json()["observations"])
+
+
 def test_sync_dependency_and_conflict_comment(ctx):
     obs = ctx.create_obs("W1")
     # triage once online
