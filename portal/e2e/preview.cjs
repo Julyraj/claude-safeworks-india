@@ -83,10 +83,11 @@ function start(name) {
     return (sessions[k] = { token: r.token, id: me.id, me });
   }
 
-  /** A signed-in browser page: phone size for the field app, desktop size for the console. */
-  async function open(browser, code, kind = "field") {
+  /** A signed-in browser page: phone size for the field app, desktop size for the console. `options` are further
+      settings of the browser context, such as the time zone the device is set to ({ timezoneId: "Asia/Kolkata" }). */
+  async function open(browser, code, kind = "field", options = {}) {
     const s = await login(code, kind);
-    const ctx = await browser.newContext({ viewport: kind === "admin" ? { width: 1250, height: 860 } : { width: 390, height: 844 } });
+    const ctx = await browser.newContext({ viewport: kind === "admin" ? { width: 1250, height: 860 } : { width: 390, height: 844 }, ...options });
     await ctx.addInitScript(({ kind, token, id }) => {
       localStorage.setItem("sw." + kind + ".token", token);
       localStorage.setItem("sw." + kind + ".uid", id);

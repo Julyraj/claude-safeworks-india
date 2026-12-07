@@ -3,22 +3,42 @@ import {DangerInstructions} from "../shared/Emergency";
 /* The no-login report form behind an area or asset QR poster (brief §5.1, §15.2, §8.9): language first, site and area
    pre-filled, type → categories → up to 3 photos (blur available) → describe → fixed on the spot → danger now →
    anonymous (or optional name + phone) → Submit. Honeypot field for bots. Works once loaded even when the network
-   drops: the report is queued in IndexedDB and sent when the browser is online again. */
-import { useCallback, useEffect, useMemo, useState } from "react";
+   drops: the report is queued in IndexedDB and sent when the browser is online again.
+
+   A report leaves the phone only when the server has it and every photo, or when the person removes it:
+   - "too many reports" (429): kept, and sent again when the server says it can be (the screen shows the time);
+   - a refusal that waiting will not change (the poster was withdrawn, the form was not accepted): kept and shown as
+     not sent, so nobody walks away believing it arrived;
+   - photos: the upload links are kept with the report, so photos go up after a failed try or a closed page; a link
+     that has run out is asked for again. */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Lang, ObservationType, PublicStatus, QrInfo, QrObservationCreate, QrObservationResponse } from "../shared/types";
 import { useI18n, LANG_NAMES, LANGS, MULTI_LANG } from "../shared/i18n";
 import { Button, Card, Chip, ErrorCard, Field, Input, Pill, Progress, Skeleton, SuccessMark, Textarea, Timeline, Toggle, useToast } from "../shared/ui";
-import { IconThumbUp, IconHand, IconHazard, IconNearMiss, IconMapPin, IconStop, IconEyeOff, IconCopy, IconWifiOff, IconLanguage, IconCheck } from "../shared/icons";
+import { IconThumbUp, IconHand, IconHazard, IconNearMiss, IconMapPin, IconStop, IconEyeOff, IconCopy, IconWifiOff, IconLanguage, IconCheck, IconAlert } from "../shared/icons";
 import { createApi, ApiError, errorKey } from "../shared/api";
 import { useGeo, useBeforeUnload } from "../shared/hooks";
 import { copyText, uuid, safeGet } from "../shared/storage";
-import { fmtDateTime, relative } from "../shared/format";
+import { fmtDateTime, fmtTime, relative } from "../shared/format";
 import { PhotoStrip, photoBytes, type PhotoDraft } from "../field/components/media";
 import { TYPE_CLASS } from "../field/lib";
 import { cacheInfo, cachedInfo, enqueueReport, queued, removeReport, updateReport, type QueuedReport } from "./db";
 
 const api = createApi("sw.qr.token");
 const LANG_CHOSEN = "sw.qr.langChosen";
+
+/** How long the server asked this phone to wait before the same report is sent again. An answer that names no time
+    (an older server, or a limit set in front of the server) waits five minutes. */
+function waitMs(e: ApiError): number {
+  const s = Number((e.details as { retryAfterSeconds?: unknown } | null | undefined)?.retryAfterSeconds);
+  return Math.min(2 * 3600, Math.max(30, Number.isFinite(s) && s > 0 ? s : 300)) * 1000;
+}
+/** "Wait and send again": the server is taking no more for now (429) or gave up waiting for the request (408). */
+const mustWait = (e: unknown): e is ApiError => e instanceof ApiError && (e.status === 429 || e.status === 408);
+/** A refusal that waiting will not change: the report is kept and shown as not sent. */
+const isRefusal = (e: unknown): e is ApiError => e instanceof ApiError && !e.isNetwork && e.status >= 400 && e.status < 500 && !mustWait(e);
+/** The time of the next try, while it is still ahead. */
+const waitingUntil = (r: QueuedReport): string | null => (!r.refused && r.nextAttemptAt && Date.parse(r.nextAttemptAt) > Date.now() ? r.nextAttemptAt : null);
 
 function route(): { kind: "form"; token: string } | { kind: "status"; caseNo: string; s: string } | { kind: "none" } {
   const p = location.pathname;
@@ -79,7 +99,8 @@ function FormPage({ token }: { token: string }) {
   const [n, setN] = useState(0);
   const [online, setOnline] = useState(navigator.onLine);
   const [done, setDone] = useState<QueuedReport | null>(null);
-  const [pendingCount, setPendingCount] = useState(0);
+  const [held, setHeld] = useState<QueuedReport[]>([]); // every report this phone still holds for this poster
+  const flushing = useRef(false), again = useRef(false);
   useEffect(() => {
     const up = () => setOnline(true), down = () => setOnline(false);
     window.addEventListener("online", up); window.addEventListener("offline", down);
@@ -99,53 +120,78 @@ function FormPage({ token }: { token: string }) {
     return () => { cancelled = true; };
   }, [token, n]);
 
-  // flush the queue whenever we are online
+  // send what this phone holds whenever we are online; one round at a time (a second call waits for the first to end)
   const flush = useCallback(async () => {
-    const items = await queued(token);
-    setPendingCount(items.filter((i) => !i.caseNo).length);
-    if (!navigator.onLine) return;
-    for (const item of items) {
-      try {
-        let caseNo = item.caseNo, statusUrl = item.statusUrl, uploads: { clientUuid: string; url: string }[] = [];
-        if (!caseNo) {
-          const res = await api.post<QrObservationResponse>(`/public/qr/${encodeURIComponent(token)}/observations`, item.payload);
-          caseNo = res.caseNo; statusUrl = res.statusUrl; uploads = res.uploads;
-          await updateReport(item.clientUuid, { caseNo, statusUrl, lastError: null });
-          (item as QueuedReport & { uploads?: typeof uploads }).uploads = uploads;
+    if (flushing.current) { again.current = true; return; }
+    flushing.current = true;
+    try {
+      const items = await queued(token);
+      setHeld(items);
+      if (!navigator.onLine) return;
+      for (const item of items) {
+        if (item.refused) continue; // waits for the person, not for the network
+        if (waitingUntil(item)) continue; // the server asked this phone to wait
+        // every step is written to the phone's store first and then shown, so a closed page loses nothing
+        const note = async (patch: Partial<QueuedReport>) => {
+          Object.assign(item, patch);
+          await updateReport(item.clientUuid, patch);
+          setDone((d) => (d && d.clientUuid === item.clientUuid ? { ...d, ...patch } : d));
+        };
+        const left = () => item.blobs.filter((b) => !item.uploaded.includes(b.ref.clientUuid));
+        const linkFor = (id: string) => item.uploads?.find((u) => u.clientUuid === id)?.url;
+        try {
+          for (let round = 0; ; round++) {
+            // Ask the server: the first send, or again for upload links when a photo has none (they ran out, or the
+            // answer that carried them was lost). The server knows the report by its id and never makes a second one.
+            if (!item.caseNo || left().some((b) => !linkFor(b.ref.clientUuid))) {
+              const res = await api.post<QrObservationResponse>(`/public/qr/${encodeURIComponent(token)}/observations`, item.payload);
+              // the server names a link for every photo it still waits for: a photo without one has already arrived
+              const arrived = left().map((b) => b.ref.clientUuid).filter((id) => !res.uploads.some((u) => u.clientUuid === id));
+              await note({ caseNo: res.caseNo, statusUrl: res.statusUrl, uploads: res.uploads, uploaded: [...item.uploaded, ...arrived], lastError: null, nextAttemptAt: null });
+            }
+            try {
+              for (const b of left()) {
+                await api.putBytes(linkFor(b.ref.clientUuid)!, b.blob, b.ref.mime);
+                await note({ uploaded: [...item.uploaded, b.ref.clientUuid], lastError: null });
+              }
+              break;
+            } catch (e) {
+              // an upload link lasts an hour (403 after that): ask once for new ones and go on
+              if (round === 0 && e instanceof ApiError && e.status === 403) { await note({ uploads: [] }); continue; }
+              throw e;
+            }
+          }
+          await removeReport(item.clientUuid); // the server has the report and every photo
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          const tried = { attempts: item.attempts + 1, lastError: msg };
+          if (isRefusal(e)) { await note({ ...tried, refused: { status: e.status, message: msg } }); continue; } // concerns this report only
+          await note(mustWait(e) ? { ...tried, nextAttemptAt: new Date(Date.now() + waitMs(e)).toISOString() } : tried);
+          break; // the connection or the server is in trouble: the rest waits for the next round
         }
-        const uploaded = [...item.uploaded];
-        for (const b of item.blobs) {
-          if (uploaded.includes(b.ref.clientUuid)) continue;
-          const u = uploads.find((x) => x.clientUuid === b.ref.clientUuid)?.url;
-          if (!u) continue;
-          await api.putBytes(u, b.blob, b.ref.mime);
-          uploaded.push(b.ref.clientUuid);
-          await updateReport(item.clientUuid, { uploaded });
-        }
-        if (uploaded.length >= item.blobs.length || !uploads.length) await removeReport(item.clientUuid);
-        setDone((d) => (d && d.clientUuid === item.clientUuid ? { ...d, caseNo, statusUrl, uploaded } : d));
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        await updateReport(item.clientUuid, { attempts: item.attempts + 1, lastError: msg });
-        setDone((d) => (d && d.clientUuid === item.clientUuid ? { ...d, lastError: msg, attempts: item.attempts + 1 } : d));
-        if (e instanceof ApiError && !e.isNetwork && e.status < 500) { await removeReport(item.clientUuid); }
-        break;
       }
+    } finally {
+      setHeld(await queued(token));
+      flushing.current = false;
+      if (again.current) { again.current = false; void flush(); }
     }
-    setPendingCount((await queued(token)).filter((i) => !i.caseNo).length);
   }, [token]);
+  const remove = async (r: QueuedReport) => { await removeReport(r.clientUuid); setDone(null); setHeld(await queued(token)); };
   useEffect(() => { void flush(); const id = setInterval(() => { if (navigator.onLine) void flush(); }, 30_000); window.addEventListener("online", flush); return () => { clearInterval(id); window.removeEventListener("online", flush); }; }, [flush]);
 
   if (error && !info) return <div className="page" style={{ paddingTop: 40 }}><ErrorCard error={error instanceof ApiError && error.status === 404 ? new Error(t("qr.badToken")) : error} onRetry={() => setN((x) => x + 1)} /></div>;
   if (!info) return <><Header title={t("qr.title")} /><div className="page"><Skeleton lines={8} /></div></>;
   const sub = `${info.site.code} · ${pick(info.site.name)}${info.area ? ` · ${pick(info.area.name)}` : ""}${info.asset ? ` · ${info.asset.tagNo}` : ""}`;
-  if (done) return <><Header title={t("qr.title")} sub={sub} /><Done r={done} info={info} online={online} onAnother={() => setDone(null)} /></>;
+  if (done) return <><Header title={t("qr.title")} sub={sub} /><Done r={done} info={info} online={online} onAnother={() => setDone(null)} onRemove={remove} /></>;
+  const unsent = held.filter((i) => !i.caseNo && !i.refused), refused = held.filter((i) => i.refused);
+  const nextTry = unsent.map(waitingUntil).filter(Boolean).sort().pop();
   return (
     <>
       <Header title={t("qr.title")} sub={sub} />
       <div className="page" style={{ maxWidth: 640 }}>
         {!online ? <div className="banner offline" style={{ marginBottom: 10 }}><IconWifiOff size={16} /><span>{t("qr.offline")}</span></div> : null}
-        {pendingCount ? <div className="banner info" style={{ marginBottom: 10 }}><span>{t("qr.queued", { count: pendingCount })}</span></div> : null}
+        {unsent.length ? <div className="banner info" style={{ marginBottom: 10 }} data-testid="queued-banner"><span>{t("qr.queued", { count: unsent.length })}{nextTry ? <> {t("qr.nextTry", { time: fmtTime(nextTry, lang) })}</> : null}</span></div> : null}
+        {refused.length ? <div className="banner warn" style={{ marginBottom: 10 }} data-testid="refused-banner"><IconAlert size={18} /><span>{t("qr.refusedBanner", { count: refused.length })}</span><Button size="sm" onClick={() => setDone(refused[0])} data-testid="show-refused">{t("qr.refusedShow")}</Button></div> : null}
         <ReportForm info={info} token={token} lang={lang} onSubmitted={(r) => { setDone(r); void flush(); }} toastErr={(m) => toast.error(m)} />
       </div>
     </>
@@ -257,19 +303,47 @@ function ReportForm({ info, token, lang, onSubmitted, toastErr }: { info: QrInfo
   );
 }
 
-function Done({ r, info, online, onAnother }: { r: QueuedReport; info: QrInfo; online: boolean; onAnother: () => void }) {
-  const { t } = useI18n();
+function Done({ r, info, online, onAnother, onRemove }: { r: QueuedReport; info: QrInfo; online: boolean; onAnother: () => void; onRemove: (r: QueuedReport) => void }) {
+  const { t, lang } = useI18n();
   const toast = useToast();
   const statusLink = r.statusUrl ? (r.statusUrl.startsWith("http") ? r.statusUrl : `${location.origin}${r.statusUrl}`) : "";
   const up = r.uploaded.length, total = r.blobs.length;
+  const retryAt = r.caseNo ? null : waitingUntil(r);
+  // "Danger now" alerts the site head and the safety officer only once the server has the report. Until then the person
+  // is told that nobody has been alerted, with the site's emergency instructions.
+  const unsentDanger = r.payload.imminentDanger && !r.caseNo ? (
+    <>
+      <div className="banner critical" role="alert" data-testid="danger-not-sent"><IconStop size={18} /><span>{t("qr.dangerNotSent")}</span></div>
+      <DangerInstructions instructions={info.emergency} />
+    </>
+  ) : null;
+  // the server will not take it: say so plainly, show what was written, and leave it here until the person removes it
+  if (r.refused && !r.caseNo) return (
+    <div className="page" style={{ maxWidth: 640 }}>
+      <div className="success-screen" data-testid="not-sent">
+        <div style={{ color: "var(--red)", display: "grid", placeItems: "center" }}><IconAlert size={56} /></div>
+        <h1 style={{ fontSize: 24 }}>{t("qr.notSentTitle")}</h1>
+        <p>{t("qr.notSentBody")}</p>
+        {unsentDanger}
+        <div className="banner warn" role="alert"><span>{r.refused.message}</span></div>
+        {r.payload.description ? <div className="card flat" style={{ width: "100%", textAlign: "left" }}><div className="small muted">{t("qr.youWrote")}</div><div style={{ whiteSpace: "pre-wrap" }}>{r.payload.description}</div></div> : null}
+        <p className="muted">{t("qr.notSentWhat")}</p>
+        <Button variant="primary" size="lg" onClick={onAnother}>{t("report.another")}</Button>
+        <Button onClick={() => onRemove(r)} data-testid="remove-report">{t("qr.removeFromPhone")}</Button>
+        <p className="small muted">{info.orgName}</p>
+      </div>
+    </div>
+  );
   return (
     <div className="page" style={{ maxWidth: 640 }}>
       <div className="success-screen" data-testid="submitted">
         <SuccessMark />
         <h1 style={{ fontSize: 24 }}>{r.caseNo ? t("report.savedTitle") : t("qr.savedOnPhone")}</h1>
         <div className={`case${r.caseNo ? "" : " pending"}`} data-testid="case-no">{r.caseNo || t("common.pendingNumber")}</div>
-        {!r.caseNo ? <p className="muted">{online ? t("qr.sending") : t("qr.willSend")}</p> : <p className="muted">{t("report.willTell")}</p>}
-        {r.lastError && !r.caseNo ? <div className="banner warn"><span>{r.lastError}</span></div> : null}
+        {r.caseNo ? <p className="muted">{t("report.willTell")}</p> : retryAt ? <p className="muted" data-testid="retry-at">{t("qr.retryAt", { time: fmtTime(retryAt, lang) })}</p> : <p className="muted">{online ? t("qr.sending") : t("qr.willSend")}</p>}
+        {unsentDanger}
+        {r.refused ? <div className="banner warn" role="alert"><span>{t("qr.photosNotSent")} {r.refused.message}</span><Button size="sm" onClick={() => onRemove(r)} data-testid="remove-report">{t("qr.removeFromPhone")}</Button></div>
+          : r.lastError && (!r.caseNo || up < total) ? <div className="banner warn"><span>{r.lastError}</span></div> : null}
         {total > 0 ? <div style={{ width: "100%", maxWidth: 320 }}><Progress value={up} max={total} /><div className="small muted" style={{ marginTop: 4 }}>{up >= total ? t("qr.photosDone", { count: total }) : t("sync.photosUploading", { done: up, total })}</div></div> : null}
         {statusLink ? (
           <div className="card flat" style={{ width: "100%", textAlign: "left" }}>

@@ -15,7 +15,7 @@
 # Running it again updates SafeWorks to the latest code and keeps all data, passwords and settings.
 # What it does: installs Docker, opens ports 80/443 in the server firewall, writes portal/.env with random
 # secrets, builds and starts SafeWorks + PostgreSQL + Caddy (HTTPS), creates the first login, and sets up a
-# daily backup (/var/backups/safeworks, kept 7 days).
+# daily backup (/var/backups/safeworks, kept 7 days; the encryption key apart in /var/backups/safeworks-keys).
 set -euo pipefail
 
 PORTAL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -235,5 +235,7 @@ if $FIRST_INSTALL; then
   echo " Admin login:    ADMIN01 / $ADMIN_PASSWORD"
   $DEMO && echo " Sample logins:  SO-TN1 (safety officer), OWN-TN1-1 (action owner), VER-TN1 (verifier), WORKER-TN1-1 (worker), same password"
 fi
+echo " Backups:        /var/backups/safeworks every night. The encryption key is kept apart, in"
+echo "                 /var/backups/safeworks-keys (from the first backup on): copy that file once to a safe place."
 echo " Update later:   cd $(dirname "$PORTAL") && git pull && sudo bash portal/deploy/install.sh"
 echo "================================================================"

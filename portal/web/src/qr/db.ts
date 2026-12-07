@@ -1,9 +1,19 @@
-/* The QR form's tiny offline queue: reports typed after the page loaded but before the network came back are kept in
-   IndexedDB (keyed by token) with their photo bytes and sent when the browser is online again. */
+/* The QR form's tiny offline queue: a report is kept in IndexedDB (keyed by token) with its photo bytes until the server
+   has it and every photo. It leaves the phone only when that is done, or when the person removes it. */
 import { openDB, type DBSchema } from "idb";
 import type { MediaRef, QrInfo, QrObservationCreate } from "../shared/types";
 
-export interface QueuedReport { clientUuid: string; token: string; payload: QrObservationCreate; blobs: { ref: MediaRef; blob: Blob }[]; createdAt: string; attempts: number; lastError: string | null; caseNo: string | null; statusUrl: string | null; uploaded: string[] }
+export interface QueuedReport {
+  clientUuid: string; token: string; payload: QrObservationCreate; blobs: { ref: MediaRef; blob: Blob }[]; createdAt: string; attempts: number; lastError: string | null;
+  caseNo: string | null; statusUrl: string | null; uploaded: string[];
+  /** The upload links the server gave for the photos. Kept with the report so the photos can still go up after a failed
+      try or after the page was closed. A link lasts an hour; after that the form asks for new ones. */
+  uploads?: { clientUuid: string; url: string }[];
+  /** Not before this time: the server answered that it is taking no more reports for now. */
+  nextAttemptAt?: string | null;
+  /** The server will not take this report (or its photos). It stays here, marked, until the person removes it. */
+  refused?: { status: number; message: string } | null;
+}
 interface QrDB extends DBSchema {
   queue: { key: string; value: QueuedReport; indexes: { byToken: string } };
   info: { key: string; value: { token: string; info: QrInfo; at: string } };

@@ -146,7 +146,9 @@ git clone https://github.com/Julyraj/safeworks-india.git
 sudo bash safeworks-india/portal/deploy/install.sh --demo     # leave out --demo for an empty company
 ```
 
-It installs Docker, opens the firewall (also Oracle's iptables), writes `portal/.env` with random secrets (including `FIELD_ENCRYPTION_KEY`), starts SafeWorks with PostgreSQL and HTTPS (Caddy; `https://<ip-dashes>.sslip.io` unless you pass `--domain`), creates `ADMIN01` and a daily backup to `/var/backups/safeworks`. Run it again after `git pull` to update; `deploy/restore.sh` restores a backup (also how to move servers). By hand: `cp .env.example .env`, fill it in, `docker compose up -d --build`, `docker compose exec app python scripts/seed.py`, and put HTTPS in front of port 8080.
+It installs Docker, opens the firewall (also Oracle's iptables), writes `portal/.env` with random secrets (including `FIELD_ENCRYPTION_KEY`), starts SafeWorks with PostgreSQL and HTTPS (Caddy; `https://<ip-dashes>.sslip.io` unless you pass `--domain`), creates `ADMIN01` and a daily backup to `/var/backups/safeworks`. Run it again after `git pull` to update.
+
+Backups and the key: each night's `db-*.dump` and `photos-*.tar.gz` come with a `db-*.keyid` file that names the encryption key the dump opens with. The key itself is kept once in `/var/backups/safeworks-keys/keys-<id>.env`: copy that file once to a safe place that is not where the data backups go. `deploy/restore.sh <dump> [photos] [--keys <keys file>]` restores a backup, and is also how to move servers: on another server give the keys file. The script checks the key before it replaces anything and again against the restored data, and leaves SafeWorks stopped if the key does not fit. By hand: `cp .env.example .env`, fill it in, `docker compose up -d --build`, `docker compose exec app python scripts/seed.py`, and put HTTPS in front of port 8080.
 
 ## Android app
 
@@ -164,7 +166,7 @@ Every variable, also listed one per line in `server/.env.example`:
 | `WEB_CONCURRENCY` | `1` | API processes (e.g. 2 on a 2-vCPU server) |
 | `DB_POOL_MAX` | `20` | connection pool per process |
 | `FILE_SIGNING_SECRET` | dev value | signs photo links, public upload tickets, status links and the 5-minute poster/report links. Required in production, 32+ random characters |
-| `FIELD_ENCRYPTION_KEY` | dev value | AES-GCM key for phone numbers, QR reporter contacts, anonymous-report seals and TOTP secrets (`openssl rand -base64 32`). Required in production; keep it with the backups |
+| `FIELD_ENCRYPTION_KEY` | dev value | AES-GCM key for phone numbers, QR reporter contacts, anonymous-report seals and TOTP secrets (`openssl rand -base64 32`). Required in production. A backup cannot be read without it: `deploy/backup.sh` keeps it in a keys file apart from the dumps |
 | `FILE_LINK_TTL_SECONDS` | `3600` | life of a signed photo link |
 | `STORAGE_DRIVER` | `disk` | `disk` (files in `STORAGE_DIR`) or `db` (files in PostgreSQL, for hosts without a permanent disk) |
 | `STORAGE_DIR` | `server/storage` | where photos, voice notes and reports live with `disk` |

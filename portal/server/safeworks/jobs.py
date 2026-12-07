@@ -159,8 +159,19 @@ async def critical_ack_watcher(c) -> None:
 
 # ---------------------------------------------------------------- reminder ladder, triage and verification SLAs
 
-async def _ladder_step_key(action_id: str, step: dict) -> str:
-    return f"ladder:{action_id}:{step['recipient']}:{step['offsetMinutes']}"
+def _ladder_step_key(action_id: str, step: dict, due_at: datetime | None = None) -> str:
+    """The mark that says a step of the reminder ladder has fired. A step is counted from the due date, so the mark
+    carries that date: when an officer approves a new date, or a closure is found not effective and the action gets a
+    new date, the steps run again for the new date. Without `due_at`: the mark as written before 7 December 2026."""
+    key = f"ladder:{action_id}:{step['recipient']}:{step['offsetMinutes']}"
+    return key if due_at is None else f"{key}:{int(due_at.timestamp())}"
+
+
+# When the due date an action has now was set: at creation, or later by an approved date change or by a closure found
+# not effective. A ladder step whose time had already passed at that moment is not sent late (brief §8.4).
+DUE_SET_AT_SQL = """coalesce((select max(e.received_at) from action_events e
+                               where e.action_id = a.id and ((e.event_type = 'date_change_decided' and e.payload->>'decision' = 'approved')
+                                                          or (e.event_type = 'verification' and e.to_status = 'reopened'))), a.created_at)"""
 
 
 async def _once(c, key: str) -> bool:
@@ -174,7 +185,8 @@ async def ladder_job(c) -> None:
         settings = await org_settings(org["id"], c)
         ladders = {l["band"]: l for l in await db.q("select * from reminder_ladders where org_id = $1", [org["id"]], c)}
         actions = await db.q(
-            """select a.*, s.code as site_code, coalesce(p.full_name, u.employee_code) as owner_name from actions a join sites s on s.id = a.site_id
+            f"""select a.*, s.code as site_code, coalesce(p.full_name, u.employee_code) as owner_name, {DUE_SET_AT_SQL} as due_set_at
+                  from actions a join sites s on s.id = a.site_id
                  join users u on u.id = a.owner_user_id left join people p on p.id = u.person_id
                 where a.org_id = $1 and a.status in ('open','in_progress','reopened') and (a.ladder_paused_until is null or a.ladder_paused_until < now())
                   and a.due_at between now() - interval '30 days' and now() + interval '8 days'""", [org["id"]], c)
@@ -184,10 +196,13 @@ async def ladder_job(c) -> None:
                 continue
             for step in lad["steps"] or []:
                 fire_at = a["due_at"] + timedelta(minutes=int(step["offsetMinutes"]))
-                if fire_at > now or fire_at < a["created_at"]:
-                    continue  # steps before creation are skipped (brief §8.4)
-                key = await _ladder_step_key(a["id"], step)
-                if not await _once(c, key):
+                if fire_at > now or fire_at < a["due_set_at"]:
+                    continue  # steps whose time had passed when this due date was set are skipped (brief §8.4)
+                # a mark without the date was written by the earlier build; it stands for the due date of its own time
+                earlier = await db.one("select at from job_marks where key = $1", [_ladder_step_key(a["id"], step)], c)
+                if earlier and earlier["at"] >= a["due_set_at"]:
+                    continue
+                if not await _once(c, _ladder_step_key(a["id"], step, a["due_at"])):
                     continue
                 offset = int(step["offsetMinutes"])
                 if step["recipient"] == "owner":

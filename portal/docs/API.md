@@ -74,7 +74,7 @@ Triage rules (brief §5.2, §6.1): `accept_assign` needs `categoryCodes` (≥1),
 | POST `/actions/{id}/reassign` | officer+ | `{newOwnerUserId, reason}` → `ActionDetail` |
 | POST `/actions/{id}/comments` | owner, verifier, officer+ | `{clientUuid, body, media?}` → `ActionEvent` |
 
-Due date (brief §8.2): from `due_date_rules` for the site (or company default) at creation — extreme 72 h, high 7 d, moderate 30 d, low 90 d; extreme/high need `interimControl`. Overdue is computed. Ladder (§8.4) run by the jobs: owner reminders at T-7, T-3, T-0 days (extreme: T-24 h, T-4 h, T-0), escalation T+1 d to officer and site head, T+3 d to HSE manager (extreme: T+2 h, T+24 h); at most `dailyPushCap` reminder pushes per person per day, the rest into the digest; critical alerts never capped; quiet hours for non-critical pushes.
+Due date (brief §8.2): from `due_date_rules` for the site (or company default) at creation — extreme 72 h, high 7 d, moderate 30 d, low 90 d; extreme/high need `interimControl`. Overdue is computed. Ladder (§8.4) run by the jobs: owner reminders at T-7, T-3, T-0 days (extreme: T-24 h, T-4 h, T-0), escalation T+1 d to officer and site head, T+3 d to HSE manager (extreme: T+2 h, T+24 h); at most `dailyPushCap` reminder pushes per person per day, the rest into the digest; critical alerts never capped; quiet hours for non-critical pushes. A step belongs to the due date it was counted from: when the due date changes (an approved date change, or a closure found not effective) the steps of the new date fire again, except those whose time had already passed when the date was set.
 
 ## Inspections
 
@@ -108,8 +108,8 @@ Due date (brief §8.2): from `due_date_rules` for the site (or company default) 
 | Method, path | Response |
 |---|---|
 | GET `/public/qr/{token}` | `QrInfo`; increments `scan_count` |
-| POST `/public/qr/{token}/observations` | `QrObservationCreate` → `QrObservationResponse`. Rate limits: 30 per token per hour, 10 per IP per hour (salted hash, 24 h), 15 MB, honeypot field must be empty → else 429/400. Channel `qr`, no account; named reports store name/phone encrypted. |
-| PUT `/public/upload/{ticket}` | bytes → `Media` (ticket = signed, 1 h, one media row) |
+| POST `/public/qr/{token}/observations` | `QrObservationCreate` → `QrObservationResponse`. Rate limits: 30 per token per hour, 10 per IP per hour (salted hash, 24 h), 15 MB, honeypot field must be empty → else 429/400. A 429 says when the same report can be sent again: `details.retryAfterSeconds` and the `Retry-After` header (until the counter that refused it starts again, read from the counter itself and never longer than the rest of the hour); a refused report is not counted and leaves nothing behind. The same `clientUuid` sent again returns the same case, makes no second report, and lists upload links only for the photos the server still waits for (it counts against the limits). Channel `qr`, no account; named reports store name/phone encrypted. The general request limit (`USER_RATE_LIMIT`) answers 429 with the same two fields. |
+| PUT `/public/upload/{ticket}` | bytes → `Media` (ticket = signed, 1 h, one media row). A ticket that has run out or cannot be read → 403; send the report again for a new one. |
 | GET `/public/status/{caseNo}?s=` | `PublicStatus` |
 | GET `/health` | `{ok:true, version, time}` |
 | GET `/links/qr-codes/{id}/poster?t=&lang=&size=` | signed link (no bearer token) → the poster HTML (see "Signed links") |

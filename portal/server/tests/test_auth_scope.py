@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pyotp
 
@@ -244,8 +245,16 @@ def test_qr_no_login_and_rate_limit(ctx):
     assert r.status_code == 201, r.text
     out = r.json()
     assert out["caseNo"].startswith("TN1-OBS-") and out["statusUrl"].startswith("http://testserver/q/status/") and len(out["uploads"]) == 1
+    # the same report sent again before its photo arrived (the phone lost the answer, or its upload link ran out): the same
+    # case, no second report, and a link for the photo the server still waits for
+    again = ctx.client.post(f"/api/v1/public/qr/{token}/observations", json=body)
+    assert again.status_code == 201 and again.json()["caseNo"] == out["caseNo"] and [u["clientUuid"] for u in again.json()["uploads"]] == [ref["clientUuid"]]
+    assert ctx.client.put(out["uploads"][0]["url"][:-6] + "AAAAAA", content=PHOTO, headers={"content-type": "image/jpeg"}).status_code == 403  # a link the server cannot read
     up = ctx.client.put(out["uploads"][0]["url"], content=PHOTO, headers={"content-type": "image/jpeg"})
     assert up.status_code == 200 and up.json()["hashMatch"] is True
+    # once the photo is there, sending the report again asks for nothing more
+    again = ctx.client.post(f"/api/v1/public/qr/{token}/observations", json=body)
+    assert again.status_code == 201 and again.json()["caseNo"] == out["caseNo"] and again.json()["uploads"] == []
     # honeypot
     r = ctx.client.post(f"/api/v1/public/qr/{token}/observations", json={**body, "clientUuid": str(uuid.uuid4()), "honeypot": "spam"})
     assert r.status_code == 400
@@ -263,12 +272,41 @@ def test_qr_no_login_and_rate_limit(ctx):
     # return_to_reporter is refused for QR reports
     r = ctx.post("SO1", f"/api/v1/observations/{o['id']}/triage", {"clientUuid": str(uuid.uuid4()), "decision": "return_to_reporter", "question": "where?", "capturedAt": now_iso()})
     assert r.status_code == 400
-    # rate limit: 30 per token per hour (2 used)
-    for i in range(29):  # 30 allowed in the hour, the 31st is refused
+    # rate limit: 30 per token per hour (3 used: the report and its two repeats; the refused honeypot does not count)
+    for i in range(27):  # 30 allowed in the hour, the 31st is refused
         r = ctx.client.post(f"/api/v1/public/qr/{token}/observations", json={**body, "clientUuid": str(uuid.uuid4()), "media": []})
         assert r.status_code == 201, (i, r.text)
-    r = ctx.client.post(f"/api/v1/public/qr/{token}/observations", json={**body, "clientUuid": str(uuid.uuid4()), "media": []})
+    late = {**body, "clientUuid": str(uuid.uuid4()), "media": []}
+    r = ctx.client.post(f"/api/v1/public/qr/{token}/observations", json=late)
     assert r.status_code == 429 and r.json()["code"] == "rate_limited"
+    # the answer says when the same report can be sent again (the QR form keeps the report until then), in the body and
+    # in the standard header: when this counter starts again, read from the counter itself, and never past the hour
+    wait = r.json()["details"]["retryAfterSeconds"]
+    began = run(lambda c: c.fetchval("select window_start from public_rate_counters where key like $1", f"qr:{token}:%"))
+    clock = datetime.now(timezone.utc)
+    expected = min((began + timedelta(hours=1) - clock).total_seconds(), 3600 - (clock.minute * 60 + clock.second)) + 5
+    assert 0 < wait <= 3605 and abs(wait - expected) <= 5 and r.headers["retry-after"] == str(wait)
+    # a refused report was not counted and left nothing behind: when the hour is over it is taken as a new report
+    assert run(lambda c: c.fetchval("select count(*) from observations where client_uuid = $1", uuid.UUID(late["clientUuid"]))) == 0
+    run(lambda c: c.execute("update public_rate_counters set window_start = window_start - interval '1 hour' where key like $1", f"qr:{token}:%"))
+    r = ctx.client.post(f"/api/v1/public/qr/{token}/observations", json=late)
+    assert r.status_code == 201 and r.json()["caseNo"].startswith("TN1-OBS-")
+
+
+def test_request_limit_says_when_to_come_back(ctx, monkeypatch):
+    """The limit on one caller's requests in a minute answers like the QR limits: 429 with the wait in the body and in
+    the Retry-After header. The QR form reads it to keep a report and send it again, instead of dropping it."""
+    from safeworks.config import config
+    from safeworks.ratelimit import api_limiter
+    monkeypatch.setattr(config, "user_rate_limit", 2)
+    monkeypatch.setattr(api_limiter, "hits", {})  # this test's own count; the other tests keep theirs
+    token = ctx.ids["qrTokenA1"]
+    assert ctx.client.get(f"/api/v1/public/qr/{token}").status_code == 200
+    assert ctx.client.get(f"/api/v1/public/qr/{token}").status_code == 200
+    r = ctx.client.get(f"/api/v1/public/qr/{token}")
+    assert r.status_code == 429 and r.json()["code"] == "rate_limited"
+    wait = r.json()["details"]["retryAfterSeconds"]
+    assert 0 < wait <= 61 and r.headers["retry-after"] == str(wait)
 
 
 def test_hash_mismatch_is_recorded(ctx):

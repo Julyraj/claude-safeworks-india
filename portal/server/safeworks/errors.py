@@ -39,5 +39,13 @@ def too_large(msg: str = "The upload is too large.", key: str = "err.too_large")
     return HttpError(413, msg, "too_large", key=key)
 
 
-def rate_limited(msg: str = "Too many requests. Please try again later.", key: str = "err.rate_limited", **params) -> HttpError:
-    return HttpError(429, msg, "rate_limited", key=key, params=params)
+def rate_limited(msg: str = "Too many requests. Please try again later.", key: str = "err.rate_limited", retry_after: int | None = None, **params) -> HttpError:
+    """`retry_after`: in how many seconds the same request can succeed. It goes out as `details.retryAfterSeconds` and as
+    the Retry-After header, so a client that holds unsent work (the QR form) knows when to send it again."""
+    return HttpError(429, msg, "rate_limited", {"retryAfterSeconds": retry_after} if retry_after else None, key, params)
+
+
+def retry_after_of(e: HttpError) -> int | None:
+    """The wait a "too many requests" answer carries, if any."""
+    wait = e.details.get("retryAfterSeconds") if e.status == 429 and isinstance(e.details, dict) else None
+    return wait if isinstance(wait, int) and wait > 0 else None

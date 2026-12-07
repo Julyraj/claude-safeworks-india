@@ -16,7 +16,7 @@ from starlette.responses import FileResponse, RedirectResponse, Response
 from . import db
 from .config import DEV_FIELD_KEY, DEV_FILE_SECRET, config
 from .crypto import _load_key
-from .errors import HttpError
+from .errors import HttpError, retry_after_of
 from .http import JSON
 from .i18n import from_accept_language, t
 from .jobs import start_jobs
@@ -74,7 +74,10 @@ def create_app() -> FastAPI:
     @app.exception_handler(HttpError)
     async def _http_error(request: Request, e: HttpError):
         message = t(e.key, _lang(request), **e.params) if e.key else e.message
-        return error(e.status, message, e.code, e.details)
+        answer = error(e.status, message, e.code, e.details)
+        if retry_after_of(e):
+            answer.headers["Retry-After"] = str(retry_after_of(e))
+        return answer
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, e: RequestValidationError):

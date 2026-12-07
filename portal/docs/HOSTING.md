@@ -91,7 +91,7 @@ That gives a safe order for every release: CI green → Render updates itself �
    - Own domain, e.g. `safety.yourcompany.in` (a sub-domain of the company's domain costs nothing; a new `.in` domain is about ₹800–1,200/year). **Recommended.**
    - Free: `<ip-with-dashes>.sslip.io`. Works, but it's tied to the server's IP address and looks odd on a poster.
 2. **Whose AWS account.** A company account is better than a personal one: billing, invoices with GST, and access survive staff changes.
-3. **Who keeps the off-site backup copy** (step 4.4.3).
+3. **Who keeps the off-site backup copy** (step 4.4.3), and who keeps the copy of the keys file (step 4.4.4): not in the same place.
 
 ### 4.2 Create the server (about 20 minutes, in the AWS console)
 
@@ -120,10 +120,11 @@ sudo bash portal/deploy/install.sh --domain safety.yourcompany.in --company "You
 ### 4.4 Protect it (about 15 minutes)
 
 1. **Lightsail automatic snapshots**: Instance → Snapshots → turn on automatic daily snapshots (keeps 7). This is the copy that survives a broken disk. It costs about US$0.05 per GB-month of used space.
-2. **The script's daily backup** already runs at 03:00 IST into `/var/backups/safeworks` (database + photos, 7 days kept).
-3. **Off-site copy, monthly**: copy the newest `db-*.dump` and `photos-*.tar.gz` to company storage (Lightsail → download, or `scp`). Snapshots live in the same AWS account, so this copy protects against losing the account itself.
-4. **Restore drill, once, before the pilot**: create a temporary instance from last night's snapshot, open it, check the data, then delete it. Untested backups don't count as backups.
-5. Ubuntu security updates install themselves (`unattended-upgrades` is on by default). Reboot once a month from the Lightsail console.
+2. **The script's daily backup** already runs at 03:00 IST into `/var/backups/safeworks` (database + photos, 7 days kept). Beside each dump a small `.keyid` file names the encryption key that dump opens with.
+3. **Off-site copy, monthly**: copy the newest `db-*.dump`, its `.keyid` and `photos-*.tar.gz` to company storage (Lightsail → download, or `scp`). Snapshots live in the same AWS account, so this copy protects against losing the account itself.
+4. **The keys file, once**: after the first backup, copy `/var/backups/safeworks-keys/keys-<id>.env` to a safe place that is **not** where the data backups go (the company's password manager, or a sealed drive in the safe). Phone numbers, second sign-in secrets, health records and who made an anonymous report are encrypted inside the dump: without this file a backup cannot be read on another server, and with it and a dump everything can. Copy it again only if the key is ever changed (the file's name changes then).
+5. **Restore drill, once, before the pilot**: create a temporary instance from last night's snapshot, open it, check the data, then delete it. Untested backups don't count as backups. To drill the file backup as well: on a clean server run `install.sh`, then `restore.sh <dump> <photos> --keys <keys file>`. The script stops before it replaces anything if the key does not fit the backup, and leaves SafeWorks stopped if that shows only afterwards.
+6. Ubuntu security updates install themselves (`unattended-upgrades` is on by default). Reboot once a month from the Lightsail console.
 
 ### 4.5 Set up the company and go live
 

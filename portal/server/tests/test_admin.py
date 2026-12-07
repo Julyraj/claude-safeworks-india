@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import uuid
 
+from datetime import datetime, timedelta, timezone
+
 from conftest import now_iso, run, run_async, run_job
 
 
@@ -113,6 +115,94 @@ def test_ladder_job_marks_overdue(ctx):
     # daily cap: a second run adds nothing (steps already marked)
     run_job(ctx, ladder_job)
     assert run(lambda c: c.fetchval("select count(*) from action_events where action_id = $1 and event_type in ('reminder_sent','escalated')", uuid.UUID(aid))) == len(ev)
+
+
+def _reminders(aid: str) -> dict[str, int]:
+    """How often each step of the reminder ladder has fired for an action, e.g. {"owner +0 min": 2}."""
+    out: dict[str, int] = {}
+    for r in run(lambda c: c.fetch("select body from action_events where action_id = $1 and event_type in ('reminder_sent','escalated')", uuid.UUID(aid))):
+        out[r["body"]] = out.get(r["body"], 0) + 1
+    return out
+
+
+def _time_passes(aid: str, days: int) -> None:
+    """Moves an action's whole timeline into the past, which is the same as waiting that long."""
+    by = timedelta(days=days)
+    run(lambda c: c.execute("""update actions set created_at = created_at - $2::interval, due_at = due_at - $2::interval,
+                                      ladder_paused_until = ladder_paused_until - $2::interval where id = $1""", uuid.UUID(aid), by))
+    run(lambda c: c.execute("update action_events set received_at = received_at - $2::interval where action_id = $1", uuid.UUID(aid), by))
+    # a mark of the reminder ladder carries the due date it was written for (the number after the fourth colon)
+    run(lambda c: c.execute("""update job_marks set at = at - $2::interval,
+                                      key = case when length(key) - length(replace(key, ':', '')) = 4
+                                                 then regexp_replace(key, ':[0-9]+$', '') || ':' || ((regexp_match(key, ':([0-9]+)$'))[1]::bigint - $3)::text
+                                                 else key end
+                                where key like $1""", f"ladder:{aid}:%", by, int(by.total_seconds())))
+
+
+def test_reminders_start_again_for_a_new_due_date(ctx):
+    """Each step of the reminder ladder fired once in an action's life. After an officer approved a new date, or after a
+    closure was found not effective (which sets a new date), the reminders and escalations for the new date never came.
+    A step now belongs to the due date it was counted from. A step whose time had passed before the date was set is not
+    sent late, as at creation. A refused request changes nothing: what was held back while it waited is sent."""
+    from safeworks.jobs import ladder_job
+    OWNER_7, OWNER_3, OWNER_0, OFFICER, HEAD = "owner -10080 min", "owner -4320 min", "owner +0 min", "site_safety_officer +1440 min", "site_head +1440 min"
+    obs = ctx.create_obs("W1")
+    aid = ctx.triage_assign(obs["id"], likelihood=1, severity=2)["actions"][0]["id"]  # low band: the standard ladder
+    request = lambda days: ctx.post("OWN1", f"/api/v1/actions/{aid}/requests", {
+        "clientUuid": str(uuid.uuid4()), "type": "date_change", "proposedDueAt": (datetime.now(timezone.utc) + timedelta(days=days)).isoformat(), "reasonCode": "material",
+        "reason": "The rails arrive later", "capturedAt": now_iso()})
+    pending = lambda r: next(x["id"] for x in r.json()["requests"] if x["status"] == "pending")
+    decide = lambda r, decision: ctx.post("SO1", f"/api/v1/actions/{aid}/requests/{pending(r)}/decide", {"decision": decision, "note": "decided"})
+
+    # 1. the action is due tomorrow; the owner has had the two early reminders
+    run(lambda c: c.execute("update actions set created_at = now() - interval '30 days', due_at = now() + interval '1 day' - interval '1 hour' where id = $1", uuid.UUID(aid)))
+    run_job(ctx, ladder_job)
+    assert _reminders(aid) == {OWNER_7: 1, OWNER_3: 1}
+
+    # 2. the owner asks for more time, which holds the reminders back; two days later the officer says no.
+    #    What fell due meanwhile is sent then: a refusal does not start anything again, and loses nothing
+    r = request(10)
+    assert r.status_code == 200, r.text
+    _time_passes(aid, 2)
+    run_job(ctx, ladder_job)
+    assert _reminders(aid) == {OWNER_7: 1, OWNER_3: 1}  # still held back
+    assert decide(r, "rejected").status_code == 200
+    run_job(ctx, ladder_job)
+    assert _reminders(aid) == {OWNER_7: 1, OWNER_3: 1, OWNER_0: 1, OFFICER: 1, HEAD: 1}
+
+    # 3. marks left by the build before this change (no date in them) still count for the date they were written for
+    marks = run(lambda c: c.fetch("select key from job_marks where key like $1", f"ladder:{aid}:%"))
+    assert len(marks) == 5 and all(m["key"].count(":") == 4 for m in marks), marks
+    run(lambda c: c.execute("update job_marks set key = regexp_replace(key, ':[0-9]+$', '') where key like $1", f"ladder:{aid}:%"))
+    run_job(ctx, ladder_job)
+    assert _reminders(aid) == {OWNER_7: 1, OWNER_3: 1, OWNER_0: 1, OFFICER: 1, HEAD: 1}
+
+    # 4. the owner asks again and the officer approves a date two days ahead. The reminders of seven and three days
+    #    before that date are not sent late; the others come when their time comes
+    r = request(2)
+    assert r.status_code == 200, r.text
+    assert decide(r, "approved").status_code == 200
+    run_job(ctx, ladder_job)
+    assert _reminders(aid) == {OWNER_7: 1, OWNER_3: 1, OWNER_0: 1, OFFICER: 1, HEAD: 1}
+    _time_passes(aid, 3)  # the new date passed a day ago
+    run_job(ctx, ladder_job)
+    run_job(ctx, ladder_job)
+    assert _reminders(aid) == {OWNER_7: 1, OWNER_3: 1, OWNER_0: 2, OFFICER: 2, HEAD: 2}
+    assert any(x["recordId"] == aid and x["eventType"] == "action_overdue" for x in ctx.get("SH1", "/api/v1/me/notifications").json()["items"])
+
+    # 5. the work is done, and the officer finds it not effective: the action is open again with a new date
+    #    (90 days for this band), and every step of the ladder runs for that date
+    assert ctx.post("OWN1", f"/api/v1/actions/{aid}/start").status_code == 200
+    assert ctx.complete(aid).status_code == 200
+    r = ctx.verify(aid, "SO2", result="not_effective", reason="The rail is loose again")
+    assert r.status_code == 200 and r.json()["status"] == "reopened", r.text
+    run_job(ctx, ladder_job)
+    assert _reminders(aid) == {OWNER_7: 1, OWNER_3: 1, OWNER_0: 2, OFFICER: 2, HEAD: 2}
+    due = run(lambda c: c.fetchval("select due_at from actions where id = $1", uuid.UUID(aid)))
+    _time_passes(aid, (due - datetime.now(timezone.utc)).days + 2)  # to a day after the new date
+    run_job(ctx, ladder_job)
+    run_job(ctx, ladder_job)
+    assert _reminders(aid) == {OWNER_7: 2, OWNER_3: 2, OWNER_0: 3, OFFICER: 3, HEAD: 3}
 
 
 def test_push_sender_without_vapid(ctx, monkeypatch):

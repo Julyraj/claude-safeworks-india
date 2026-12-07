@@ -23,7 +23,7 @@ class Limiter:
             self.hits = {k: v for k, v in self.hits.items() if v[0] >= cutoff}
         if n > limit:
             wait = int(self.window - (now - start)) + 1
-            raise HttpError(429, f"Too many requests. Please wait {wait} seconds.", "rate_limited")
+            raise HttpError(429, f"Too many requests. Please wait {wait} seconds.", "rate_limited", {"retryAfterSeconds": wait})
 
 
 api_limiter = Limiter()

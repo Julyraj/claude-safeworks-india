@@ -14,7 +14,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .config import config
-from .errors import HttpError
+from .errors import HttpError, retry_after_of
 from .http import JSON
 from .ratelimit import api_limiter
 from .security import sha256
@@ -80,7 +80,9 @@ class Guard:
             await send(message)
 
         async def refuse(e: HttpError) -> None:
-            await JSON({"error": e.message, "code": e.code}, status_code=e.status)(scope, receive, send_with_headers)
+            wait = retry_after_of(e)
+            body = {"error": e.message, "code": e.code, **({"details": e.details} if wait else {})}
+            await JSON(body, status_code=e.status, headers={"Retry-After": str(wait)} if wait else None)(scope, receive, send_with_headers)
 
         req_headers = Headers(scope=scope)
         cl = req_headers.get("content-length")

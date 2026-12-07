@@ -226,6 +226,7 @@ small, .small { font-size: 13px; }
 .banner.warn { background: var(--amber-tint); color: var(--ink); }
 .banner.critical { background: var(--red); color: #fff; }
 .banner .spacer { flex: 1; }
+.banner > svg { flex: none; } /* the icon keeps its size beside a long text */
 .empty { text-align: center; padding: 36px 20px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .empty .ico { width: 52px; height: 52px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); display: grid; place-items: center; color: var(--ink-2); }
 .empty h3 { color: var(--ink); margin: 4px 0 0; }

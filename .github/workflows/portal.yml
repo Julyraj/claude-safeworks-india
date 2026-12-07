@@ -163,6 +163,10 @@ jobs:
           sudo bash portal/deploy/backup.sh
           D=$(sudo sh -c 'ls /var/backups/safeworks/db-*.dump | tail -1')
           P=$(sudo sh -c 'ls /var/backups/safeworks/photos-*.tar.gz | tail -1')
+          # the backup names its key beside the dump and keeps the key itself in a folder of its own
+          K=$(sudo sh -c 'ls /var/backups/safeworks-keys/keys-*.env | tail -1')
+          sudo test -s "$K"
+          sudo test -s "${D%.dump}.keyid"
           sudo env RESTORE_YES=1 bash portal/deploy/restore.sh "$D" "$P"
           for i in $(seq 1 30); do curl -fsSk https://localhost/api/v1/health && break; sleep 2; done
           curl -fsSk -X POST https://localhost/api/v1/auth/login -H 'content-type: application/json' \

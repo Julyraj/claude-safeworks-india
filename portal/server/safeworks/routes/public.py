@@ -75,16 +75,22 @@ async def qr_info(token: str, request: Request):
     })
 
 
-async def _bump_counter(conn, key: str, limit: int) -> bool:
-    """Fixed hourly window in the database (shared by every server process). True when within the limit."""
+async def _bump_counter(conn, key: str, limit: int) -> int:
+    """Fixed hourly window in the database (shared by every server process). Returns 0 when within the limit, otherwise
+    the seconds until this counter starts again, with a few seconds to spare: a refused report is kept by the QR form
+    and sent again after that wait. The counter starts again when the hour it counts in is over, or when the hour named
+    in its key is, whichever comes first; the wait is read from the counter itself, so it is never a guess."""
     row = await db.one(
         """insert into public_rate_counters (key, window_start, count) values ($1, date_trunc('hour', now()), 1)
            on conflict (key) do update set count = case when public_rate_counters.window_start < date_trunc('hour', now()) then 1 else public_rate_counters.count + 1 end,
                                             window_start = date_trunc('hour', now())
-           returning count""",
+           returning count, ceil(extract(epoch from (window_start + interval '1 hour' - now())))::int as window_left""",
         [key], conn,
     )
-    return row["count"] <= limit
+    if row["count"] <= limit:
+        return 0
+    now = datetime.now(timezone.utc)
+    return max(1, min(row["window_left"], 3600 - (now.minute * 60 + now.second))) + 5
 
 
 @router.post("/public/qr/{token}/observations")
@@ -107,10 +113,12 @@ async def qr_submit(token: str, request: Request):
     ip_hash = hashlib.sha256(f"{config.ip_hash_salt}|{ip}|{datetime.now(timezone.utc).date()}".encode()).hexdigest()[:32]
     lang = lang_of(request)
     async with db.tx() as c:
-        if not await _bump_counter(c, f"qr:{token}:{hour}", config.qr_per_token_hour):
-            raise rate_limited(t("err.qr_token_limit", lang), key="err.qr_token_limit")
-        if not await _bump_counter(c, f"ip:{ip_hash}:{hour}", config.qr_per_ip_hour):
-            raise rate_limited(t("err.qr_ip_limit", lang), key="err.qr_ip_limit")
+        wait = await _bump_counter(c, f"qr:{token}:{hour}", config.qr_per_token_hour)
+        if wait:
+            raise rate_limited(t("err.qr_token_limit", lang), key="err.qr_token_limit", retry_after=wait)
+        wait = await _bump_counter(c, f"ip:{ip_hash}:{hour}", config.qr_per_ip_hour)
+        if wait:
+            raise rate_limited(t("err.qr_ip_limit", lang), key="err.qr_ip_limit", retry_after=wait)
         await c.execute("delete from public_rate_counters where window_start < now() - interval '24 hours'")
     area_id = area["id"] if area else None
     if not area_id and isinstance(body, dict) and body.get("areaId"):

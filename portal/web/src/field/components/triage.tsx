@@ -51,7 +51,8 @@ export function TriageSheet({ obs, duplicates, onClose, onDone }: { obs: Observa
   const [masterId, setMasterId] = useState("");
   const [masterSearch, setMasterSearch] = useState("");
   const [interimControl, setInterimControl] = useState("");
-  const [learnedAt, setLearnedAt] = useState(() => new Date().toISOString().slice(0, 16));
+  // the box holds the phone's own clock time (what a date-time box shows and reads back), so "now" is written that way too
+  const [learnedAt, setLearnedAt] = useState(() => toLocalInput(new Date().toISOString()));
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -136,7 +137,7 @@ export function TriageSheet({ obs, duplicates, onClose, onDone }: { obs: Observa
       if (decision === "return_to_reporter") req.question = question.trim();
       if (decision === "reviewed_no_action" || decision === "discard") { req.reasonCode = reasonCode; req.reasonText = reasonText.trim(); }
       if (decision === "merge_duplicate") req.masterObservationId = masterId;
-      if (decision === "escalate_incident") req.learnedAt = new Date(learnedAt).toISOString();
+      if (decision === "escalate_incident") req.learnedAt = fromLocalInput(learnedAt);
       await triageObservation(obs.id, req, `${t(`triage.decision.${decision}`)} · ${obs.caseNo || obsTitle(obs, ref, t, pick)}`);
       toast.success(t("triage.saved"));
       onDone();
