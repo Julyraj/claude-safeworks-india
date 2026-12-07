@@ -29,10 +29,15 @@ export class ApiError extends Error {
 }
 
 export type Query = Record<string, string | number | boolean | undefined | null>;
+/** `timeoutMs`: give the request up when nothing has come from the server for this long: no answer at all, or an answer
+    that stops half-way. A request can hang without ever failing (a dead spot in the signal); with a limit it fails like a
+    lost connection (status 0, code "timeout") and the caller decides what happens next. The limit counts silence, not
+    the whole request, so a long answer on a slow line is not cut off while it is still arriving. */
+export interface RequestOptions { timeoutMs?: number }
 
 export interface Api {
-  get<T = unknown>(path: string, query?: Query): Promise<T>;
-  post<T = unknown>(path: string, body?: unknown): Promise<T>;
+  get<T = unknown>(path: string, query?: Query, opts?: RequestOptions): Promise<T>;
+  post<T = unknown>(path: string, body?: unknown, opts?: RequestOptions): Promise<T>;
   put<T = unknown>(path: string, body?: unknown): Promise<T>;
   del<T = unknown>(path: string, body?: unknown): Promise<T>;
   /** Raw bytes upload (PUT /media/{clientUuid} and public upload tickets). `url` may be absolute. */
@@ -57,12 +62,29 @@ export function qs(query?: Query): string {
 function networkError(): ApiError {
   return new ApiError(0, "No connection to the SafeWorks server.", "network");
 }
+function timeoutError(): ApiError {
+  return new ApiError(0, "The SafeWorks server took too long to answer.", "timeout");
+}
+/** The body of an answer as text, read piece by piece; `onPiece` is told about every piece that arrives. */
+async function bodyText(res: Response, onPiece: () => void): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return res.text();
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    text += decoder.decode(value, { stream: true });
+    onPiece();
+  }
+  return text + decoder.decode();
+}
 
 export function createApi(tokenKey: string): Api {
   let unauthorized: (() => void) | null = null;
   const getToken = () => safeGet(tokenKey);
 
-  async function request<T>(method: string, url: string, body?: unknown, opts: { raw?: boolean; bytes?: { data: Blob | ArrayBuffer; type: string }; retry?: boolean } = {}): Promise<T> {
+  async function request<T>(method: string, url: string, body?: unknown, opts: { raw?: boolean; bytes?: { data: Blob | ArrayBuffer; type: string }; retry?: boolean; timeoutMs?: number } = {}): Promise<T> {
     const headers: Record<string, string> = { "Accept-Language": readSavedLang() };
     const t = getToken();
     if (t) headers.Authorization = `Bearer ${t}`;
@@ -75,34 +97,54 @@ export function createApi(tokenKey: string): Api {
       payload = JSON.stringify(body);
     }
     const full = url.startsWith("http") ? url : serverBase() + url;
-    let res: Response;
+    // the time limit runs while nothing comes from the server: it starts with the request and starts again with every
+    // piece of the answer that arrives
+    const limit = opts.timeoutMs && typeof AbortController !== "undefined" ? new AbortController() : null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const heard = () => { if (limit) { clearTimeout(timer); timer = setTimeout(() => limit.abort(), opts.timeoutMs); } };
+    heard();
+    const init: RequestInit = { method, headers, body: payload, credentials: "omit", ...(limit ? { signal: limit.signal } : {}) };
     try {
-      res = await fetch(full, { method, headers, body: payload, credentials: "omit" });
-    } catch {
-      if (opts.retry) {
-        await new Promise((r) => setTimeout(r, 400));
-        try {
-          res = await fetch(full, { method, headers, body: payload, credentials: "omit" });
-        } catch {
-          throw networkError();
-        }
-      } else throw networkError();
+      let res: Response;
+      try {
+        res = await fetch(full, init);
+      } catch {
+        if (limit?.signal.aborted) throw timeoutError();
+        if (opts.retry) {
+          await new Promise((r) => setTimeout(r, 400));
+          try {
+            res = await fetch(full, init);
+          } catch {
+            throw limit?.signal.aborted ? timeoutError() : networkError();
+          }
+        } else throw networkError();
+      }
+      if (opts.raw && res.ok) {
+        try { return (await res.blob()) as T; } catch (e) { if (limit?.signal.aborted) throw timeoutError(); throw e; }
+      }
+      let data: (ApiErrorBody & Record<string, unknown>) | null = null;
+      const ct = res.headers.get("content-type") || "";
+      if (ct.includes("application/json")) {
+        if (limit) {
+          heard(); // the answer has begun
+          data = await bodyText(res, heard).then((text) => JSON.parse(text)).catch(() => null);
+        } else data = await res.json().catch(() => null);
+      }
+      if (limit?.signal.aborted) throw timeoutError(); // cut off while the answer was being read: there is no answer
+      if (!res.ok) {
+        if (res.status === 401 && unauthorized) unauthorized();
+        const code = data?.code || (res.status === 429 ? "rate_limited" : res.status === 413 ? "too_large" : res.status === 404 ? "not_found" : "error");
+        throw new ApiError(res.status, data?.error || `Request failed (${res.status}).`, code, data?.details);
+      }
+      return data as T;
+    } finally {
+      clearTimeout(timer);
     }
-    if (opts.raw && res.ok) return (await res.blob()) as T;
-    let data: (ApiErrorBody & Record<string, unknown>) | null = null;
-    const ct = res.headers.get("content-type") || "";
-    if (ct.includes("application/json")) data = await res.json().catch(() => null);
-    if (!res.ok) {
-      if (res.status === 401 && unauthorized) unauthorized();
-      const code = data?.code || (res.status === 429 ? "rate_limited" : res.status === 413 ? "too_large" : res.status === 404 ? "not_found" : "error");
-      throw new ApiError(res.status, data?.error || `Request failed (${res.status}).`, code, data?.details);
-    }
-    return data as T;
   }
 
   return {
-    get: (p, q) => request("GET", API_PREFIX + p + qs(q), undefined, { retry: true }),
-    post: (p, b) => request("POST", API_PREFIX + p, b ?? {}),
+    get: (p, q, o) => request("GET", API_PREFIX + p + qs(q), undefined, { retry: true, timeoutMs: o?.timeoutMs }),
+    post: (p, b, o) => request("POST", API_PREFIX + p, b ?? {}, { timeoutMs: o?.timeoutMs }),
     put: (p, b) => request("PUT", API_PREFIX + p, b ?? {}),
     del: (p, b) => request("DELETE", API_PREFIX + p, b),
     putBytes: (url, data, type) => request("PUT", url.startsWith("/api") || url.startsWith("http") ? url : API_PREFIX + url, undefined, { bytes: { data, type } }),

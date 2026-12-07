@@ -119,42 +119,58 @@ export function useDetail<T>(kind: "observation" | "action" | "run", id: string 
   return { data, loading, error, stale, fetchedAt, reload, update };
 }
 
-/** Form autosave with crash recovery: the draft is restored on mount and written (debounced) on every change. */
-export function useDraft<T>(key: string, initial: T, enabled = true): { value: T; set: (v: T | ((p: T) => T)) => void; restored: boolean; ready: boolean; clear: () => Promise<void>; dirty: boolean } {
+/** Form autosave with crash recovery: the draft is restored on mount and written (debounced) on every change.
+    `repair` gets the restored draft before the screen does and returns one the screen can draw, e.g. without a photo
+    whose bytes could not be read back. It returns the same object when nothing had to change; when it did change
+    something, `repaired` is true (the screen says so) and the repaired draft replaces the stored one. */
+export function useDraft<T>(key: string, initial: T, enabled = true, repair?: (restored: T) => T): { value: T; set: (v: T | ((p: T) => T)) => void; restored: boolean; repaired: boolean; ready: boolean; clear: () => Promise<void>; dirty: boolean } {
   const [value, setValue] = useState<T>(initial);
   const [ready, setReady] = useState(false);
   const [restored, setRestored] = useState(false);
+  const [repaired, setRepaired] = useState(false);
   const [dirty, setDirty] = useState(false);
   const timer = useRef(0);
   const initialRef = useRef(initial);
+  const repairRef = useRef(repair);
+  repairRef.current = repair;
+  const save = useCallback((next: T) => { putDraft(key, next).catch((e) => console.warn("[safeworks] draft not saved", e)); }, [key]);
   useEffect(() => {
     let cancelled = false;
     if (!enabled || !offlineReady()) { setReady(true); return; }
     getDraft<T>(key).then((d) => {
       if (cancelled) return;
-      if (d) { setValue({ ...initialRef.current, ...d.value }); setRestored(true); setDirty(true); }
+      if (d) {
+        const kept = { ...initialRef.current, ...d.value };
+        let usable = kept;
+        try { if (repairRef.current) usable = repairRef.current(kept); } catch (e) { console.warn("[safeworks] draft could not be repaired, starting afresh", e); usable = initialRef.current; }
+        setValue(usable);
+        setRestored(true);
+        setDirty(true);
+        if (usable !== kept) { setRepaired(true); save(usable); }
+      }
       setReady(true);
     }, () => setReady(true));
     return () => { cancelled = true; };
-  }, [key, enabled]);
+  }, [key, enabled, save]);
   const set = useCallback((v: T | ((p: T) => T)) => {
     setValue((prev) => {
       const next = typeof v === "function" ? (v as (p: T) => T)(prev) : v;
       setDirty(true);
       if (enabled && offlineReady()) {
         clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => { void putDraft(key, next); }, 350);
+        timer.current = window.setTimeout(() => save(next), 350);
       }
       return next;
     });
-  }, [key, enabled]);
+  }, [enabled, save]);
   const clear = useCallback(async () => {
     clearTimeout(timer.current);
     setDirty(false);
     setRestored(false);
+    setRepaired(false);
     if (offlineReady()) await deleteDraft(key);
   }, [key]);
-  return { value, set, restored, ready, clear, dirty };
+  return { value, set, restored, repaired, ready, clear, dirty };
 }
 
 export { api };

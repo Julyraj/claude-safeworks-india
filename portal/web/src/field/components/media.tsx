@@ -17,12 +17,31 @@ export interface PhotoDraft {
 }
 export function photoBytes(p: PhotoDraft): { ref: MediaRef; blob: Blob } { return { ref: p.ref, blob: p.blob }; }
 
+/* A draft read back from the phone can hold a photo or a recording without its bytes: one saved by an older build of the
+   app (which could not keep bytes in a draft), or one whose bytes could not be read. Such an entry cannot be shown or
+   sent, and drawing it used to take the whole form down. The forms drop it and tell the user (`useDraft`'s `repair`).
+   Each helper returns the list or value it was given when nothing had to go, so "did anything change" is `!==`. */
+export function usablePhotos(list: PhotoDraft[] | null | undefined): PhotoDraft[] {
+  if (!Array.isArray(list)) return [];
+  let changed = false;
+  const out: PhotoDraft[] = [];
+  for (const p of list) {
+    if (!p || typeof p.id !== "string" || !p.ref || !(p.blob instanceof Blob)) { changed = true; continue; }
+    // the capture before blur is only needed to edit the blur boxes: without it the photo that will be sent stands in
+    if (p.original instanceof Blob) out.push(p); else { changed = true; out.push({ ...p, original: p.blob }); }
+  }
+  return changed ? out : list;
+}
+export function usableVoice(v: VoiceDraft | null | undefined): VoiceDraft | null {
+  return v && v.ref && v.blob instanceof Blob ? v : null;
+}
+
 /** Object URLs for a list of blobs, revoked when they change or the component unmounts. */
 export function useObjectUrls(blobs: (Blob | null | undefined)[], keys: string[]): Record<string, string> {
   const sig = keys.join("|");
   const urls = useMemo(() => {
     const out: Record<string, string> = {};
-    blobs.forEach((b, i) => { if (b) out[keys[i]] = URL.createObjectURL(b); });
+    blobs.forEach((b, i) => { if (b instanceof Blob) out[keys[i]] = URL.createObjectURL(b); });
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
@@ -125,7 +144,7 @@ function BlurEditor({ photo, url, busy, onClose, onApply, onView }: { photo: Pho
   const [boxes, setBoxes] = useState<BlurBox[]>(photo.blur);
   const [drag, setDrag] = useState<{ x: number; y: number; cx: number; cy: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const originalUrl = useMemo(() => URL.createObjectURL(photo.original), [photo.original]);
+  const originalUrl = useMemo(() => URL.createObjectURL(photo.original instanceof Blob ? photo.original : photo.blob), [photo.original, photo.blob]);
   useEffect(() => () => URL.revokeObjectURL(originalUrl), [originalUrl]);
   const frac = (e: React.PointerEvent) => {
     const r = ref.current!.getBoundingClientRect();
@@ -172,7 +191,7 @@ export function VoiceNoteButton({ value, onChange }: { value: VoiceDraft | null;
   const chunks = useRef<Blob[]>([]);
   const startedAt = useRef(0);
   const supported = typeof window !== "undefined" && "MediaRecorder" in window && !!navigator.mediaDevices?.getUserMedia;
-  const url = useMemo(() => (value ? URL.createObjectURL(value.blob) : null), [value]);
+  const url = useMemo(() => (value?.blob instanceof Blob ? URL.createObjectURL(value.blob) : null), [value]);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   useEffect(() => {
     if (!rec) return;

@@ -68,6 +68,33 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/* ---------------------------------------------------------------- requests that never answer
+   A request can hang without ever failing: a dead spot in the signal, or a phone that drops the page while the request
+   waits. Two things follow from that.
+   1. Both sync requests are given up when the server has been silent for too long, so one hung request cannot hold up
+      every report behind it. The limit counts silence, not the whole request (see RequestOptions): a long answer on a
+      slow line still arrives. A send that ran out of time is tried again with fewer reports in one request, so a line
+      too slow for fifty reports at once still gets them through one by one.
+   2. A command marked "sending" may have no request behind it any more. Once the mark is older than the time limit
+      (plus a margin) the command is sent again. Sending twice is safe: the server answers a command it already has as
+      a duplicate, with the record it made the first time.
+   The margin keeps two open tabs from sending the same command at the same moment; "Sync now" does not wait for it. */
+const PUSH_TIMEOUT_MS = 60_000;
+const PULL_TIMEOUT_MS = 90_000;
+const STALE_SENDING_MS = PUSH_TIMEOUT_MS + 15_000;
+const BATCH_MAX = 50;
+let batchLimit = BATCH_MAX; // commands in one request: fewer after a send that ran out of time, back up after one that worked
+const inFlight = new Set<string>(); // the commands this page is sending right now
+/** Puts commands that were left as "sending" back in the queue; `everything` skips the wait (the person asked). */
+async function reclaimSending(everything = false): Promise<number> {
+  const now = Date.now();
+  const lost = (await allOutbox()).filter((x) => x.status === "sending" && !inFlight.has(x.commandId) && (everything || !x.sendingSince || now - x.sendingSince >= STALE_SENDING_MS));
+  if (lost.length === 0) return 0;
+  await patchOutboxMany(lost.map((x) => ({ commandId: x.commandId, patch: { status: "pending", attempts: x.attempts + 1, nextAttemptAt: null, sendingSince: null } })));
+  logit("warn", `${lost.length} command(s) were left as sending with no answer: sending again`);
+  return lost.length;
+}
+
 /* ---------------------------------------------------------------- counts */
 async function recount() {
   if (!offlineReady()) return;
@@ -77,8 +104,13 @@ async function recount() {
   const media = await mediaMeta();
   const live = media.filter((m) => m.status !== "failed");
   set({ pending, failed, uploads: { done: live.filter((m) => m.status === "uploaded").length, total: live.length } });
-  // the retry schedule: wake up when the earliest backed-off command or upload is due again
-  const due = [...items.filter((x) => x.status === "pending").map((x) => x.nextAttemptAt ?? 0), ...media.filter((m) => m.status === "queued" && m.uploadUrl).map((m) => m.nextAttemptAt ?? 0)].filter((t) => t > Date.now());
+  // the retry schedule: wake up when the earliest backed-off command or upload is due again, or when a command left
+  // as "sending" by a page that is gone has waited out its time limit (see reclaimSending)
+  const due = [
+    ...items.filter((x) => x.status === "pending").map((x) => x.nextAttemptAt ?? 0),
+    ...media.filter((m) => m.status === "queued" && m.uploadUrl).map((m) => m.nextAttemptAt ?? 0),
+    ...items.filter((x) => x.status === "sending" && !inFlight.has(x.commandId)).map((x) => (x.sendingSince ?? 0) + STALE_SENDING_MS),
+  ].filter((t) => t > Date.now());
   if (due.length && !running) scheduleRetry(Math.min(...due) - Date.now());
 }
 let retryTimer = 0;
@@ -134,6 +166,7 @@ async function applyResult(item: OutboxItem, r: SyncResult): Promise<void> {
 }
 
 export async function push(): Promise<{ sent: number; ok: boolean }> {
+  await reclaimSending();
   let sent = 0;
   for (let round = 0; round < 8; round++) {
     const all = await allOutbox();
@@ -141,32 +174,43 @@ export async function push(): Promise<{ sent: number; ok: boolean }> {
     const now = Date.now();
     const ready = all.filter((x) => x.status === "pending" && (x.nextAttemptAt === null || x.nextAttemptAt <= now) && x.dependsOn.every((d) => synced.has(d)));
     if (ready.length === 0) break;
-    const batch = ready.slice(0, 50);
-    await patchOutboxMany(batch.map((b) => ({ commandId: b.commandId, patch: { status: "sending" } })));
-    const body: SyncPushRequest = { deviceId: deviceId(), appVersion: APP_VERSION, commands: await resolveIds(batch) };
-    let res: SyncPushResponse;
+    const batch = ready.slice(0, batchLimit);
+    for (const b of batch) inFlight.add(b.commandId);
     try {
-      res = await api.post<SyncPushResponse>("/sync/push", body);
-      set({ online: true, lastError: null });
-    } catch (e) {
-      const retry = isRetryable(e);
-      const msg = errorText(e);
-      await patchOutboxMany(batch.map((b) => ({ commandId: b.commandId, patch: retry
-        ? { status: "pending", attempts: b.attempts + 1, nextAttemptAt: Date.now() + nextDelay(b.attempts), lastError: msg }
-        : { status: "failed", attempts: b.attempts + 1, nextAttemptAt: null, lastError: msg, lastErrorCode: e instanceof ApiError ? e.code : "error" } })));
-      if (e instanceof ApiError && e.isNetwork) set({ online: false });
-      set({ lastError: msg });
-      logit(retry ? "warn" : "error", `push failed (${batch.length}): ${msg}`);
-      await recount();
-      return { sent, ok: false };
+      let res: SyncPushResponse;
+      try {
+        // everything between the "sending" mark and the answer is inside this try: whatever goes wrong, the batch
+        // goes back in the queue (before, a failure while the request was built left it marked "sending" for good)
+        await patchOutboxMany(batch.map((b) => ({ commandId: b.commandId, patch: { status: "sending", sendingSince: Date.now() } })));
+        const body: SyncPushRequest = { deviceId: deviceId(), appVersion: APP_VERSION, commands: await resolveIds(batch) };
+        res = await api.post<SyncPushResponse>("/sync/push", body, { timeoutMs: PUSH_TIMEOUT_MS });
+        // a sign-in page of a site Wi-Fi answers 200 with a web page: that is not an answer from SafeWorks
+        if (!res || !Array.isArray(res.results)) throw new ApiError(0, "The answer did not come from the SafeWorks server.", "network");
+        set({ online: true, lastError: null });
+        batchLimit = Math.min(BATCH_MAX, batchLimit * 2);
+      } catch (e) {
+        if (e instanceof ApiError && e.code === "timeout") batchLimit = Math.max(1, Math.floor(batch.length / 4));
+        const retry = isRetryable(e);
+        const msg = errorText(e);
+        await patchOutboxMany(batch.map((b) => ({ commandId: b.commandId, patch: retry
+          ? { status: "pending", sendingSince: null, attempts: b.attempts + 1, nextAttemptAt: Date.now() + nextDelay(b.attempts), lastError: msg }
+          : { status: "failed", sendingSince: null, attempts: b.attempts + 1, nextAttemptAt: null, lastError: msg, lastErrorCode: e instanceof ApiError ? e.code : "error" } })));
+        if (e instanceof ApiError && e.isNetwork) set({ online: false });
+        set({ lastError: msg });
+        logit(retry ? "warn" : "error", `push failed (${batch.length}): ${msg}`);
+        await recount();
+        return { sent, ok: false };
+      }
+      const byId = new Map(res.results.map((r) => [r.commandId, r]));
+      for (const item of batch) {
+        const r = byId.get(item.commandId);
+        if (r) await applyResult(item, r);
+        else await patchOutbox(item.commandId, { status: "pending", sendingSince: null, attempts: item.attempts + 1, nextAttemptAt: Date.now() + nextDelay(item.attempts), lastError: "No result returned for this command" });
+      }
+      sent += batch.length;
+    } finally {
+      for (const b of batch) inFlight.delete(b.commandId);
     }
-    const byId = new Map(res.results.map((r) => [r.commandId, r]));
-    for (const item of batch) {
-      const r = byId.get(item.commandId);
-      if (r) await applyResult(item, r);
-      else await patchOutbox(item.commandId, { status: "pending", attempts: item.attempts + 1, nextAttemptAt: Date.now() + nextDelay(item.attempts), lastError: "No result returned for this command" });
-    }
-    sent += batch.length;
     await recount();
   }
   return { sent, ok: true };
@@ -223,7 +267,8 @@ export async function pull(force = false): Promise<SyncPullResponse | null> {
   const cursor = force ? "" : await getMeta<string>("cursor", "");
   let res: SyncPullResponse;
   try {
-    res = await api.get<SyncPullResponse>("/sync/pull", { cursor, deviceId: deviceId() });
+    res = await api.get<SyncPullResponse>("/sync/pull", { cursor, deviceId: deviceId() }, { timeoutMs: PULL_TIMEOUT_MS });
+    if (!res || typeof res.cursor !== "string") throw new ApiError(0, "The answer did not come from the SafeWorks server.", "network"); // see push()
     set({ online: true, lastError: null });
   } catch (e) {
     if (e instanceof ApiError && e.isNetwork) set({ online: false });
@@ -287,6 +332,7 @@ async function clearBackoff(): Promise<void> {
 /** "Sync now" in the UI. */
 export async function syncNowManual(): Promise<void> {
   await clearBackoff();
+  if (offlineReady()) await reclaimSending(true);
   return syncNow();
 }
 
@@ -304,7 +350,9 @@ export async function syncNow(): Promise<void> {
       await recount();
       const p = await push();
       if (p.ok) await uploadMedia();
-      if (p.ok || navigator.onLine) await pull();
+      // a send that could not reach the server is not followed by a pull, which would only wait out its own time limit
+      // while the reports wait behind it; the send is tried again first
+      if (p.ok || (navigator.onLine && state.online)) await pull();
     } catch (e) {
       logit("error", `sync crashed: ${errorText(e)}`);
       set({ lastError: errorText(e) });

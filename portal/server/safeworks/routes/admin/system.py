@@ -10,6 +10,7 @@ from starlette.responses import Response
 from ... import db
 from ...audit import audit, verify_chain
 from ...config import PORTAL_ROOT, config
+from ...crypto import hmac_id
 from ...errors import bad_request, not_found
 from ...http import JSON, json_body, page_params, parse_dt, sort_sql, uuid_param
 from ...i18n import LANGS, clear_overrides, keys as pack_keys, load_overrides, norm_lang, pack
@@ -17,6 +18,7 @@ from ...rbac import AuthUser
 from ...retention import dry_run
 from ...schemas import LegalHoldIn, PrivacyNoticeIn, PrivacyRequestIn, PrivacyRequestUpdate, RetentionPolicyIn, TranslationsPut, parse
 from ...views import audit_row, paged
+from ...workflow import observations as obs_wf
 from ._common import console_user, need_admin
 
 router = APIRouter(prefix="/api/v1/admin")
@@ -136,6 +138,17 @@ async def audit_log(request: Request, user: AuthUser = Depends(console_user)):
     if q.get("actor"):
         params.append(f"%{q['actor']}%")
         where.append(f"(coalesce(p.full_name, '') ilike ${len(params)} or coalesce(u.employee_code, '') ilike ${len(params)} or l.actor_user_id::text = trim(both '%' from ${len(params)}))")
+        # A search by person must not find the rows that are shown without a name (an anonymous reporter on their own
+        # report, see obs_wf.hide_anonymous_actors): finding them would say whose they are.
+        people = await db.q(
+            """select u.id from users u left join people p on p.id = u.person_id
+                where u.org_id = $1 and (coalesce(p.full_name, '') ilike $2 or coalesce(u.employee_code, '') ilike $2 or u.id::text = trim(both '%' from $2))""",
+            [user.org_id, params[-1]])
+        if people:
+            params += [[str(x["id"]) for x in people], [hmac_id(str(x["id"])) for x in people]]
+            where.append(f"""not exists (select 1 from unnest(${len(params) - 1}::uuid[], ${len(params)}::text[]) as m(uid, h)
+                                           join observation_reporter_seals rs on rs.reporter_user_hash = m.h
+                                          where m.uid = l.actor_user_id and rs.observation_id::text = {obs_wf.AUDIT_OBSERVATION_SQL})""")
     if q.get("action"):
         params.append(q["action"])
         where.append(f"l.action = ${len(params)}")
@@ -157,6 +170,7 @@ async def audit_log(request: Request, user: AuthUser = Depends(console_user)):
     base = "from audit_log l left join users u on u.id = l.actor_user_id left join people p on p.id = u.person_id left join sites s on s.id = l.site_id"
     total = await db.one(f"select count(*)::int as n {base} where {' and '.join(where)}", params)
     rows = await db.q(f"select l.*, coalesce(p.full_name, u.employee_code) as actor_name, s.code as site_code {base} where {' and '.join(where)} order by {sort_sql(request, {"at": "l.id"}, "l.id desc")} limit {size} offset {(page - 1) * size}", params)
+    rows = await obs_wf.hide_anonymous_actors(rows)
     return JSON(paged([audit_row(r) for r in rows], total["n"], page, size))
 
 
@@ -195,6 +209,7 @@ async def notifications_log(request: Request, user: AuthUser = Depends(console_u
     rows = await db.q(
         f"""select n.*, coalesce(p.full_name, u.employee_code) as recipient_name from notifications n join users u on u.id = n.recipient_user_id left join people p on p.id = u.person_id
              where {' and '.join(where)} order by {sort_sql(request, {"at": "n.id"}, "n.id desc")} limit {size} offset {(page - 1) * size}""", params)
+    rows = await obs_wf.hide_anonymous_recipients(rows)
     items = [{"id": r["id"], "eventType": r["event_type"], "recordType": r["record_type"], "recordId": r["record_id"], "recipientName": r["recipient_name"], "channel": r["channel"],
               "language": r["language"], "title": r["title"], "critical": r["critical"], "status": r["status"], "attempts": r["attempts"], "sentAt": r["sent_at"], "error": r["error"],
               "costEstimateInr": float(r["cost_estimate_inr"]), "at": r["created_at"]} for r in rows]

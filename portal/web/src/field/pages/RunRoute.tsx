@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { ActionDraft, Answer, Media, MediaRef, Question, RunDetail as Detail, Section, Band } from "../../shared/types";
 import { useI18n } from "../../shared/i18n";
-import { Button, Card, CardHead, Chip, ChipBar, Confirm, ErrorCard, Field, Input, Lightbox, Pill, Progress, Select, Skeleton, Textarea, useToast, BandPill, Thumb } from "../../shared/ui";
+import { Banner, Button, Card, CardHead, Chip, ChipBar, Confirm, ErrorCard, Field, Input, Lightbox, Pill, Progress, Select, Skeleton, Textarea, useToast, BandPill, Thumb } from "../../shared/ui";
 import { useBeforeUnload, useGeo } from "../../shared/hooks";
 import { IconAlert, IconCheck, IconForward, IconBack, IconPlus, IconExternal, IconFlag, IconTrash } from "../../shared/icons";
 import { fmtDateTime } from "../../shared/format";
@@ -19,13 +19,32 @@ import { useSession, isOfficer, hasRole } from "../session";
 import { useDetail, useDraft, useRefData, useRuns, useActions, useObservations } from "../offline/store";
 import { saveAnswers, submitRun } from "../offline/commands";
 import { PendingMarkers, SubHead, RunStatusChip, UserSelect, useOnlineOnly } from "../components/common";
-import { PhotoStrip, SignaturePad, photoBytes, type PhotoDraft } from "../components/media";
+import { PhotoStrip, SignaturePad, photoBytes, usablePhotos, type PhotoDraft } from "../components/media";
 import { toLocalInput, fromLocalInput } from "../components/triage";
 import { assignable, questionFlag, suggestOwner } from "../lib";
 
 interface AnswerState { value: unknown; note: string; photos: PhotoDraft[]; action: ActionDraft | null; answeredAt: string; signature?: { blob: Blob; sha: string } | null }
 interface RunDraft { answers: Record<string, AnswerState>; repeats: Record<string, number>; step: number; immediateAction: string; tagStatus: "safe_to_use" | "do_not_use" | ""; header: Record<string, string>; headerDone: boolean }
 const key = (qId: string, rep: number) => `${qId}#${rep}`;
+/** Checklist answers read back from the phone, without the photos and the signature that came back without bytes
+    (see media.tsx). An answer that was only its photos (a photo question stores their count) goes back to unanswered,
+    so the inspector is asked for the photo again instead of sending the checklist without it. */
+const drawable = (v: RunDraft): RunDraft => {
+  let changed = false;
+  const answers: Record<string, AnswerState> = {};
+  for (const [k, a] of Object.entries(v.answers ?? {})) {
+    if (!a || typeof a !== "object") { changed = true; continue; }
+    const photos = usablePhotos(a.photos);
+    const signature = a.signature && !(a.signature.blob instanceof Blob) ? null : a.signature;
+    if (photos === a.photos && signature === a.signature) { answers[k] = a; continue; }
+    changed = true;
+    const next: AnswerState = { ...a, photos, signature };
+    if (photos.length < (Array.isArray(a.photos) ? a.photos.length : 0) && typeof a.value === "number" && a.value === a.photos.length) next.value = photos.length || null;
+    if (signature !== a.signature && a.signature && a.value === a.signature.sha) next.value = null;
+    answers[k] = next;
+  }
+  return changed ? { ...v, answers } : v;
+};
 
 export default function RunRoute() {
   const { id = "" } = useParams();
@@ -55,7 +74,7 @@ function RunScreen({ run, detail }: { run: Detail | NonNullable<ReturnType<typeo
   const { data: observations } = useObservations();
   const geo = useGeo(true);
   const template = ref.templates.find((tv) => tv.id === run.templateVersionId) ?? null;
-  const { value: d, set, ready, clear, dirty, restored } = useDraft<RunDraft>(`run:${run.clientUuid}`, { answers: {}, repeats: {}, step: 0, immediateAction: "", tagStatus: "", header: {}, headerDone: false });
+  const { value: d, set, ready, clear, dirty, restored, repaired } = useDraft<RunDraft>(`run:${run.clientUuid}`, { answers: {}, repeats: {}, step: 0, immediateAction: "", tagStatus: "", header: {}, headerDone: false }, true, drawable);
   const [busy, setBusy] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const [sigCanvas, setSigCanvas] = useState<HTMLCanvasElement | null>(null);
@@ -196,6 +215,7 @@ function RunScreen({ run, detail }: { run: Detail | NonNullable<ReturnType<typeo
         right={<Button size="sm" onClick={saveAndExit} loading={busy}>{t("run.saveExit")}</Button>} />
       <PendingMarkers targetId={run.id} />
       {restored ? <div className="hint-box" style={{ marginBottom: 8 }}>{t("run.restored")}</div> : null}
+      {repaired ? <div style={{ marginBottom: 8 }} data-testid="draft-media-lost"><Banner tone="warn">{t("draft.mediaLost")}</Banner></div> : null}
       <div className="run-head">
         <Progress value={stats.done} max={Math.max(1, stats.total)} hivis label={t("run.progress")} />
         <span className="small muted" style={{ whiteSpace: "nowrap" }}>{stats.done}/{stats.total}{stats.flagged ? ` · ${t("run.failedCount", { count: stats.flagged })}` : ""}</span>

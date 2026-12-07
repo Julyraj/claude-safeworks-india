@@ -297,6 +297,14 @@ async def put_settings(request: Request, user: AuthUser = Depends(console_user))
     org_fields = {"orgName": org["name"], "legalName": org["legal_name"], "address": org["address"], "phone": org["phone"]}
     if not user.is_admin and any(body.get(k) is not None and body.get(k) != v for k, v in org_fields.items()):
         need_admin(user)
+    # Who must use the second sign-in step is the main administrator's to decide (owner decision, 6 December 2026): the
+    # EHS Head could take the administrator off the list and then needed only that account's password. The console
+    # sends the whole settings back on every save, so a list that is unchanged passes, and what is stored stays as it was.
+    if not user.is_admin:
+        kept = merge_settings(org["settings"])["mfaRequiredRoles"]
+        if set(new_settings["mfaRequiredRoles"]) != set(kept):
+            raise forbidden("Only the main administrator changes who must use the second sign-in step.", key="err.mfa_roles_admin_only")
+        new_settings["mfaRequiredRoles"] = kept
     if inp.org_name is not None and not inp.org_name.strip():
         raise bad_request("orgName: required")
     async with db.tx() as c:

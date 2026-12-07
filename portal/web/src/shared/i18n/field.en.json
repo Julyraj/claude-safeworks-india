@@ -124,6 +124,7 @@
   "report.discard": "Discard draft",
   "report.discarded": "Draft discarded",
   "report.draftRestored": "We kept your unfinished report.",
+  "draft.mediaLost": "A photo or recording from your unfinished work could not be kept. Please add it again.",
   "report.needSite": "Choose the site.",
   "report.needArea": "No GPS fix — choose the area.",
   "report.needType": "Choose what you saw.",

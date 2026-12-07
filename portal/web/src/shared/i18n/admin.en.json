@@ -1028,6 +1028,7 @@
   "audit.chainBad": "Chain broken at row {id} of {rows} (checked {at}). Treat the log after that row as unreliable and investigate.",
   "audit.at": "When",
   "audit.actor": "Who",
+  "audit.anonymousReporter": "Anonymous reporter",
   "audit.action": "Action",
   "audit.record": "Record",
   "audit.recordType": "Record type",

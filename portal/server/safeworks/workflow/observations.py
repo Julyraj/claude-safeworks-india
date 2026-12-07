@@ -70,6 +70,91 @@ async def reporter_id(conn, o: dict) -> str | None:
     return None
 
 
+async def is_sealed_reporter(conn, user_id: str | None, obs_id: str) -> bool:
+    """True when `user_id` made this report anonymously. Compared through the seal's hash: the name is not read."""
+    if not user_id:
+        return False
+    return bool(await db._db(conn).fetchval("select 1 from observation_reporter_seals where observation_id = $1 and reporter_user_hash = $2", obs_id, hmac_id(str(user_id))))
+
+
+ANONYMOUS_ROLE = "anonymous_reporter"
+
+
+def audit_as(actor: AuthUser | None, hidden: bool) -> dict:
+    """Who an audit row names (the `actor…` arguments of `audit`).
+    The audit log is read by people of the site, the EHS Head and auditors. So what an anonymous reporter does on their own
+    report (the report itself, a comment on it, the upload of its photo) is written without the account, the phone and the
+    network address. Rows written before this rule existed still hold the account; `hide_anonymous_actors` masks them when
+    the log is read."""
+    return {"actor": None, "actor_role": ANONYMOUS_ROLE, "device_id": "", "ip": ""} if hidden else {"actor": actor}
+
+
+def _audit_observation(row: dict) -> str | None:
+    """The observation an audit row is about when the row is one a reporter writes: the report, a comment, a photo.
+    (The fourth thing a reporter does, answering an officer's question, does not happen on an anonymous report: such a
+    report cannot be returned to its reporter.)"""
+    changes = row["changes"] or {}
+    if isinstance(changes, str):
+        try:
+            changes = json.loads(changes)
+        except Exception:
+            changes = {}
+    if row["record_type"] == "observation" and row["action"] == "create":
+        return str(row["record_id"])
+    if row["record_type"] == "comment" and row["action"] == "create":
+        return str(changes.get("observationId") or "") or None
+    if row["record_type"] == "media" and changes.get("ownerType") == "observation":
+        return str(changes.get("ownerId") or "") or None
+    return None
+
+
+# The same rule as `_audit_observation`, for a query on `audit_log l`: the observation the row is about, as text.
+AUDIT_OBSERVATION_SQL = """case when l.record_type = 'observation' and l.action = 'create' then l.record_id
+                                when l.record_type = 'comment' and l.action = 'create' then l.changes->>'observationId'
+                                when l.record_type = 'media' and l.changes->>'ownerType' = 'observation' then l.changes->>'ownerId' end"""
+
+
+async def hide_anonymous_actors(rows: list[dict], conn=None) -> list[dict]:
+    """Audit rows as they may be shown: a row an anonymous reporter wrote on their own report carries no name."""
+    about = {r["id"]: _audit_observation(r) for r in rows if r.get("actor_user_id")}
+    wanted = sorted({o for o in about.values() if o})
+    if not wanted:
+        return rows
+    seals = await db.q("select observation_id::text as observation_id, reporter_user_hash from observation_reporter_seals where observation_id::text = any($1::text[])", [wanted], conn)
+    sealed = {s["observation_id"]: s["reporter_user_hash"] for s in seals}
+    out = []
+    for r in rows:
+        obs = about.get(r["id"])
+        if obs and sealed.get(obs) == hmac_id(str(r["actor_user_id"])):
+            r = {**r, "actor_user_id": None, "actor_name": None, "actor_role": ANONYMOUS_ROLE, "device_id": "", "ip_hash": ""}
+        out.append(r)
+    return out
+
+
+async def hide_anonymous_recipients(rows: list[dict], conn=None) -> list[dict]:
+    """Notification rows as they may be shown: the notice that tells a reporter what became of their report names its
+    recipient, and for an anonymous report that is the reporter. Such a row carries no recipient name."""
+    wanted = sorted({str(r["record_id"]) for r in rows if r["record_type"] == "observation" and r["event_type"] in ("observation_closed", "observation_discarded") and r["record_id"]})
+    if not wanted:
+        return rows
+    # the reporter of a duplicate merged into this report is told under the master's number
+    seals = await db.q(
+        """select o.id::text as id, o.master_observation_id::text as master_id, rs.reporter_user_hash from observation_reporter_seals rs
+             join observations o on o.id = rs.observation_id where o.id::text = any($1::text[]) or o.master_observation_id::text = any($1::text[])""", [wanted], conn)
+    sealed: dict[str, set[str]] = {}
+    for s in seals:
+        for key in (s["id"], s["master_id"]):
+            if key:
+                sealed.setdefault(key, set()).add(s["reporter_user_hash"])
+    out = []
+    for r in rows:
+        hashes = sealed.get(str(r["record_id"])) if r["record_type"] == "observation" and r["event_type"] in ("observation_closed", "observation_discarded") else None
+        if hashes and hmac_id(str(r["recipient_user_id"])) in hashes:
+            r = {**r, "recipient_user_id": None, "recipient_name": None}
+        out.append(r)
+    return out
+
+
 # ---------- create ----------
 
 FUTURE_SKEW = timedelta(minutes=5)  # phone clocks drift a little; more than this ahead is treated as wrong
@@ -165,8 +250,8 @@ async def create(conn, actor: AuthUser | None, payload: ObservationCreate | QrOb
     max_photos = int(settings.get("maxPhotosPerRecord", 10))
     _, uploads = await create_media_rows(conn, org_id=org_id, owner_type="observation", owner_id=obs_id, refs=payload.media, created_by=actor.id if actor else None,
                                          device_id=device_id, max_photos=max_photos, public=channel == "qr")
-    await audit(conn, org_id=org_id, actor=actor, actor_role="public" if not actor else "", action="create", record_type="observation", record_id=obs_id, site_id=site["id"],
-                device_id=device_id,
+    who = audit_as(actor, True) if (actor and anonymous) else {"actor": actor, "actor_role": "public" if not actor else "", "device_id": device_id}
+    await audit(conn, org_id=org_id, **who, action="create", record_type="observation", record_id=obs_id, site_id=site["id"],
                 changes={"caseNo": case_no, "type": payload.type, "categoryCodes": payload.category_codes, "channel": channel, "anonymous": anonymous,
                          "imminentDanger": imminent_danger, "fixedOnSpot": payload.fixed_on_spot, "areaId": area_id, "media": len(payload.media), "origin": origin})
     o = await load(conn, obs_id)
@@ -174,10 +259,13 @@ async def create(conn, actor: AuthUser | None, payload: ObservationCreate | QrOb
     params = {"caseNo": case_no, "type": t(TYPE_LABEL.get(payload.type, "label."+payload.type), lang, org_id), "site": site_label(site, lang), "area": area_suffix(o.get("area_name"), lang),
               "description": (payload.description or "")[:160], "minutes": settings.get("criticalAckMinutes", 30)}
     officers = await users_with_roles(conn, site["id"], ["site_safety_officer"], org_id)
+    # The person who reported is not told about their own report. An anonymous reporter is told like everyone else:
+    # an officer who reports anonymously would otherwise be the one officer missing from the list of people told.
+    skip = [actor.id] if (actor and not anonymous) else []
     await notify(conn, org_id=org_id, recipients=officers, event_type="new_report", record_type="observation", record_id=obs_id, key="new_report", params=params,
-                 link=link_for("observation", obs_id), exclude=[actor.id if actor else None])
+                 link=link_for("observation", obs_id), exclude=skip)
     if imminent_danger:
-        await send_critical_alert(conn, o, params, exclude=[actor.id if actor else None])
+        await send_critical_alert(conn, o, params, exclude=skip)
     return o, uploads
 
 
@@ -411,7 +499,8 @@ async def add_comment(conn, actor: AuthUser, obs_id: str, payload: CommentBody) 
             [payload.client_uuid.lower(), o["id"], actor.id, payload.body, payload.captured_at], conn,
         )
         await touch(conn, "observations", o["id"])
-        await audit(conn, org_id=o["org_id"], actor=actor, action="create", record_type="comment", record_id=row["id"], site_id=o["site_id"], changes={"observationId": o["id"], "body": payload.body[:200]})
+        await audit(conn, org_id=o["org_id"], **audit_as(actor, bool(o["anonymous"] and mine)), action="create", record_type="comment", record_id=row["id"], site_id=o["site_id"],
+                    changes={"observationId": o["id"], "body": payload.body[:200]})
     hide = o["anonymous"] and mine  # an anonymous reporter's comment shows no name
     return comment_view({**row, "user_name": None if hide else actor.name}, actor.id)
 
@@ -434,7 +523,7 @@ async def reply(conn, actor: AuthUser, obs_id: str, payload: ReplyBody) -> dict:
                                              device_id=actor.device_id, max_photos=int(settings.get("maxPhotosPerRecord", 10)))
     await db.execute("update observations set status = 'submitted' where id = $1", [o["id"]], conn)
     await touch(conn, "observations", o["id"])
-    await audit(conn, org_id=o["org_id"], actor=actor, action="transition", record_type="observation", record_id=o["id"], site_id=o["site_id"],
+    await audit(conn, org_id=o["org_id"], **audit_as(actor, bool(o["anonymous"])), action="transition", record_type="observation", record_id=o["id"], site_id=o["site_id"],
                 changes={"status": ["returned", "submitted"], "commentId": row["id"]})
     officers = await users_with_roles(conn, o["site_id"], ["site_safety_officer"], o["org_id"])
     await notify(conn, org_id=o["org_id"], recipients=officers, event_type="observation_reply", record_type="observation", record_id=o["id"], key="observation_reply",
@@ -614,6 +703,7 @@ async def detail(conn, viewer: AuthUser, obs_id: str, *, with_duplicates: bool =
     )
     extra: dict = {}
     visible_comments = []
+    sealed_by = await db._db(conn).fetchval("select reporter_user_hash from observation_reporter_seals where observation_id = $1", o["id"]) if o["anonymous"] else None
     for c in comments:
         if c["kind"] == "system" and c["body"].startswith("extra:"):
             try:
@@ -621,9 +711,12 @@ async def detail(conn, viewer: AuthUser, obs_id: str, *, with_duplicates: bool =
             except Exception:
                 extra = {}
             continue
-        # the anonymous reporter's own comments and replies carry no name
-        hide = (o["anonymous"] or o["channel"] == "qr") and c["kind"] in ("comment", "reporter_reply") and c["user_id"] is not None and c["user_id"] != o["triaged_by"] \
-            and not await _is_staff_comment(conn, c["user_id"], o["site_id"])
+        # The anonymous reporter's own comments and replies carry no name. Whoever the seal says made the report is the
+        # reporter, whatever else they are at the site (only the reporter, officers and people with an action on the
+        # report may comment, so a named comment by anyone else would say who reported).
+        hide = c["kind"] in ("comment", "reporter_reply") and c["user_id"] is not None and (
+            bool(sealed_by and hmac_id(str(c["user_id"])) == sealed_by)
+            or ((o["anonymous"] or o["channel"] == "qr") and c["user_id"] != o["triaged_by"] and not await _is_staff_comment(conn, c["user_id"], o["site_id"])))
         visible_comments.append(comment_view(c, viewer.id, hide_name=hide))
     acts = await db.q(actions_wf.ACTION_SELECT + " where a.source_type = 'observation' and a.source_id = $1 order by a.created_at", [o["id"]], conn)
     contact = None

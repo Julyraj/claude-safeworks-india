@@ -13,6 +13,7 @@ from ..media import can_view_media, get_media_row, store_upload
 from ..rbac import AuthUser
 from ..upload import read_raw_upload
 from ..views import media as media_view
+from ..workflow import observations as obs_wf
 
 router = APIRouter(prefix="/api/v1/media")
 
@@ -30,7 +31,9 @@ async def upload(client_uuid: str, request: Request, user: AuthUser = Depends(re
     up = await read_raw_upload(request)
     async with db.tx() as c:
         out = await store_upload(c, row, up)
-        await audit(c, org_id=row["org_id"], actor=user, action="update", record_type="media", record_id=row["id"],
+        # the photo of an anonymous report is sent by its reporter: that row names nobody (see obs_wf.audit_as)
+        hidden = row["owner_type"] == "observation" and await obs_wf.is_sealed_reporter(c, user.id, row["owner_id"])
+        await audit(c, org_id=row["org_id"], **obs_wf.audit_as(user, hidden), action="update", record_type="media", record_id=row["id"],
                     changes={"ownerType": row["owner_type"], "ownerId": row["owner_id"], "bytes": len(up.data), "hashMatch": out["hashMatch"], "mime": up.mime})
     return JSON(out)
 

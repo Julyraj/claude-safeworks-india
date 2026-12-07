@@ -9,6 +9,7 @@ import type {
   ActionSummary, Area, Asset, Category, Contractor, Department, DirectoryUser, DueDateRule, IndustryProfile, MediaRef, Notification, ObservationSummary,
   ReminderLadder, RiskMatrixVersion, RunSummary, Schedule, Site, SyncOp, TemplateVersion, Lang,
 } from "../../shared/types";
+import { uuid } from "../../shared/storage";
 
 /* ---------------------------------------------------------------- types */
 export type OutboxStatus = "draft" | "pending" | "sending" | "synced" | "failed" | "conflict";
@@ -26,6 +27,10 @@ export interface OutboxItem {
   status: OutboxStatus;
   attempts: number;
   nextAttemptAt: number | null; // epoch ms; null = no automatic retry
+  /** epoch ms at which the command was handed to the network (status "sending"). The request behind it can be lost
+      without an answer (the page is dropped mid-request), so the sync engine sends the command again once this is
+      older than the request's time limit. Absent on rows written before this field existed. */
+  sendingSince?: number | null;
   lastError: string | null;
   lastErrorCode: string | null;
   dependsOn: string[];
@@ -58,7 +63,9 @@ export interface MediaItem {
 type StoredMedia = Omit<MediaItem, "blob"> & { sealed: Sealed | null };
 
 export interface DraftRow<T = unknown> { key: string; value: T; updatedAt: string }
-type StoredDraft = { key: string; sealed: Sealed; updatedAt: string };
+/** A draft, or one binary part of a draft (a photo, a voice note, a signature): see "drafts" below. `parts` names the
+    part rows a draft uses. */
+type StoredDraft = { key: string; sealed: Sealed; updatedAt: string; parts?: string[] };
 export interface DetailRow<T = unknown> { key: string; value: T; fetchedAt: string }
 type StoredDetail = { key: string; sealed: Sealed; fetchedAt: string };
 
@@ -360,22 +367,117 @@ async function sealBlob(blob: Blob): Promise<Sealed> {
 }
 
 /* ---------------------------------------------------------------- drafts & detail cache */
+/* A draft is sealed as JSON text, and a photo, a voice note or a signature (a Blob) is not text: JSON turns it into {}.
+   A draft saved that way came back without its pictures and the form that opened it could not be drawn.
+   So every Blob of a draft is taken out before sealing and kept in a row of its own beside the draft (key
+   "<draft key>\0<part id>"). The draft holds a marker in its place and gets the Blob back when it is read.
+   A part that is already stored is not written again: a draft is saved at every pause in typing, and photos are large.
+   Saves and deletes run one after the other, so a slow save can never land after a later one or after the delete. */
+const PART = "\u0000";
+interface BlobMark { __swBlob: string; type: string; name?: string; lastModified?: number }
+const isMark = (v: unknown): v is BlobMark => !!v && typeof v === "object" && typeof (v as BlobMark).__swBlob === "string";
+const partKeyOf = new WeakMap<Blob, string>(); // the same Blob keeps the same row from one save to the next
+const partRange = (key: string) => IDBKeyRange.bound(key + PART, key + PART + String.fromCharCode(0xffff));
+let draftQueue: Promise<unknown> = Promise.resolve();
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const run = draftQueue.then(job, job);
+  draftQueue = run.catch(() => undefined);
+  return run;
+}
+function marksIn(v: unknown, into: Map<string, BlobMark>): void {
+  if (isMark(v)) { if (!into.has(v.__swBlob)) into.set(v.__swBlob, v); return; }
+  if (Array.isArray(v)) { for (const x of v) marksIn(x, into); return; }
+  if (v && typeof v === "object" && !(v instanceof Blob)) for (const x of Object.values(v)) marksIn(x, into);
+}
+function withBlobs(v: unknown, blobs: Map<string, Blob | null>): unknown {
+  if (isMark(v)) return blobs.get(v.__swBlob) ?? null;
+  if (Array.isArray(v)) return v.map((x) => withBlobs(x, blobs));
+  if (v && typeof v === "object" && !(v instanceof Blob)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withBlobs(x, blobs)]));
+  return v;
+}
+/** The draft as it was saved. A Blob whose part can no longer be read comes back as null: the screen that owns the draft
+    decides what to do without it (see `useDraft`'s `repair`). */
 export async function getDraft<T>(key: string): Promise<DraftRow<T> | null> {
-  const s = await (await d()).get("drafts", key);
+  await draftQueue; // a save that is still on its way lands first
+  // the draft and its parts are read in one transaction, so they always belong together
+  const tx = (await d()).transaction("drafts");
+  const s = await tx.store.get(key);
+  const partRows = s ? await Promise.all((s.parts ?? []).map((k) => tx.store.get(k))) : [];
+  await tx.done;
   if (!s) return null;
-  try { return { key, value: await unseal<T>(s.sealed), updatedAt: s.updatedAt }; } catch { return null; }
+  try {
+    const value = await unseal<unknown>(s.sealed);
+    const marks = new Map<string, BlobMark>();
+    marksIn(value, marks);
+    const blobs = new Map<string, Blob | null>();
+    for (const [partKey, mark] of marks) {
+      let blob: Blob | null = null;
+      try {
+        const part = partRows.find((r) => r?.key === partKey);
+        if (part?.sealed.v === 0) blob = part.sealed.plain instanceof Blob ? part.sealed.plain : null;
+        else if (part) {
+          const bytes = await unseal<ArrayBuffer>(part.sealed, true);
+          blob = mark.name !== undefined && typeof File !== "undefined" ? new File([bytes], mark.name, { type: mark.type, lastModified: mark.lastModified }) : new Blob([bytes], { type: mark.type });
+        }
+      } catch { blob = null; }
+      if (blob) partKeyOf.set(blob, partKey);
+      blobs.set(partKey, blob);
+    }
+    return { key, value: withBlobs(value, blobs) as T, updatedAt: s.updatedAt };
+  } catch { return null; }
 }
-export async function putDraft<T>(key: string, value: T): Promise<void> {
-  const sealed = await seal(value);
-  await (await d()).put("drafts", { key, sealed, updatedAt: new Date().toISOString() });
-  emit("drafts");
+export function putDraft<T>(key: string, value: T): Promise<void> {
+  return inTurn(async () => {
+    const parts = new Map<string, Blob>();
+    const text = JSON.stringify(value, (_k, v: unknown) => {
+      if (!(v instanceof Blob)) return v;
+      let partKey = partKeyOf.get(v);
+      if (!partKey || !partKey.startsWith(key + PART)) { partKey = key + PART + uuid(); partKeyOf.set(v, partKey); }
+      parts.set(partKey, v);
+      const mark: BlobMark = { __swBlob: partKey, type: v.type };
+      if (typeof File !== "undefined" && v instanceof File) { mark.name = v.name; mark.lastModified = v.lastModified; }
+      return mark;
+    });
+    const sealed = await seal(text === undefined ? null : JSON.parse(text));
+    const database = await d();
+    const stored = new Set((await database.getAllKeys("drafts", partRange(key))) as string[]);
+    const now = new Date().toISOString();
+    const fresh: StoredDraft[] = [];
+    for (const [partKey, blob] of parts) {
+      if (stored.has(partKey)) continue;
+      // bytes that cannot be read (a picked file that has gone) must not cost the worker the words of the draft:
+      // the rest is saved, and that one part comes back as null
+      try { fresh.push({ key: partKey, sealed: await sealBlob(blob), updatedAt: now }); } catch (e) { console.warn("[safeworks] draft part not saved", e); }
+    }
+    const write = async (withFresh: boolean) => {
+      const tx = database.transaction("drafts", "readwrite");
+      tx.done.catch(() => undefined); // a failed write is reported by the line that failed, below
+      if (withFresh) for (const p of fresh) await tx.store.put(p);
+      await tx.store.put({ key, sealed, updatedAt: now, parts: [...parts.keys()] });
+      for (const old of stored) if (!parts.has(old)) await tx.store.delete(old); // a photo that was removed from the form
+      await tx.done;
+    };
+    try { await write(true); } catch (e) {
+      // no room for the new photos (a full phone): the words and the photos already stored are kept, and the new
+      // ones come back as null, which the form reports when the draft is opened again
+      if (fresh.length === 0) throw e;
+      console.warn("[safeworks] draft saved without its newest photos", e);
+      await write(false);
+    }
+    emit("drafts");
+  });
 }
-export async function deleteDraft(key: string): Promise<void> {
-  await (await d()).delete("drafts", key);
-  emit("drafts");
+export function deleteDraft(key: string): Promise<void> {
+  return inTurn(async () => {
+    const tx = (await d()).transaction("drafts", "readwrite");
+    await tx.store.delete(key);
+    await tx.store.delete(partRange(key));
+    await tx.done;
+    emit("drafts");
+  });
 }
 export async function listDraftKeys(): Promise<string[]> {
-  return (await (await d()).getAllKeys("drafts")) as string[];
+  return ((await (await d()).getAllKeys("drafts")) as string[]).filter((k) => !k.includes(PART));
 }
 export async function getDetail<T>(key: string): Promise<DetailRow<T> | null> {
   const s = await (await d()).get("details", key);

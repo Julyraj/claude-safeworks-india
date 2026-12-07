@@ -150,6 +150,23 @@ const post = (page, part, click) => Promise.all([page.waitForResponse((r) => r.r
     await call(meena.token, "POST", `/admin/users/${meena.id}/roles`, { roles: [{ siteId: plant.id, role: "site_safety_officer" }] }, 403);
     check("and cannot give herself a safety role");
 
+    // ---------------------------------------------------------------- 7. the EHS Head cannot make herself an administrator
+    // Whoever holds an enrolment code sets that account's password. With one for the administrator, and the
+    // administrator taken off the second sign-in step, the EHS Head would be the administrator.
+    const settings = await call(hse.token, "GET", "/admin/settings");
+    await call(hse.token, "PUT", "/admin/settings", { ...settings, mfaRequiredRoles: settings.mfaRequiredRoles.filter((r) => r !== "admin") }, 403);
+    await call(hse.token, "PUT", "/admin/settings", { ...settings, mfaRequiredRoles: [] }, 403);
+    await call(hse.token, "PUT", "/admin/settings", settings); // what the console sends on every save: the list as it is
+    check("the EHS Head cannot change who must use the second sign-in step; her other settings still save",
+      (await call(main.token, "GET", "/admin/settings")).mfaRequiredRoles.join() === settings.mfaRequiredRoles.join() && settings.mfaRequiredRoles.includes("admin"));
+    for (const person of [main.id, lakshmi.id, so1.id, kumar.id]) await call(hse.token, "POST", `/admin/users/${person}/enrolment-code`, undefined, 403);
+    check("and she gets no enrolment code: not for the main administrator, a site administrator, an officer or an employee");
+    const fromMain = await call(main.token, "POST", `/admin/users/${kumar.id}/enrolment-code`);
+    const fromSite = await call(meena.token, "POST", `/admin/users/${kumar.id}/enrolment-code`);
+    await call(lakshmi.token, "POST", `/admin/users/${kumar.id}/enrolment-code`, undefined, 404);
+    check("the main administrator and the administrator of the person's own plant still issue one; another site's administrator does not",
+      /^.{4}-.{4}$/.test(fromMain.code) && /^.{4}-.{4}$/.test(fromSite.code));
+
     // Meena takes the manager off her plant again: the KA1 role is untouched
     await call(meena.token, "POST", `/admin/users/${shalini.id}/roles`, { roles: [] });
     const back = (await call(lakshmi.token, "GET", "/admin/users/" + shalini.id));

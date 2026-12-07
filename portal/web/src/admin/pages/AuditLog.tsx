@@ -43,9 +43,12 @@ export default function AuditLog() {
     setVerifying(true);
     try { setVerify(await api.post<AuditVerify>("/admin/audit-log/verify")); } catch (e) { toast.error(errMessage(e)); } finally { setVerifying(false); }
   };
+  // what an anonymous reporter did on their own report carries no name (the server sends the role "anonymous_reporter")
+  const anon = (r: AuditRow) => r.actorRole === "anonymous_reporter";
+  const who = (r: AuditRow) => (anon(r) ? t("audit.anonymousReporter") : r.actorName ?? t("common.system"));
   const columns: Column<AuditRow>[] = [
     { key: "at", label: t("audit.at"), render: (r) => <span className="nowrap">{fmtDateTime(r.at, lang)}</span>, sortable: true, width: 140 },
-    { key: "actor", label: t("audit.actor"), render: (r) => <div>{r.actorName ?? <span className="muted">{t("common.system")}</span>}<div className="cell-sub">{r.actorRole}</div></div>, width: 160 },
+    { key: "actor", label: t("audit.actor"), render: (r) => <div>{anon(r) || r.actorName ? who(r) : <span className="muted">{who(r)}</span>}{anon(r) ? null : <div className="cell-sub">{r.actorRole}</div>}</div>, width: 160 },
     { key: "action", label: t("audit.action"), render: (r) => <Pill tone={/fail|delete|cancel/.test(r.action) ? "red" : /login|view|export/.test(r.action) ? "grey" : "blue"}>{r.action}</Pill>, width: 140 },
     { key: "record", label: t("audit.record"), render: (r) => <div>{r.recordType}<div className="cell-sub mono-sm">{r.recordId}</div></div> },
     { key: "site", label: t("common.site"), render: (r) => r.siteCode ?? "—", width: 80 },
@@ -55,7 +58,7 @@ export default function AuditLog() {
   return (
     <>
       <PageHead title={t("nav.auditLog")} sub={t("audit.sub")} tools={<>
-        <ExportButton onExport={async () => localCsv((reg.data?.items ?? []).map((r) => ({ id: r.id, at: r.at, actor: r.actorName ?? "", role: r.actorRole, action: r.action, record_type: r.recordType, record_id: r.recordId, site: r.siteCode ?? "", reason: r.reason, changes: JSON.stringify(r.changes), hash: r.hash })), "audit-log.csv")} />
+        <ExportButton onExport={async () => localCsv((reg.data?.items ?? []).map((r) => ({ id: r.id, at: r.at, actor: anon(r) ? who(r) : r.actorName ?? "", role: r.actorRole, action: r.action, record_type: r.recordType, record_id: r.recordId, site: r.siteCode ?? "", reason: r.reason, changes: JSON.stringify(r.changes), hash: r.hash })), "audit-log.csv")} />
         {(perms.isAdmin || perms.isHse || perms.isAuditor) ? <Button variant="primary" size="sm" loading={verifying} onClick={runVerify}><IconShield size={14} />{t("audit.verify")}</Button> : null}
       </>} />
       {verify ? (
@@ -84,7 +87,7 @@ export default function AuditLog() {
       {reg.data ? <Pagination page={reg.data.page} pageSize={reg.data.pageSize} total={reg.data.total} onPage={reg.setPage} /> : null}
       {sel ? (
         <Drawer title={`${sel.action} · ${sel.recordType}`} kicker={`#${sel.id} · ${fmtDateTime(sel.at, lang)}`} onClose={() => setSel(null)} wide>
-          <KV rows={[{ k: t("audit.actor"), v: `${sel.actorName ?? t("common.system")} (${sel.actorRole})` }, { k: t("audit.record"), v: <span className="mono-sm">{sel.recordType} / {sel.recordId}</span> }, { k: t("common.site"), v: sel.siteCode ?? "—" }, { k: t("common.reason"), v: sel.reason || "—" }, { k: t("audit.hash"), v: <span className="mono-sm" style={{ wordBreak: "break-all" }}>{sel.hash}</span> }]} />
+          <KV rows={[{ k: t("audit.actor"), v: anon(sel) ? who(sel) : `${who(sel)} (${sel.actorRole})` }, { k: t("audit.record"), v: <span className="mono-sm">{sel.recordType} / {sel.recordId}</span> }, { k: t("common.site"), v: sel.siteCode ?? "—" }, { k: t("common.reason"), v: sel.reason || "—" }, { k: t("audit.hash"), v: <span className="mono-sm" style={{ wordBreak: "break-all" }}>{sel.hash}</span> }]} />
           <div className="section-title">{t("audit.changes")}</div>
           <Diff changes={sel.changes} />
           <p className="small muted" style={{ marginTop: 12 }}>{t("audit.maskedNote")}</p>

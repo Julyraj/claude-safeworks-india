@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { ObservationCreate, ObservationOrigin, ObservationType, ReporterType } from "../../shared/types";
 import { useI18n } from "../../shared/i18n";
-import { Button, Chip, ChipBar, Field, Input, Pill, Select, Sheet, Textarea, Toggle, useToast, SuccessMark, Skeleton } from "../../shared/ui";
+import { Banner, Button, Chip, ChipBar, Field, Input, Pill, Select, Sheet, Textarea, Toggle, useToast, SuccessMark, Skeleton } from "../../shared/ui";
 import { IconThumbUp, IconHand, IconHazard, IconNearMiss, IconMapPin, IconClock, IconStop, IconEyeOff, IconForward, IconCheck } from "../../shared/icons";
 import { useBeforeUnload, useGeo } from "../../shared/hooks";
 import { fmtDateTime } from "../../shared/format";
@@ -18,7 +18,7 @@ import { TriageSheet } from "../components/triage";
 import { useDraft, useObservations, useRefData, useActions } from "../offline/store";
 import { getOutbox, getMedia, deleteOutbox } from "../offline/db";
 import { submitObservation } from "../offline/commands";
-import { PhotoStrip, VoiceNoteButton, type PhotoDraft, type VoiceDraft, photoBytes } from "../components/media";
+import { PhotoStrip, VoiceNoteButton, type PhotoDraft, type VoiceDraft, photoBytes, usablePhotos, usableVoice } from "../components/media";
 import { SyncBanner } from "../components/common";
 import { areasOf, categoriesFor, nearestSite, readLastLocation, suggestedCategories, writeLastLocation, obsTitle, TYPE_CLASS } from "../lib";
 
@@ -49,6 +49,11 @@ const fresh = (): ReportDraft => ({
   clientUuid: uuid(), capturedAt: new Date().toISOString(), siteId: null, areaId: null, assetId: null, type: null, categoryCodes: [], description: "", fixedOnSpot: false,
   immediateAction: "", imminentDanger: false, anonymous: false, employerInvolvedId: null, trade: "", extra: {}, photos: [], voice: null, touchedCategory: false,
 });
+/** An unfinished report read back from the phone, without the photos and the voice note that came back without bytes. */
+const drawable = (v: ReportDraft): ReportDraft => {
+  const photos = usablePhotos(v.photos), voice = usableVoice(v.voice);
+  return photos === v.photos && voice === v.voice ? v : { ...v, photos, voice };
+};
 
 export default function QuickReport() {
   const { t, lang, pick } = useI18n();
@@ -65,7 +70,7 @@ export default function QuickReport() {
   const originRun = params.get("run");
   const [origin, setOrigin] = useState<ObservationOrigin>(() => (originRun ? "checklist" : params.get("origin") === "safety_walk" ? "safety_walk" : "general"));
   const [originNote, setOriginNote] = useState("");
-  const { value: d, set, ready, restored, clear, dirty } = useDraft<ReportDraft>(fixId ? `quickreport:fix:${fixId}` : "quickreport", fresh());
+  const { value: d, set, ready, restored, repaired, clear, dirty } = useDraft<ReportDraft>(fixId ? `quickreport:fix:${fixId}` : "quickreport", fresh(), true, drawable);
   const [submitted, setSubmitted] = useState<{ clientUuid: string; title: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [locOpen, setLocOpen] = useState(false);
@@ -203,7 +208,8 @@ export default function QuickReport() {
   return (
     <div className="page" style={{ maxWidth: 720 }}>
       <SyncBanner compact />
-      {restored && !fixId ? <div className="hint-box" style={{ marginBottom: 10 }}>{t("report.draftRestored")} <button type="button" className="btn ghost sm" onClick={discard}>{t("report.discard")}</button></div> : null}
+      {restored && !fixId ? <div className="hint-box" style={{ marginBottom: 10 }} data-testid="draft-restored">{t("report.draftRestored")} <button type="button" className="btn ghost sm" onClick={discard}>{t("report.discard")}</button></div> : null}
+      {repaired ? <div style={{ marginBottom: 10 }} data-testid="draft-media-lost"><Banner tone="warn">{t("draft.mediaLost")}</Banner></div> : null}
 
       {/* 1. location */}
       <button type="button" className="loc-chip" onClick={() => setLocOpen(true)} aria-label={t("report.changeLocation")} data-testid="loc-chip">
